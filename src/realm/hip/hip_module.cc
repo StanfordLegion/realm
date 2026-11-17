@@ -2089,9 +2089,8 @@ namespace Realm {
         if(*it)
           delete *it;
 
-      for(std::map<NodeID, GPUStream *>::iterator it = hipipc_streams.begin();
-          it != hipipc_streams.end(); ++it)
-        delete it->second;
+      for(auto &peer : hipipc_streams)
+        delete_container_contents(peer.second.streams);
 
       delete_container_contents(task_streams);
 
@@ -3294,10 +3293,14 @@ namespace Realm {
             mapping.address_offset = entries[i].base_ptr - mapping.local_base;
 
             AutoLock<> al(module->hipipc_mutex);
+            GPU::IpcStreamPool &pool = gpu->hipipc_streams[mapping.mem];
+            if(pool.streams.empty()) {
+              for(unsigned k = 0; k < gpu->p2p_streams_per_peer; k++)
+                pool.streams.push_back(new GPUStream(
+                    gpu, gpu->worker, module->config->cfg_dma_stream_priority));
+            }
+            mapping.stream_pool = &pool;
             gpu->hipipc_mappings.push_back(mapping);
-            if(gpu->hipipc_streams.count(sender) == 0)
-              gpu->hipipc_streams[sender] =
-                  new GPUStream(gpu, gpu->worker, module->config->cfg_dma_stream_priority);
           }
         }
       }
