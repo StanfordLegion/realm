@@ -1772,10 +1772,11 @@ def _sigint_takers():
 
 def _task_status(task):
     """The status of gdb's thread `task` (an LWP, as a string), from Linux's
-    /proc; None once it has ended."""
+    /proc; None once it is gone.  (Its Name is whatever bytes it was given,
+    not always UTF-8: see window_odd_thread_name.)"""
     try:
-        with open("/proc/self/task/{}/status".format(task)) as f:
-            return f.read()
+        with open("/proc/self/task/{}/status".format(task), "rb") as f:
+            return f.read().decode("utf-8", "replace")
     except OSError:
         return None
 
