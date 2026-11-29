@@ -6429,6 +6429,69 @@ def test_window_interrupt_other_thread(t):
 
 
 @test(scenarios=("live",))
+def test_window_ended_thread(t):
+    """A thread that blocked SIGINT and has just ended, read as the kernel
+    lets go of its signals, shows none blocked ("Threads: 0", "SigBlk: 0",
+    its State still R, or X (dead)), as the thread of a window's call
+    deadline can, ending as the next command closes that window, just before
+    that command's own window opens.  It isn't taken for one that doesn't
+    block SIGINT (see _sigint_takers): a parked thread is shown.  A live
+    thread that blocks nothing still is."""
+    import threading
+    main = sys.modules["__main__"]
+    if not os.path.isdir("/proc/self/task"):
+        raise TestSkip("no /proc/self/task, to tell which threads would take a Ctrl-C")
+    done = threading.Event()
+    thread = threading.Thread(target=done.wait)  # (Blocks SIGINT as it starts.)
+    thread.daemon = True
+    thread.start()
+    lwp = str(getattr(thread, "native_id", ""))
+    if not lwp:
+        raise TestSkip("this Python has no Thread.native_id")
+
+    def ending(status):  # (As Linux shows a thread its lock_task_sighand fails for.)
+        status = re.sub(r"^(Threads:\s*).*$", r"\g<1>0", status, flags=re.M)
+        status = re.sub(r"^(SigQ:\s*).*$", r"\g<1>0/0", status, flags=re.M)
+        return re.sub(r"^((?:SigPnd|ShdPnd|SigBlk|SigIgn|SigCgt):\s*)[0-9a-fA-F]+$",
+                      r"\g<1>0000000000000000", status, flags=re.M)
+
+    def dead(status):
+        return re.sub(r"^(State:\s*).*$", r"\1X (dead)", ending(status), flags=re.M)
+
+    def unblocked(status):
+        return re.sub(r"^(SigBlk:\s*)[0-9a-fA-F]+$", r"\g<1>0000000000000000", status,
+                      flags=re.M)
+    real = main._task_status
+    shown_as = [None]
+
+    def task_status(task):
+        status = real(task)
+        if shown_as[0] is None or task != lwp or status is None:
+            return status
+        return shown_as[0](status)
+    before = t.regs()
+    main._task_status = task_status
+    try:
+        t.check_eq(main._sigint_takers(), [], "gdb's threads, as they really are")
+        for form in (ending, dead):
+            shown_as[0] = form
+            t.check_eq(main._sigint_takers(), [],
+                       "a thread that has ended ({})".format(form.__name__))
+            t.check_in("= 1", t.apply("chain0", "print 1"), "'print 1' on a parked thread")
+        shown_as[0] = unblocked
+        t.check_eq(main._sigint_takers(), [lwp], "a live thread that blocks nothing")
+    finally:
+        main._task_status = real
+        done.set()
+        thread.join(5)
+    t.check(not thread.is_alive(), "the thread, at its end")
+    t.check_regs(before)
+    t.check_host_stack()
+    yield
+    t.continue_to_exit()
+
+
+@test(scenarios=("live",))
 def test_window_logging_with(t):
     """`with logging enabled off -- COMMAND` in `rt` or `realm-thread
     apply`, with gdb's logging on (gdb >= 13), is refused, as `set logging
