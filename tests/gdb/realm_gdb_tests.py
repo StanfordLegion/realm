@@ -6492,6 +6492,56 @@ def test_window_ended_thread(t):
 
 
 @test(scenarios=("live",))
+def test_window_odd_thread_name(t):
+    """A thread of gdb's whose name isn't UTF-8: Linux shows a thread's name
+    as the bytes it was given (by prctl, a C extension, or its comm file).
+    Its status is read all the same (see _task_status), so that it is no
+    matter while it blocks SIGINT (a parked thread is shown) and is found
+    once it doesn't."""
+    import signal
+    import threading
+    main = sys.modules["__main__"]
+    if not os.path.isdir("/proc/self/task"):
+        raise TestSkip("no /proc/self/task, to tell which threads would take a Ctrl-C")
+    if not hasattr(threading, "get_native_id"):
+        raise TestSkip("this Python has no Thread.native_id")
+    unblock, unblocked, done = threading.Event(), threading.Event(), threading.Event()
+
+    def run():
+        unblock.wait()
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, [signal.SIGINT])
+        unblocked.set()
+        done.wait()
+    thread = threading.Thread(target=run)  # (Blocks SIGINT as it starts.)
+    thread.daemon = True
+    thread.start()
+    lwp = str(thread.native_id)
+    before = t.regs()
+    try:
+        try:
+            with open("/proc/self/task/{}/comm".format(lwp), "wb") as f:
+                f.write(b"rgt \xff\xfe")
+        except (IOError, OSError) as e:
+            raise TestSkip("can't name a thread through /proc ({})".format(e))
+        with open("/proc/self/task/{}/status".format(lwp), "rb") as f:
+            t.check_in(b"\xff", f.read().split(b"\n")[0], "the thread's name, as Linux shows it")
+        t.check_eq(main._sigint_takers(), [], "a thread so named that blocks SIGINT")
+        t.check_in("= 1", t.apply("chain0", "print 1"), "'print 1' on a parked thread")
+        unblock.set()
+        t.check(unblocked.wait(10), "the thread, unblocking SIGINT")
+        t.check_eq(main._sigint_takers(), [lwp], "a thread so named that doesn't block SIGINT")
+    finally:
+        unblock.set()
+        done.set()
+        thread.join(5)
+    t.check(not thread.is_alive(), "the thread, at its end")
+    t.check_regs(before)
+    t.check_host_stack()
+    yield
+    t.continue_to_exit()
+
+
+@test(scenarios=("live",))
 def test_window_logging_with(t):
     """`with logging enabled off -- COMMAND` in `rt` or `realm-thread
     apply`, with gdb's logging on (gdb >= 13), is refused, as `set logging
