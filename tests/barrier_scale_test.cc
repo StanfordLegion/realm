@@ -127,7 +127,7 @@ enum Phase
 };
 
 static const char *phase_names[P_NUM_PHASES] = {
-    "steady", "over",  "outsider", "runahead", "churn",   "alter",  "split",
+    "steady", "over",  "outsider", "runahead", "churn",   "alter",   "split",
     "poison", "chaos", "step",     "depart",   "realter", "handoff", "slack"};
 
 namespace TestConfig {

@@ -2857,9 +2857,9 @@ namespace Realm {
         // ONLY GENERATIONS WITH STATE OR ALREADY IN FLUSH.  The spec's only
         //  plan-switch flush is per-node at RecvInvalidate, conditioned on
         //  SubtreeKnown > 0 (BarrierArrive :452-456); a no-activity generation is
-        //  governed by the plan record alone (BarrierArrive RecvInvalidate), so converting it to
-        //  eager mode here forfeits its aggregation for nothing.  A record CAN
-        //  exist with zero state - add_waiter creates one for any future
+        //  governed by the plan record alone (BarrierArrive RecvInvalidate), so
+        //  converting it to eager mode here forfeits its aggregation for nothing.  A
+        //  record CAN exist with zero state - add_waiter creates one for any future
         //  generation a local task waits on - and it is skipped.
         //
         // A record that is ALREADY FLUSHING is re-fanned even with no counts
@@ -3393,14 +3393,12 @@ namespace Realm {
       return;
     }
 
-    if(!shrink_hint) {
-      // rule 8's advisory byte.  The owner's cost test declined the last shrink
-      //  it weighed, so this request would only be declined as well; suppressing
-      //  it saves the round trip and keeps this node's single request for a
-      //  moment when it might actually be granted.
-      counters.departs_suppressed++;
-      return;
-    }
+    // R5-01: rule 8's advisory byte USED to suppress this request outright, which
+    //  silenced every node that had not yet asked and so kept the owner's batch
+    //  from ever growing to a size whose removal pays.  'depart_outstanding'
+    //  above already bounds this to one request per idle episode, which is the
+    //  traffic bound the hint claimed; the owner now keeps declined intents
+    //  (BarrierNotify.tla Trigger) and re-weighs the batch as it grows.
 
     depart_outstanding = true;
     last_depart_wm = wm;
@@ -3602,7 +3600,18 @@ namespace Realm {
       }
       set_ver += 1;
     }
-    want_out.clear();
+    // R5-01: keep the intents this shrink did NOT act on.  BarrierNotify.tla's
+    //  Trigger removes only the chosen subset ("wantOut' = wantOut \ R"); the
+    //  clear() here dropped declined intents too, so the batch could never grow
+    //  to a size whose removal pays and the set froze for good at N >= 70.
+    MulticastTargetSet still_out;
+    for(MulticastTargetSet::const_iterator wit = want_out.begin(); wit != want_out.end();
+        ++wit) {
+      if(sub_set.contains(*wit)) {
+        still_out.append_increasing_node(*wit);
+      }
+    }
+    want_out = still_out;
 
     // Step 4: compose the delta.  There is nobody to tell if the set is
     //  empty - and a node that is not in it pulls, which is the correctness
@@ -4646,13 +4655,12 @@ namespace Realm {
         // ONLY GENERATIONS THIS NODE HAS STATE ON (BarrierArrive RecvInvalidate
         //  :452-456, 'IF ~triggered[g] /\ SubtreeKnown(m.to, g) > 0').
         //  Generations with no activity are governed by the plan record alone
-        //  (BarrierArrive RecvInvalidate) - planless nodes are outsiders, planned nodes start
-        //  planned - so nothing here is sticky across future generations.  A
-        //  record CAN exist with zero state: add_waiter creates one for any
-        //  future generation a local task waits on, and flagging it would
-        //  convert a perfectly predicted generation to eager mode until it
-        //  triggers - every arrival reporting an O(subtree) map, and the owner
-        //  rebuilding an identical plan under a new epoch.
+        //  (BarrierArrive RecvInvalidate) - planless nodes are outsiders, planned nodes
+        //  start planned - so nothing here is sticky across future generations.  A record
+        //  CAN exist with zero state: add_waiter creates one for any future generation a
+        //  local task waits on, and flagging it would convert a perfectly predicted
+        //  generation to eager mode until it triggers - every arrival reporting an
+        //  O(subtree) map, and the owner rebuilding an identical plan under a new epoch.
         const gen_t watermark = generation.load();
         for(std::map<gen_t, Generation *>::iterator it = generations.begin();
             it != generations.end(); ++it) {

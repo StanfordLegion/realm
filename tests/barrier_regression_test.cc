@@ -1,0 +1,2028 @@
+// Copyright 2026 Stanford University, NVIDIA Corporation
+// SPDX-License-Identifier: Apache-2.0
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// THE BARRIER REGRESSION CORPUS.  One named mode per bug found in review of the
+// scalable-barrier work, kept so a fix in one round cannot be undone silently in
+// the next.  Previously these lived outside the tree and were re-derived by hand
+// every round, which is why findings recurred.
+//
+// One binary, one mode per run; '-variant N' selects a variant.  A mode that
+// needs more ranks than the job has exits 77, which ctest reports as SKIPPED.
+// Hangs exit 3 (watchdog); a white-box invariant failure exits 5.
+//
+//   gateswb    4 ranks  (idea 1) white-box on the owner: random delivery orders
+//                       of alterations, cumulative ts arrivals and reports for
+//                       one generation.  0 = two independent gates (A, B each
+//                       +2, both handles given to C); 1 = one node altering
+//                       twice (T1, then T2 chained on it) with four streams
+//                       {0,T1} {T1,T2} {T2,T2} {0,T2}; 2 = variant 0 plus C
+//                       altering on A's handle, so every C stream has both
+//                       gate components.  -iters K (default 3000).
+//   ownerchain 3 ranks  (idea 7) white-box on the owner: the owner alters on a
+//                       handle from A's alteration before A's message lands,
+//                       then alters again on the returned handle.  Every
+//                       interleaving of A's (and B's) messages with the owner's
+//                       four program steps.  0 = owner's first alteration on a
+//                       plain handle; 1 = on a handle from B's alteration too;
+//                       2 = the owner's descendant is a -1 that cancels the
+//                       arrival A's +1 added (applying it before A's
+//                       alteration would trigger early).
+//   gatewin    4 ranks  (idea 22d/b) white-box on the owner: A alters +2 for
+//                       generation 1 and gives the handle to B and C, who each
+//                       make one arrival per generation on it.  Every gen-2
+//                       arrival that the window releases into the tree lands
+//                       before A's alteration, so gen 2's count exceeds its
+//                       pre-alteration expectation.
+//   gatephase  N ranks  (idea 22a/c) public API.  0 = future alteration for gen
+//                       5 used at gen 1 via get_previous_phase; 1 = the same
+//                       node alters gen 5 and then gen 1 (reverse order).
+//   bigcount   2 ranks  (idea 12) 0 = a non-owner's per-generation count above
+//                       UINT32_MAX through the tree; 1 = control (the extra
+//                       arrivals bypass); 2 = arrive(count > INT_MAX) on a
+//                       non-owner; 3 = the same on the owner; 4 = a deferred
+//                       arrive(0) released after its generation triggered, on a
+//                       non-owner; 5 = the same on the owner; 6 =
+//                       create_barrier(0) then a +2 alteration.
+//   poisoncap  2/3 ranks (idea 28) one poisoned arrival per generation for
+//                       -gens G generations.  0 = poisoned by rank 1; 1 = by
+//                       the owner; 2 = rank 2 subscribes only after the last.
+//   selfchain  N ranks  (idea 29) every rank's gen-g arrival waits on gen g-1
+//                       of the same barrier.  0 = all -gens issued up front;
+//                       1 = paced (gen g issued after g-2 triggered); 2 = rank
+//                       N-1 has altered (+1) and arrives on its handle; 3 = rank
+//                       N-1 altered and gave its handle to rank 1.
+//   gatherconv N ranks  (idea 30) ranks 0..N/2-1 arrive and wait; ranks
+//                       N/2..N-1 only arrive, -lead L generations ahead.  At
+//                       gen 20 one arrival moves for good from rank N/2+1 to
+//                       rank N/2+2 (variant 0) or from rank 1 to rank 2
+//                       (variant 1, waiting ranks only).  Owner counters are
+//                       reported over gens 20..G.
+//   reclaimlead 2 ranks (idea 21) rank 1 only arrives, exactly -lead L
+//                       generations ahead of the owner.  0 = scalable barrier;
+//                       1 = reduction barrier (rank 1 count-only, owner gives
+//                       the value); 2 = rank 1 registers a far-future waiter
+//                       BEFORE running ahead, so it is dropped while holding a
+//                       waiter; 3 = rank 1's application consults the barrier
+//                       again at gen G/2, after it has departed.
+//   poisonchurn N ranks (idea 4) radix 2; two arrivals per rank per generation,
+//                       one with a precondition.  A set of generations is
+//                       poisoned through one rank's precondition (before or
+//                       after registration); arrivals move between ranks every
+//                       10 generations.  Every rank waits fault-aware on every
+//                       generation and the owner checks every answer.
+//   shutdown   N ranks  (idea 26) four barriers; the final generation of each
+//                       has an alteration, run-ahead arrival-only ranks and
+//                       waiting ranks, then the runtime shuts down at once.
+
+#include "realm.h"
+#include "realm/barrier_impl.h"
+#include "realm/runtime_impl.h"
+#include "realm/network.h"
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <climits>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <mutex>
+#include <random>
+#include <set>
+#include <string>
+#include <vector>
+#include <unistd.h>
+
+using namespace Realm;
+
+enum
+{
+  TOP = Processor::TASK_ID_FIRST_AVAILABLE,
+  ARR,
+  INSPECT,
+  ALTERSET,
+  BIG_R1,
+  PC_ARRIVE,
+  PC_LATE,
+  SC_ISSUE,
+  GC_WAITARR,
+  RL_ARR,
+  RL_COUNTERS,
+  PCH_ARR,
+  PCH_REPORT,
+  SD_ARR,
+  GP_TASK,
+  PLANQ,
+  PLANSET,
+  LD_OP,
+  DA_R,
+  DA_REL,
+  RL_WAITER,
+};
+
+enum
+{
+  REDOP_SUM = 77
+};
+
+struct SumInt {
+  typedef int LHS;
+  typedef int RHS;
+  template <bool EXCL>
+  static void apply(LHS &lhs, RHS rhs)
+  {
+    lhs += rhs;
+  }
+  static const RHS identity;
+  template <bool EXCL>
+  static void fold(RHS &rhs1, RHS rhs2)
+  {
+    rhs1 += rhs2;
+  }
+};
+const SumInt::RHS SumInt::identity = 0;
+
+static std::string mode;
+static int variant = 0;
+static int opt_gens = -1;
+static int opt_iters = 3000;
+static int opt_lead = 1;
+static unsigned opt_seed = 12345;
+
+static Processor cpu(unsigned node)
+{
+  Machine::ProcessorQuery q(Machine::get_machine());
+  q.only_kind(Processor::LOC_PROC);
+  for(auto p : q) {
+    if(p.address_space() == node) {
+      return p;
+    }
+  }
+  std::abort();
+}
+
+// a processor on 'node' that is NOT the one TOP runs on: TOP polls with
+//  usleep, and a task queued behind it on the same processor never runs
+static Processor wcpu(unsigned node)
+{
+  Machine::ProcessorQuery q(Machine::get_machine());
+  q.only_kind(Processor::LOC_PROC);
+  Processor first = Processor::NO_PROC;
+  for(auto p : q) {
+    if(p.address_space() == node) {
+      if(first.exists()) {
+        return p;
+      }
+      first = p;
+    }
+  }
+  if((node == 0) || !first.exists()) {
+    printf("need -ll:cpu 2 (rank %u has one processor)\n", node);
+    std::abort();
+  }
+  return first;
+}
+
+static int num_ranks(void)
+{
+  std::set<AddressSpace> s;
+  Machine::ProcessorQuery q(Machine::get_machine());
+  q.only_kind(Processor::LOC_PROC);
+  for(auto p : q) {
+    s.insert(p.address_space());
+  }
+  return s.size();
+}
+
+static Barrier at_gen(Barrier b, int gen)
+{
+  // 'b' names generation 1
+  for(int i = 1; i < gen; i++) {
+    b = b.advance_barrier();
+  }
+  return b;
+}
+
+static Barrier with_ts(Barrier b, Barrier::timestamp_t ts)
+{
+  Barrier h = b;
+  h.timestamp = ts;
+  return h;
+}
+
+static void dump_state(Barrier b, const char *tag)
+{
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+  const EventImpl::gen_t gen = ID(b).barrier_generation();
+  AutoLock<> lock(impl->mutex);
+  std::string kids;
+  for(NodeID k : impl->cur_plan.kids) {
+    kids += std::to_string(k) + ",";
+  }
+  printf("%s rank=%d gen=%u wm=%u epoch=%u inval=%u defer=%u inplan=%d quota=%u "
+         "parent=%d kids=[%s] subq=%lld member=%d retained=%zu",
+         tag, Network::my_node_id, unsigned(gen), unsigned(impl->generation.load()),
+         impl->my_epoch, impl->inval_epoch, impl->defer_epoch, int(impl->cur_plan.inplan),
+         impl->cur_plan.quota, int(impl->cur_plan.parent), kids.c_str(),
+         (long long)impl->cur_plan.subtree_quota, int(impl->member),
+         impl->generations.size());
+  auto it = impl->generations.find(gen);
+  if(it != impl->generations.end()) {
+    const BarrierImpl::Generation &g = *it->second;
+    printf(" | local=%lld child_sum=%lld reported_up=%lld ts_acc=%lld unguarded=%d "
+           "flushing=%d poisoned=%d streams=%zu",
+           (long long)g.local_total, (long long)g.child_sum, (long long)g.reported_up,
+           (long long)g.ts_acc, int(g.unguarded_delta), int(g.flushing), int(g.poisoned),
+           g.ts_streams.size());
+  } else {
+    printf(" | no record");
+  }
+  if(impl->owner == Network::my_node_id) {
+    printf(" | expected=%lld held=%zu", (long long)impl->expected_locked(gen),
+           impl->held_alters.size());
+  }
+  printf("\n");
+  fflush(stdout);
+}
+
+static void inspect_task(const void *data, size_t, const void *, size_t, Processor)
+{
+  dump_state(*static_cast<const Barrier *>(data), "STATE");
+}
+
+static bool watch(Barrier b, const char *tag, int secs = 15)
+{
+  auto t0 = std::chrono::steady_clock::now();
+  bool poisoned = false; // fault-aware: a poisoned generation is a trigger too
+  while(!b.has_triggered_faultaware(poisoned)) {
+    if(std::chrono::steady_clock::now() - t0 > std::chrono::seconds(secs)) {
+      printf("%s: HANG at gen %u (no trigger in %d s)\n", tag,
+             unsigned(ID(b).barrier_generation()), secs);
+      fflush(stdout);
+      const int N = num_ranks();
+      for(int r = 0; r < N; r++) {
+        cpu(r).spawn(INSPECT, &b, sizeof(b)).wait();
+      }
+      return false;
+    }
+    usleep(200);
+  }
+  return true;
+}
+
+static void print_owner_counters(Barrier b, const char *tag)
+{
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+  AutoLock<> lock(impl->mutex);
+  const BarrierImpl::BarrierCounters &c = impl->counters;
+  printf(
+      "%s: owner flush_episodes=%llu plan_rebuilds=%llu declined=%llu "
+      "gathering=%llu identical_skipped=%llu reactivations=%llu valve=%llu "
+      "reports_received=%llu ts_arrivals=%llu retro=%llu bypass_retire=%llu "
+      "quota=%u subq=%lld gather_failed_retire=%llu slack_valve=%llu "
+      "slack_install=%llu\n",
+      tag, (unsigned long long)c.flush_episodes, (unsigned long long)c.plan_rebuilds,
+      (unsigned long long)c.plan_rebuilds_declined,
+      (unsigned long long)c.gathering_declared,
+      (unsigned long long)c.identical_plans_skipped,
+      (unsigned long long)c.plan_reactivations, (unsigned long long)c.owner_valve_flushes,
+      (unsigned long long)c.reports_received, (unsigned long long)c.ts_arrivals_received,
+      (unsigned long long)c.retro_flushes_sent, (unsigned long long)c.bypass_retirements,
+      impl->cur_plan.quota, (long long)impl->cur_plan.subtree_quota,
+      (unsigned long long)c.gathering_failed_retirements,
+      (unsigned long long)c.slack_valve_flushes,
+      (unsigned long long)c.slack_install_flushes);
+  fflush(stdout);
+}
+
+struct CounterSnap {
+  unsigned long long flush, rebuilds, declined, gathering, reports, valve;
+};
+
+static CounterSnap snap(Barrier b)
+{
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+  AutoLock<> lock(impl->mutex);
+  const BarrierImpl::BarrierCounters &c = impl->counters;
+  return CounterSnap{c.flush_episodes,     c.plan_rebuilds,    c.plan_rebuilds_declined,
+                     c.gathering_declared, c.reports_received, c.owner_valve_flushes};
+}
+
+////////////////////////////////////////////////////////////////////////
+// generic arrival task
+
+static std::atomic<unsigned long long> my_ts{0};
+
+struct ArrArgs {
+  Barrier b;
+  int count;
+  int use_ts;
+  int alter;
+  int give_to;
+  Event pre;
+};
+
+struct SetTs {
+  unsigned long long ts;
+};
+
+static void alterset_task(const void *data, size_t, const void *, size_t, Processor)
+{
+  my_ts.store(static_cast<const SetTs *>(data)->ts);
+}
+
+static void arr_task(const void *data, size_t, const void *, size_t, Processor)
+{
+  const ArrArgs &a = *static_cast<const ArrArgs *>(data);
+  Barrier h = a.b;
+  if(a.alter != 0) {
+    Barrier r = h.alter_arrival_count(a.alter);
+    if(a.give_to >= 0) {
+      SetTs st{(unsigned long long)r.timestamp};
+      cpu(a.give_to).spawn(ALTERSET, &st, sizeof(st)).wait();
+    } else {
+      my_ts.store(r.timestamp);
+    }
+  }
+  if(a.use_ts) {
+    h.timestamp = (Barrier::timestamp_t)my_ts.load();
+  }
+  for(int i = 0; i < a.count; i++) {
+    h.arrive(1, a.pre);
+  }
+}
+
+static void arrive_on(int rank, Barrier bg, int count, int use_ts = 0, int alter = 0,
+                      int give_to = -1, Event pre = Event::NO_EVENT)
+{
+  ArrArgs a{bg, count, use_ts, alter, give_to, pre};
+  cpu(rank).spawn(ARR, &a, sizeof(a)).wait();
+}
+
+struct PlanInfo {
+  int rank, inplan, quota, parent;
+};
+static PlanInfo plan_info[128];
+
+static void planset_task(const void *data, size_t, const void *, size_t, Processor)
+{
+  const PlanInfo &pi = *static_cast<const PlanInfo *>(data);
+  plan_info[pi.rank] = pi;
+}
+
+static void planq_task(const void *data, size_t, const void *, size_t, Processor)
+{
+  Barrier b = *static_cast<const Barrier *>(data);
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+  PlanInfo pi;
+  {
+    AutoLock<> lock(impl->mutex);
+    pi.rank = Network::my_node_id;
+    pi.inplan = impl->cur_plan.inplan;
+    pi.quota = impl->cur_plan.quota;
+    pi.parent = impl->cur_plan.parent;
+  }
+  cpu(0).spawn(PLANSET, &pi, sizeof(pi)).wait();
+}
+
+static void query_plans(Barrier b, int N, const char *tag)
+{
+  for(int r = 1; r < N; r++) {
+    cpu(r).spawn(PLANQ, &b, sizeof(b)).wait();
+  }
+  printf("%s: plan at gen %u:", tag, unsigned(ID(b).barrier_generation()));
+  for(int r = 1; r < N; r++) {
+    printf(" %d(%s,parent=%d,q=%d)", r, plan_info[r].inplan ? "in" : "out",
+           plan_info[r].parent, plan_info[r].quota);
+  }
+  printf("\n");
+  fflush(stdout);
+}
+
+////////////////////////////////////////////////////////////////////////
+// white-box delivery machinery (gateswb, ownerchain, gatewin)
+//
+// A 'Step' is one message delivered to the owner, or one action of the
+//  owner's own program.  'needed' marks the steps the generation cannot
+//  complete without: every alteration, every report/arrival that carries the
+//  final value of its stream.  The generation must trigger exactly at the
+//  last needed step and not one step before it.
+
+enum StepKind
+{
+  S_ALTER,   // handle_remote_alter
+  S_TS,      // handle_remote_ts_arrival
+  S_REPORT,  // handle_remote_report
+  S_OWN_ARR, // owner arrives (count 1) on a handle
+  S_OWN_ALT, // owner alters on a handle (stores the result in slot 'slot')
+};
+
+struct Step {
+  StepKind kind;
+  NodeID from;
+  int gen;
+  int64_t val;
+  int delta;
+  Barrier::timestamp_t ts, a2, a3; // alter: ts, prev, anc; ts arrival: ts, local_ts
+  int slot;                        // S_OWN_*: handle slot to use / fill
+  int needed;
+  const char *name;
+};
+
+static TimeLimit no_limit(void) { return TimeLimit(); }
+
+struct WbCtx {
+  Barrier b;
+  BarrierImpl *impl;
+  Barrier slots[8];
+};
+
+static void deliver(WbCtx &c, const Step &s)
+{
+  switch(s.kind) {
+  case S_ALTER:
+    c.impl->handle_remote_alter(s.from, s.gen, s.delta, s.ts, s.a2, s.a3, no_limit());
+    break;
+  case S_TS:
+    c.impl->handle_remote_ts_arrival(s.from, s.gen, s.val, s.ts, s.a2, false, no_limit());
+    break;
+  case S_REPORT:
+    c.impl->handle_remote_report(s.from, s.gen, s.val, true, false, nullptr, 0,
+                                 no_limit());
+    break;
+  case S_OWN_ARR:
+  {
+    Barrier h = (s.slot >= 0) ? c.slots[s.slot] : at_gen(c.b, s.gen);
+    h.arrive(1);
+    break;
+  }
+  case S_OWN_ALT:
+  {
+    Barrier h = (s.val >= 0) ? c.slots[s.val] : with_ts(at_gen(c.b, s.gen), s.a3);
+    c.slots[s.slot] = h.alter_arrival_count(s.delta);
+    break;
+  }
+  }
+}
+
+static bool gen_done(WbCtx &c, int gen)
+{
+  return c.impl->generation.load() >= EventImpl::gen_t(gen);
+}
+
+// run one delivery order; returns false (after printing) on a violation
+static bool run_order(const std::vector<Step> &steps, unsigned base, int check_gen,
+                      int64_t expect_final, const char *tag, int iter)
+{
+  WbCtx c;
+  c.b = Barrier::create_barrier(base);
+  c.impl = get_runtime()->get_barrier_impl(c.b);
+  int last_needed = -1;
+  for(size_t i = 0; i < steps.size(); i++) {
+    if(steps[i].needed) {
+      last_needed = i;
+    }
+  }
+  for(size_t i = 0; i < steps.size(); i++) {
+    deliver(c, steps[i]);
+    const bool done = gen_done(c, check_gen);
+    const bool should = (int(i) >= last_needed);
+    if(done != should) {
+      printf("%s: iter %d VIOLATION after step %zu (%s): triggered=%d, expected %d\n",
+             tag, iter, i, steps[i].name, int(done), int(should));
+      printf("%s: order:", tag);
+      for(size_t j = 0; j < steps.size(); j++) {
+        printf(" %s%s", steps[j].name, steps[j].needed ? "" : "(stale)");
+      }
+      printf("\n");
+      dump_state(at_gen(c.b, check_gen), "WB");
+      fflush(stdout);
+      return false;
+    }
+  }
+  {
+    AutoLock<> lock(c.impl->mutex);
+    if(!c.impl->held_alters.empty()) {
+      printf("%s: iter %d VIOLATION: %zu alterations still held\n", tag, iter,
+             c.impl->held_alters.size());
+      return false;
+    }
+    if((expect_final > 0) &&
+       (c.impl->expected_locked(c.impl->generation.load() + 1) != expect_final)) {
+      printf("%s: iter %d VIOLATION: expected(next)=%lld, want %lld\n", tag, iter,
+             (long long)c.impl->expected_locked(c.impl->generation.load() + 1),
+             (long long)expect_final);
+      return false;
+    }
+  }
+  return true;
+}
+
+static Step alter_msg(NodeID from, int delta, Barrier::timestamp_t ts,
+                      Barrier::timestamp_t prev, Barrier::timestamp_t anc,
+                      const char *name, int gen = 1)
+{
+  Step s{};
+  s.kind = S_ALTER;
+  s.from = from;
+  s.gen = gen;
+  s.delta = delta;
+  s.ts = ts;
+  s.a2 = prev;
+  s.a3 = anc;
+  s.needed = 1;
+  s.name = name;
+  return s;
+}
+
+static Step ts_msg(NodeID from, int64_t val, Barrier::timestamp_t ts,
+                   Barrier::timestamp_t local_ts, int needed, const char *name,
+                   int gen = 1)
+{
+  Step s{};
+  s.kind = S_TS;
+  s.from = from;
+  s.gen = gen;
+  s.val = val;
+  s.ts = ts;
+  s.a2 = local_ts;
+  s.needed = needed;
+  s.name = name;
+  return s;
+}
+
+static Step report_msg(NodeID from, int64_t val, int needed, const char *name,
+                       int gen = 1)
+{
+  Step s{};
+  s.kind = S_REPORT;
+  s.from = from;
+  s.gen = gen;
+  s.val = val;
+  s.needed = needed;
+  s.name = name;
+  return s;
+}
+
+static Step own_arr(int slot, const char *name, int gen = 1)
+{
+  Step s{};
+  s.kind = S_OWN_ARR;
+  s.gen = gen;
+  s.slot = slot;
+  s.needed = 1;
+  s.name = name;
+  return s;
+}
+
+////////////////////////////////////////////////////////////////////////
+// gateswb (idea 1)
+
+static void run_gateswb(void)
+{
+  const Barrier::timestamp_t TA = (Barrier::timestamp_t(1) << 48) + 11;
+  const Barrier::timestamp_t TB = (Barrier::timestamp_t(2) << 48) + 22;
+  const Barrier::timestamp_t TC = (Barrier::timestamp_t(3) << 48) + 33;
+  const Barrier::timestamp_t T1 = (Barrier::timestamp_t(1) << 48) + 41;
+  const Barrier::timestamp_t T2 = (Barrier::timestamp_t(1) << 48) + 42;
+  std::vector<Step> steps;
+  unsigned base = 0;
+  int64_t final_expected = 0;
+  if(variant == 0) {
+    // base 4: owner, A=1, B=2, C=3 owe one each.  A and B alter +2 each while
+    //  holding their own arrival; C makes both alterations' added arrivals.
+    base = 4;
+    final_expected = 8;
+    steps.push_back(alter_msg(1, 2, TA, 0, 0, "altA"));
+    steps.push_back(alter_msg(2, 2, TB, 0, 0, "altB"));
+    steps.push_back(ts_msg(1, 1, 0, TA, 1, "rsvA"));
+    steps.push_back(ts_msg(2, 1, 0, TB, 1, "rsvB"));
+    steps.push_back(ts_msg(3, 1, TA, 0, 0, "cA1"));
+    steps.push_back(ts_msg(3, 2, TA, 0, 1, "cA2"));
+    steps.push_back(ts_msg(3, 1, TB, 0, 0, "cB1"));
+    steps.push_back(ts_msg(3, 2, TB, 0, 1, "cB2"));
+    steps.push_back(report_msg(3, 1, 1, "cBase"));
+    steps.push_back(own_arr(-1, "own"));
+  } else if(variant == 1) {
+    // base 5: owner 1, node 1 three, node 2 one.  Node 1 alters T1 (+1), then
+    //  T2 (+1, chained on T1); its five arrivals land on four streams.
+    base = 5;
+    final_expected = 7;
+    steps.push_back(alter_msg(1, 1, T1, 0, 0, "altT1"));
+    steps.push_back(alter_msg(1, 1, T2, T1, 0, "altT2"));
+    steps.push_back(ts_msg(1, 1, 0, T1, 1, "s0_T1"));
+    steps.push_back(ts_msg(1, 1, T1, T2, 1, "sT1_T2"));
+    steps.push_back(ts_msg(1, 1, T2, T2, 1, "sT2_T2"));
+    steps.push_back(ts_msg(1, 1, 0, T2, 0, "s0_T2v1"));
+    steps.push_back(ts_msg(1, 2, 0, T2, 1, "s0_T2v2"));
+    steps.push_back(report_msg(2, 1, 1, "n2Base"));
+    steps.push_back(own_arr(-1, "own"));
+  } else {
+    // variant 0, and C alters +1 on A's handle before making any arrival, so
+    //  its floor is TC and every one of its streams carries two components
+    base = 4;
+    final_expected = 9;
+    steps.push_back(alter_msg(1, 2, TA, 0, 0, "altA"));
+    steps.push_back(alter_msg(2, 2, TB, 0, 0, "altB"));
+    steps.push_back(alter_msg(3, 1, TC, 0, TA, "altC"));
+    steps.push_back(ts_msg(1, 1, 0, TA, 1, "rsvA"));
+    steps.push_back(ts_msg(2, 1, 0, TB, 1, "rsvB"));
+    steps.push_back(ts_msg(3, 1, 0, TC, 0, "c0v1"));
+    steps.push_back(ts_msg(3, 2, 0, TC, 1, "c0v2"));
+    steps.push_back(ts_msg(3, 1, TA, TC, 0, "cAv1"));
+    steps.push_back(ts_msg(3, 2, TA, TC, 1, "cAv2"));
+    steps.push_back(ts_msg(3, 1, TB, TC, 0, "cBv1"));
+    steps.push_back(ts_msg(3, 2, TB, TC, 1, "cBv2"));
+    steps.push_back(own_arr(-1, "own"));
+  }
+  std::mt19937 rng(opt_seed + variant);
+  int ok = 0;
+  for(int it = 0; it < opt_iters; it++) {
+    std::vector<Step> order = steps;
+    std::shuffle(order.begin(), order.end(), rng);
+    if(!run_order(order, base, 1, final_expected, "gateswb", it)) {
+      exit(5);
+    }
+    ok++;
+  }
+  printf("gateswb: variant=%d %d of %d random delivery orders correct\n", variant, ok,
+         opt_iters);
+}
+
+////////////////////////////////////////////////////////////////////////
+// ownerchain (idea 7)
+
+static void run_ownerchain(void)
+{
+  // ranks: owner 0, A 1, B 2.  Base 4: owner 2, A 1, B 1.
+  const Barrier::timestamp_t TA = (Barrier::timestamp_t(1) << 48) + 101;
+  const Barrier::timestamp_t TB = (Barrier::timestamp_t(2) << 48) + 202;
+  // the owner's program: O1 alter (slot 0) on the plain handle (variant 0) or on
+  //  a handle from B's alteration (variant 1); O2 alter on A's handle (slot 1);
+  //  O3 alter on O2's result (slot 2); O4..O8 five arrivals on slot 2.
+  std::vector<Step> local;
+  if(variant == 2) {
+    // O1: +1 on the plain handle (the owner keeps its two base arrivals and
+    //  owes one more); O2: -1 on A's handle, cancelling the arrival A's +1
+    //  added - a decrement chained onto the alteration whose arrival it
+    //  cancels; O3..O5: the owner's three arrivals on O2's result.
+    Step s{};
+    s.kind = S_OWN_ALT;
+    s.gen = 1;
+    s.slot = 0;
+    s.val = -1;
+    s.delta = 1;
+    s.needed = 1;
+    s.name = "O1";
+    local.push_back(s);
+    Step s2{};
+    s2.kind = S_OWN_ALT;
+    s2.gen = 1;
+    s2.slot = 1;
+    s2.val = -1;
+    s2.delta = -1;
+    s2.a3 = TA;
+    s2.needed = 1;
+    s2.name = "O2neg";
+    local.push_back(s2);
+    for(int i = 0; i < 3; i++) {
+      local.push_back(own_arr(1, "Oarr"));
+    }
+  } else {
+    Step s{};
+    s.kind = S_OWN_ALT;
+    s.gen = 1;
+    s.slot = 0;
+    s.val = -1;
+    s.delta = 1;
+    s.a3 = (variant == 1) ? TB : 0; // plain handle, or one from B's alteration
+    s.needed = 1;
+    s.name = "O1";
+    local.push_back(s);
+    Step s2{};
+    s2.kind = S_OWN_ALT;
+    s2.gen = 1;
+    s2.slot = 1;
+    s2.val = -1;
+    s2.delta = 1;
+    s2.a3 = TA;
+    s2.needed = 1;
+    s2.name = "O2";
+    local.push_back(s2);
+    Step s3{};
+    s3.kind = S_OWN_ALT;
+    s3.gen = 1;
+    s3.slot = 2;
+    s3.val = 1; // on O2's result
+    s3.delta = 1;
+    s3.a3 = 0;
+    s3.needed = 1;
+    s3.name = "O3";
+    local.push_back(s3);
+    for(int i = 0; i < 5; i++) {
+      local.push_back(own_arr(2, "Oarr"));
+    }
+  }
+  std::vector<Step> remote;
+  remote.push_back(alter_msg(1, 1, TA, 0, 0, "MA"));
+  if(variant == 2) {
+    remote.push_back(ts_msg(1, 1, 0, TA, 1, "rA")); // A's reserve only
+  } else {
+    remote.push_back(ts_msg(1, 1, 0, TA, 0, "rA1"));
+    remote.push_back(ts_msg(1, 2, 0, TA, 1, "rA2"));
+  }
+  if(variant == 1) {
+    remote.push_back(alter_msg(2, 1, TB, 0, 0, "MB"));
+    remote.push_back(ts_msg(2, 2, 0, TB, 1, "rB"));
+  } else {
+    remote.push_back(report_msg(2, 1, 1, "rB"));
+  }
+  const unsigned base = 4;
+  const int64_t final_expected = (variant == 1) ? 9 : ((variant == 2) ? 5 : 8);
+  // every interleaving: choose positions for the remote messages (in every
+  //  relative order) among local.size() + remote.size() slots
+  const size_t L = local.size(), R = remote.size(), T = L + R;
+  std::vector<int> perm(R);
+  for(size_t i = 0; i < R; i++) {
+    perm[i] = i;
+  }
+  int orders = 0, iter = 0;
+  std::sort(perm.begin(), perm.end());
+  do {
+    // positions: a combination of R slots out of T
+    std::vector<int> pos(T, 0);
+    std::fill(pos.begin() + L, pos.end(), 1);
+    do {
+      std::vector<Step> order;
+      size_t li = 0, ri = 0;
+      for(size_t k = 0; k < T; k++) {
+        if(pos[k]) {
+          order.push_back(remote[perm[ri++]]);
+        } else {
+          order.push_back(local[li++]);
+        }
+      }
+      if(!run_order(order, base, 1, final_expected, "ownerchain", iter)) {
+        exit(5);
+      }
+      orders++;
+      iter++;
+    } while(std::next_permutation(pos.begin(), pos.end()));
+  } while(std::next_permutation(perm.begin(), perm.end()));
+  printf("ownerchain: variant=%d all %d interleavings correct\n", variant, orders);
+}
+
+////////////////////////////////////////////////////////////////////////
+// gatewin (idea 22 b/d)
+
+static void run_gatewin(void)
+{
+  // ranks: owner 0, A 1, B 2, C 3; base 4.  A alters +2 for gen 1 (persistent)
+  //  and gives T to B and C.  Gen 1: B and C each make one gated arrival on T
+  //  (first use); gen 2: their arrivals on T are above the window and go
+  //  through the tree, so gen 2's ungated count (owner 1 + B 2 + C 2 = 5)
+  //  exceeds expected(2) = 4 until T lands.
+  const Barrier::timestamp_t T = (Barrier::timestamp_t(1) << 48) + 301;
+  std::vector<Step> steps;
+  // gen 2 first, all of the ungated part, before anything else
+  std::vector<Step> g2;
+  g2.push_back(report_msg(2, 2, 1, "B2", 2));
+  g2.push_back(report_msg(3, 2, 1, "C2", 2));
+  g2.push_back(own_arr(-1, "own2", 2));
+  std::vector<Step> rest;
+  rest.push_back(ts_msg(1, 1, 0, T, 1, "rsvA2", 2));
+  rest.push_back(alter_msg(1, 2, T, 0, 0, "altA"));
+  rest.push_back(ts_msg(1, 1, 0, T, 1, "rsvA1"));
+  rest.push_back(ts_msg(2, 1, T, 0, 1, "B1T"));
+  rest.push_back(ts_msg(3, 1, T, 0, 1, "C1T"));
+  rest.push_back(report_msg(2, 1, 1, "B1"));
+  rest.push_back(report_msg(3, 1, 1, "C1"));
+  rest.push_back(own_arr(-1, "own1", 1));
+  std::mt19937 rng(opt_seed);
+  int ok = 0;
+  for(int it = 0; it < opt_iters; it++) {
+    std::vector<Step> order = g2;
+    std::vector<Step> r = rest;
+    std::shuffle(r.begin(), r.end(), rng);
+    order.insert(order.end(), r.begin(), r.end());
+    // gen 1 triggers at the last gen-1-needed step; gen 2 at the last step overall
+    WbCtx c;
+    c.b = Barrier::create_barrier(4);
+    c.impl = get_runtime()->get_barrier_impl(c.b);
+    int last1 = -1;
+    for(size_t i = 0; i < order.size(); i++) {
+      if((order[i].gen == 1) || (order[i].kind == S_ALTER)) {
+        last1 = i;
+      }
+    }
+    for(size_t i = 0; i < order.size(); i++) {
+      deliver(c, order[i]);
+      const bool d1 = gen_done(c, 1), d2 = gen_done(c, 2);
+      const bool s1 = (int(i) >= last1), s2 = (i + 1 == order.size());
+      if((d1 != s1) || (d2 != s2)) {
+        printf(
+            "gatewin: iter %d VIOLATION after %s: gen1=%d (want %d) gen2=%d (want %d)\n",
+            it, order[i].name, int(d1), int(s1), int(d2), int(s2));
+        dump_state(at_gen(c.b, 2), "WB");
+        exit(5);
+      }
+    }
+    ok++;
+  }
+  printf("gatewin: %d of %d orders correct (gen 2 over its pre-alteration count first)\n",
+         ok, opt_iters);
+}
+
+////////////////////////////////////////////////////////////////////////
+// gatephase (idea 22 a/c), public API
+
+struct GpArgs {
+  Barrier b;
+  int step;
+};
+
+static void gp_task(const void *data, size_t, const void *, size_t, Processor)
+{
+  const GpArgs &a = *static_cast<const GpArgs *>(data);
+  Barrier h = a.b;
+  h.timestamp = (Barrier::timestamp_t)my_ts.load();
+  if(a.step == 0) {
+    // B: back from gen 5 to gen 1 on the handle A gave it, and arrive there
+    for(int i = 0; i < 4; i++) {
+      h = h.get_previous_phase();
+    }
+    h.arrive(1);
+  } else {
+    h.arrive(1);
+  }
+}
+
+static void run_gatephase(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 10;
+  Barrier b = Barrier::create_barrier(N);
+  if(variant == 0) {
+    // A = rank N-1 alters gen 5 (+1) while gen 1 is open and gives the handle
+    //  to B = rank 1.  B makes its gen-1 base arrival on that handle (via
+    //  get_previous_phase) and, from gen 5 on, the added arrival on it too.
+    const int A = N - 1, B = 1;
+    arrive_on(A, at_gen(b, 5), 0, 0, 1, B); // alter only; handle to B
+    for(int g = 1; g <= G; g++) {
+      Barrier bg = at_gen(b, g);
+      for(int r = 0; r < N; r++) {
+        if((r == B) && (g == 1)) {
+          GpArgs a{at_gen(b, 5), 0};
+          cpu(B).spawn(GP_TASK, &a, sizeof(a)).wait();
+          continue;
+        }
+        arrive_on(r, bg, 1);
+      }
+      if(g >= 5) {
+        GpArgs a{bg, 1};
+        cpu(B).spawn(GP_TASK, &a, sizeof(a)).wait();
+      }
+      if(!watch(bg, "gatephase")) {
+        exit(3);
+      }
+    }
+  } else {
+    // A = rank N-1 alters gen 5 (T1), arrives at gen 5 once, then alters gen
+    //  1 (T2, chained on T1) and arrives at gen 5 again.  Persistent counts:
+    //  gens 1-4 N+1 (T2), gens 5+ N+2.  A makes all of the extra arrivals.
+    const int A = N - 1;
+    arrive_on(A, at_gen(b, 5), 1, 0, 1); // T1, then one arrival at gen 5
+    arrive_on(A, b, 0, 0, 1);            // T2 for gen 1
+    arrive_on(A, at_gen(b, 5), 2);       // two more at gen 5 (floor T2)
+    for(int g = 1; g <= G; g++) {
+      Barrier bg = at_gen(b, g);
+      for(int r = 0; r < N; r++) {
+        int c = 1;
+        if(r == A) {
+          c = (g < 5) ? 2 : ((g == 5) ? 0 : 3);
+        }
+        if(c > 0) {
+          arrive_on(r, bg, c);
+        }
+      }
+      if(!watch(bg, "gatephase")) {
+        exit(3);
+      }
+    }
+  }
+  printf("gatephase: variant=%d all %d generations triggered\n", variant, G);
+}
+
+////////////////////////////////////////////////////////////////////////
+// bigcount (idea 12)
+
+struct BigArgs {
+  Barrier b;
+  int what;
+  UserEvent e;
+};
+
+static UserEvent big_held;
+
+static void big_r1(const void *data, size_t, const void *, size_t, Processor)
+{
+  const BigArgs &a = *static_cast<const BigArgs *>(data);
+  switch(a.what) {
+  case 0: // three INT_MAX arrivals through the tree
+    for(int i = 0; i < 3; i++) {
+      a.b.arrive(INT_MAX);
+    }
+    break;
+  case 1: // two: stays within UINT32_MAX
+    for(int i = 0; i < 2; i++) {
+      a.b.arrive(INT_MAX);
+    }
+    break;
+  case 2: // count above INT_MAX, then the rest
+    a.b.arrive(0x80000001u);
+    a.b.arrive(UINT_MAX - 0x80000001u);
+    break;
+  case 4: // deferred zero-count arrival on an event made HERE (no relocation)
+    big_held = UserEvent::create_user_event();
+    a.b.arrive(0, big_held);
+    a.b.arrive(1);
+    break;
+  case 40: // release it
+    big_held.trigger();
+    break;
+  }
+}
+
+static void run_bigcount(void)
+{
+  const int v = variant;
+  if((v == 0) || (v == 1)) {
+    // base UINT_MAX: the owner owes 1, rank 1 owes the rest.  The owner alters
+    //  +INT_MAX for gen 1 while holding its own arrival.
+    Barrier b = Barrier::create_barrier(UINT_MAX);
+    Barrier h = b.alter_arrival_count(INT_MAX);
+    BigArgs a{b, v, UserEvent()};
+    cpu(1).spawn(BIG_R1, &a, sizeof(a)).wait();
+    if(v == 1) {
+      // the owner makes the extra INT_MAX on its returned handle (bypass)
+      h.arrive(INT_MAX);
+    }
+    h.arrive(1);
+    if(!watch(b, "bigcount", 20)) {
+      exit(3);
+    }
+    printf("bigcount: variant=%d gen 1 triggered (expected %lld)\n", v,
+           (long long)UINT_MAX + INT_MAX);
+  } else if((v == 2) || (v == 3)) {
+    Barrier b = Barrier::create_barrier(UINT_MAX);
+    if(v == 2) {
+      BigArgs a{b, 2, UserEvent()};
+      cpu(1).spawn(BIG_R1, &a, sizeof(a)).wait();
+    } else {
+      b.arrive(0x80000001u);
+      b.arrive(UINT_MAX - 0x80000001u);
+    }
+    if(!watch(b, "bigcount", 10)) {
+      dump_state(b, "OWNER");
+      exit(3);
+    }
+    printf("bigcount: variant=%d gen 1 triggered\n", v);
+  } else if((v == 4) || (v == 5)) {
+    Barrier b = Barrier::create_barrier(2);
+    if(v == 4) {
+      BigArgs a{b, 4, UserEvent()};
+      cpu(1).spawn(BIG_R1, &a, sizeof(a)).wait();
+      b.arrive(1);
+      if(!watch(b, "bigcount")) {
+        exit(3);
+      }
+      printf("bigcount: variant=4 gen 1 triggered; releasing the zero-count arrival\n");
+      fflush(stdout);
+      BigArgs r{b, 40, UserEvent()};
+      cpu(1).spawn(BIG_R1, &r, sizeof(r)).wait();
+    } else {
+      UserEvent ev = UserEvent::create_user_event();
+      b.arrive(0, ev);
+      b.arrive(2);
+      if(!watch(b, "bigcount")) {
+        exit(3);
+      }
+      printf("bigcount: variant=5 gen 1 triggered; releasing the zero-count arrival\n");
+      fflush(stdout);
+      ev.trigger();
+    }
+    usleep(500000);
+    printf("bigcount: variant=%d survived the late zero-count arrival\n", v);
+  } else if(v == 6) {
+    Barrier b = Barrier::create_barrier(0);
+    Barrier h = b.alter_arrival_count(2);
+    h.arrive(2);
+    if(!watch(b, "bigcount")) {
+      exit(3);
+    }
+    printf("bigcount: variant=6 gen 1 triggered\n");
+  }
+}
+
+////////////////////////////////////////////////////////////////////////
+// poisoncap (idea 28)
+
+struct PcArgs {
+  Barrier b;
+  int gens;
+  int poison_here;
+};
+
+static void pc_arrive(const void *data, size_t, const void *, size_t, Processor)
+{
+  const PcArgs &a = *static_cast<const PcArgs *>(data);
+  Barrier bg = a.b;
+  for(int g = 1; g <= a.gens; g++) {
+    if(a.poison_here) {
+      UserEvent e = UserEvent::create_user_event();
+      e.cancel();
+      bg.arrive(1, e);
+    } else {
+      bg.arrive(1);
+    }
+    bool p = false;
+    bg.wait_faultaware(p);
+    printf("poisoncap: rank %d gen %d poisoned=%d\n", Network::my_node_id, g, int(p));
+    fflush(stdout);
+    bg = bg.advance_barrier();
+  }
+}
+
+static void pc_late(const void *data, size_t, const void *, size_t, Processor)
+{
+  const PcArgs &a = *static_cast<const PcArgs *>(data);
+  Barrier bg = at_gen(a.b, a.gens);
+  bool p = false;
+  bg.wait_faultaware(p);
+  int npois = 0;
+  Barrier h = a.b;
+  for(int g = 1; g <= a.gens; g++) {
+    bool q = false;
+    bool t = h.has_triggered_faultaware(q);
+    npois += (t && q) ? 1 : 0;
+    h = h.advance_barrier();
+  }
+  printf("poisoncap: late subscriber rank %d sees %d poisoned of %d\n",
+         Network::my_node_id, npois, a.gens);
+  fflush(stdout);
+}
+
+static void run_poisoncap(void)
+{
+  // default is the LAST ACCEPTED count: a regression test's default has to be
+  //  the passing one.  '-gens 17' is the overflow case and aborts by design.
+  const int G = (opt_gens > 0) ? opt_gens : 16;
+  Barrier b = Barrier::create_barrier(2);
+  PcArgs r1{b, G, (variant != 1) ? 1 : 0};
+  Event e1 = cpu(1).spawn(PC_ARRIVE, &r1, sizeof(r1));
+  PcArgs r0{b, G, (variant == 1) ? 1 : 0};
+  pc_arrive(&r0, sizeof(r0), nullptr, 0, Processor::NO_PROC);
+  e1.wait();
+  if(variant == 2) {
+    PcArgs l{b, G, 0};
+    cpu(2).spawn(PC_LATE, &l, sizeof(l)).wait();
+  }
+  printf("poisoncap: variant=%d all %d generations triggered\n", variant, G);
+}
+
+////////////////////////////////////////////////////////////////////////
+// selfchain (idea 29)
+
+struct ScArgs {
+  Barrier b;
+  int from, to;
+  int count;
+  int use_ts;
+};
+
+static void sc_issue(const void *data, size_t, const void *, size_t, Processor)
+{
+  const ScArgs &a = *static_cast<const ScArgs *>(data);
+  Barrier bg = at_gen(a.b, a.from);
+  for(int g = a.from; g <= a.to; g++) {
+    Barrier h = bg;
+    if(a.use_ts) {
+      h.timestamp = (Barrier::timestamp_t)my_ts.load();
+    }
+    Event pre = (g >= 2) ? Event(bg.get_previous_phase()) : Event::NO_EVENT;
+    for(int i = 0; i < a.count; i++) {
+      h.arrive(1, pre);
+    }
+    bg = bg.advance_barrier();
+  }
+}
+
+static void run_selfchain(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 64;
+  Barrier b = Barrier::create_barrier(N);
+  const int A = N - 1;
+  if(variant >= 2) {
+    // A alters +1 for gen 1 while holding its own arrival
+    arrive_on(A, b, 0, 0, 1, (variant == 3) ? 1 : -1);
+  }
+  auto count_of = [&](int r) {
+    if((variant == 2) && (r == A)) {
+      return 2;
+    }
+    if((variant == 3) && (r == 1)) {
+      return 1; // plus one on the handle, issued separately
+    }
+    return 1;
+  };
+  auto issue = [&](int from, int to, bool waitdone) {
+    std::vector<Event> evs;
+    for(int r = 0; r < N; r++) {
+      ScArgs a{b, from, to, count_of(r), ((variant == 2) && (r == A)) ? 1 : 0};
+      evs.push_back(cpu(r).spawn(SC_ISSUE, &a, sizeof(a)));
+      if(variant == 3 && r == 1) {
+        ScArgs a2{b, from, to, 1, 1};
+        evs.push_back(cpu(1).spawn(SC_ISSUE, &a2, sizeof(a2)));
+      }
+    }
+    if(waitdone) {
+      Event::merge_events(evs).wait();
+    }
+  };
+  auto t0 = std::chrono::steady_clock::now();
+  if(variant == 1) {
+    for(int g = 1; g <= G; g++) {
+      if(g >= 3) {
+        if(!watch(at_gen(b, g - 2), "selfchain")) {
+          exit(3);
+        }
+      }
+      issue(g, g, true);
+    }
+  } else {
+    issue(1, G, true);
+  }
+  if(!watch(at_gen(b, G), "selfchain", 60)) {
+    exit(3);
+  }
+  const double secs =
+      std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+  printf("selfchain: variant=%d all %d generations triggered in %.3f s\n", variant, G,
+         secs);
+  print_owner_counters(b, "selfchain");
+  query_plans(at_gen(b, G), N, "selfchain");
+}
+
+////////////////////////////////////////////////////////////////////////
+// gatherconv (idea 30)
+
+struct GcArgs {
+  Barrier b;
+  int count;
+  int wait;
+};
+
+static void gc_waitarr(const void *data, size_t, const void *, size_t, Processor)
+{
+  const GcArgs &a = *static_cast<const GcArgs *>(data);
+  if(a.count > 0) {
+    a.b.arrive(a.count);
+  }
+  if(a.wait) {
+    a.b.wait();
+  }
+}
+
+static void run_gatherconv(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 200;
+  const int L = opt_lead;
+  const int S = 20;
+  // variant 2: the control - every rank waits
+  const int half = (variant == 2) ? N : (N / 2);
+  Barrier b = Barrier::create_barrier(N);
+  const int from = (variant == 0) ? (half + 1) : 1;
+  const int to = (variant == 0) ? (half + 2) : 2;
+  auto count_of = [&](int r, int g) {
+    if(g >= S) {
+      if(r == from) {
+        return 0;
+      }
+      if(r == to) {
+        return 2;
+      }
+    }
+    return 1;
+  };
+  std::vector<Event> prev(N, Event::NO_EVENT);
+  auto launch = [&](int r, int g) {
+    if((g < 1) || (g > G)) {
+      return;
+    }
+    if(r == 0) {
+      const int c0 = count_of(0, g);
+      if(c0 > 0) {
+        at_gen(b, g).arrive(c0); // the owner: inline, TOP watches the trigger
+      }
+      return;
+    }
+    GcArgs a{at_gen(b, g), count_of(r, g), (r < half) ? 1 : 0};
+    // the arrival-only ranks' tasks are chained so they arrive in order
+    prev[r] =
+        wcpu(r).spawn(GC_WAITARR, &a, sizeof(a), (r < half) ? Event::NO_EVENT : prev[r]);
+  };
+  for(int r = half; r < N; r++) {
+    for(int g = 1; g <= L; g++) {
+      launch(r, g);
+    }
+  }
+  CounterSnap at_s{};
+  for(int g = 1; g <= G; g++) {
+    for(int r = 0; r < half; r++) {
+      launch(r, g);
+    }
+    for(int r = half; r < N; r++) {
+      launch(r, g + L);
+    }
+    if(!watch(at_gen(b, g), "gatherconv", 30)) {
+      exit(3);
+    }
+    if(g == S) {
+      at_s = snap(b);
+    }
+  }
+  CounterSnap end = snap(b);
+  printf("gatherconv: variant=%d lead=%d gens %d..%d: flush_episodes=%llu rebuilds=%llu "
+         "declined=%llu gathering=%llu reports=%llu valve=%llu (per gen: flush %.2f, "
+         "reports %.2f)\n",
+         variant, L, S, G, end.flush - at_s.flush, end.rebuilds - at_s.rebuilds,
+         end.declined - at_s.declined, end.gathering - at_s.gathering,
+         end.reports - at_s.reports, end.valve - at_s.valve,
+         double(end.flush - at_s.flush) / (G - S),
+         double(end.reports - at_s.reports) / (G - S));
+  print_owner_counters(b, "gatherconv");
+}
+
+////////////////////////////////////////////////////////////////////////
+// reclaimlead (idea 21)
+
+struct RlArgs {
+  Barrier b;
+  int gen;
+  int red;
+};
+
+static void rl_arr(const void *data, size_t, const void *, size_t, Processor)
+{
+  const RlArgs &a = *static_cast<const RlArgs *>(data);
+  at_gen(a.b, a.gen).arrive(1);
+}
+
+static void rl_counters(const void *data, size_t, const void *, size_t, Processor)
+{
+  const RlArgs &a = *static_cast<const RlArgs *>(data);
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(a.b);
+  AutoLock<> lock(impl->mutex);
+  const BarrierImpl::BarrierCounters &c = impl->counters;
+  printf("reclaimlead: rank %d lead=%d red=%d retained=%zu wm=%u member=%d depart_K=%u "
+         "reclaim_pulls=%llu departs_sent=%llu leave_rejoin=%llu churn_backoffs=%llu "
+         "notifies=%llu redop=%d\n",
+         Network::my_node_id, opt_lead, a.red, impl->generations.size(),
+         unsigned(impl->generation.load()), int(impl->member), impl->depart_K,
+         (unsigned long long)c.reclaim_pulls, (unsigned long long)c.departs_sent,
+         (unsigned long long)c.leave_rejoin_cycles, (unsigned long long)c.churn_backoffs,
+         (unsigned long long)c.notifies_received, int(impl->redop_id));
+  fflush(stdout);
+}
+
+static void run_reclaimlead(void)
+{
+  const int G = (opt_gens > 0) ? opt_gens : 2000;
+  const int L = opt_lead;
+  const int red = (variant == 1);
+  int init = 0;
+  Barrier b = red ? Barrier::create_barrier(2, REDOP_SUM, &init, sizeof(init))
+                  : Barrier::create_barrier(2);
+  Event waiter = Event::NO_EVENT;
+  Event consult = Event::NO_EVENT;
+  if(variant == 2) {
+    RlArgs w{b, G / 2, 0};
+    waiter = wcpu(1).spawn(RL_WAITER, &w, sizeof(w));
+    usleep(100000); // registered before rank 1 runs ahead
+  }
+  Event chain = Event::NO_EVENT;
+  for(int g = 1; g <= L && g <= G; g++) {
+    RlArgs a{b, g, red};
+    chain = cpu(1).spawn(RL_ARR, &a, sizeof(a), chain);
+  }
+  for(int g = 1; g <= G; g++) {
+    Barrier bg = at_gen(b, g);
+    if(red) {
+      int one = 1;
+      bg.arrive(1, Event::NO_EVENT, &one, sizeof(one));
+    } else {
+      bg.arrive(1);
+    }
+    if(!watch(bg, "reclaimlead", 30)) {
+      exit(3);
+    }
+    if(g + L <= G) {
+      RlArgs a{b, g + L, red};
+      chain = cpu(1).spawn(RL_ARR, &a, sizeof(a), chain);
+    }
+    // variant 3: once rank 1 has run ahead and been idle long enough to have
+    //  DEPARTED, make its application consult the barrier again.  That is the
+    //  consult_subscribe_locked rejoin - the one path left counting
+    //  leave_rejoin_cycles for a node that asked to leave (R4-04 removed the
+    //  reclaim pull from this accounting, which is why it needs its own probe).
+    if((variant == 3) && (g == G / 2) && ((G / 2) + 20 <= G)) {
+      RlArgs w{b, (G / 2) + 20, red};
+      consult = wcpu(1).spawn(RL_WAITER, &w, sizeof(w));
+    }
+  }
+  chain.wait();
+  waiter.wait();
+  consult.wait();
+  usleep(300000);
+  RlArgs a{b, 0, red};
+  cpu(1).spawn(RL_COUNTERS, &a, sizeof(a)).wait();
+  printf("reclaimlead: variant=%d lead=%d all %d generations triggered\n", variant, L, G);
+}
+
+////////////////////////////////////////////////////////////////////////
+// poisonchurn (idea 4)
+
+static std::mutex pch_mu;
+static std::map<std::pair<int, int>, int> pch_seen; // (rank, gen) -> poisoned
+
+struct PchArgs {
+  Barrier b;
+  int gen;
+  int clean_count;
+  int pre_count;
+  int poison; // 0 none, 1 cancelled before arrive, 2 cancelled after
+  int wait;
+};
+
+struct PchReport {
+  int rank, gen, poisoned;
+};
+
+static void pch_report(const void *data, size_t, const void *, size_t, Processor)
+{
+  const PchReport &r = *static_cast<const PchReport *>(data);
+  std::lock_guard<std::mutex> lk(pch_mu);
+  pch_seen[std::make_pair(r.rank, r.gen)] = r.poisoned;
+}
+
+static void pch_arr(const void *data, size_t, const void *, size_t, Processor)
+{
+  const PchArgs &a = *static_cast<const PchArgs *>(data);
+  for(int i = 0; i < a.pre_count; i++) {
+    UserEvent e = UserEvent::create_user_event();
+    if((a.poison == 1) && (i == 0)) {
+      e.cancel();
+      a.b.arrive(1, e);
+    } else {
+      a.b.arrive(1, e);
+      if((a.poison == 2) && (i == 0)) {
+        usleep(200);
+        e.cancel();
+      } else {
+        e.trigger();
+      }
+    }
+  }
+  if(a.clean_count > 0) {
+    a.b.arrive(a.clean_count);
+  }
+  if(a.wait) {
+    bool p = false;
+    a.b.wait_faultaware(p);
+    PchReport r{Network::my_node_id, a.gen, int(p)};
+    wcpu(0).spawn(PCH_REPORT, &r, sizeof(r)).wait();
+  }
+}
+
+static void run_poisonchurn(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 40;
+  Barrier b = Barrier::create_barrier(2 * N);
+  std::set<int> pg;
+  for(int g = 3; g <= G && pg.size() < 15; g += 3) {
+    pg.insert(g);
+  }
+  std::vector<Event> all;
+  for(int g = 1; g <= G; g++) {
+    // the arrival pattern shifts every 10 generations: rank (g/10)%(N-1)+1
+    //  gives one arrival to rank ((g/10)+1)%(N-1)+1
+    const int giver = ((g / 10) % (N - 1)) + 1;
+    const int taker = (((g / 10) + 1) % (N - 1)) + 1;
+    const int poisoner = (g % (N - 1)) + 1;
+    std::vector<Event> evs;
+    for(int r = 0; r < N; r++) {
+      int clean = 1, pre = 1;
+      if(r == giver) {
+        clean = 0;
+      }
+      if(r == taker) {
+        clean = 2;
+      }
+      int poison = 0;
+      if(pg.count(g) && (r == poisoner)) {
+        poison = (variant == 0) ? 1 : 2;
+      }
+      PchArgs a{at_gen(b, g), g, clean, pre, poison, 1};
+      evs.push_back(wcpu(r).spawn(PCH_ARR, &a, sizeof(a)));
+    }
+    if(!watch(at_gen(b, g), "poisonchurn", 30)) {
+      exit(3);
+    }
+    all.insert(all.end(), evs.begin(), evs.end());
+  }
+  Event::merge_events(all).wait();
+  int bad = 0;
+  for(int g = 1; g <= G; g++) {
+    for(int r = 0; r < N; r++) {
+      auto it = pch_seen.find(std::make_pair(r, g));
+      const int want = pg.count(g) ? 1 : 0;
+      if((it == pch_seen.end()) || (it->second != want)) {
+        printf("poisonchurn: rank %d gen %d poisoned=%d, want %d\n", r, g,
+               (it == pch_seen.end()) ? -1 : it->second, want);
+        bad++;
+      }
+    }
+  }
+  print_owner_counters(b, "poisonchurn");
+  printf("poisonchurn: variant=%d %d generations (%zu poisoned) x %d ranks: %d wrong\n",
+         variant, G, pg.size(), N, bad);
+}
+
+////////////////////////////////////////////////////////////////////////
+// shutdown (idea 26)
+
+struct SdArgs {
+  Barrier b;
+  int from, to;
+  int wait;
+  int alter_at; // alter +1 at this generation (0 = never), on this rank
+};
+
+static void sd_arr(const void *data, size_t, const void *, size_t, Processor)
+{
+  const SdArgs &a = *static_cast<const SdArgs *>(data);
+  Barrier bg = at_gen(a.b, a.from);
+  Barrier hts = Barrier::NO_BARRIER;
+  for(int g = a.from; g <= a.to; g++) {
+    Barrier h = bg;
+    if(hts.exists()) {
+      h.timestamp = hts.timestamp;
+    }
+    int extra = 0;
+    if(a.alter_at == g) {
+      hts = h.alter_arrival_count(1);
+      h.timestamp = hts.timestamp;
+      extra = 1;
+    }
+    h.arrive(1 + extra);
+    if(a.wait) {
+      h.wait();
+    }
+    bg = bg.advance_barrier();
+  }
+}
+
+static void run_shutdown(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 24;
+  std::vector<Barrier> bs;
+  std::vector<Event> evs;
+  for(int k = 0; k < 4; k++) {
+    Barrier b = Barrier::create_barrier(N);
+    bs.push_back(b);
+    for(int r = 0; r < N; r++) {
+      SdArgs a{b, 1, G, (r < N / 2) ? 1 : 0, (r == N - 1) ? G : 0};
+      evs.push_back(cpu(r).spawn(SD_ARR, &a, sizeof(a)));
+    }
+  }
+  for(Barrier b : bs) {
+    at_gen(b, G).wait();
+  }
+  Event::merge_events(evs).wait();
+  printf("shutdown: variant=%d %zu barriers x %d generations done; shutting down\n",
+         variant, bs.size(), G);
+  fflush(stdout);
+}
+
+////////////////////////////////////////////////////////////////////////
+// latedec (idea 10): base 4, P = rank 1 owes 2, Q = rank 2 owes 2.
+//  0: Q makes both of its arrivals, then issues -1 on P's handle while P
+//     still owes its two (non-terminal, chained, Q owes nothing of its own);
+//  1: the same -1 issued last, when every arrival is made (terminal);
+//  2: Q, done with its own two, alters +1 on P's handle: its reservation is
+//     the arrival P's +1 added, which came to Q with the handle.
+
+struct LdArgs {
+  Barrier b;
+  int op; // 0 arrive plain, 1 alter on my_ts handle (store result), 2 arrive on my_ts
+  int n;
+};
+
+static void ld_op(const void *data, size_t, const void *, size_t, Processor)
+{
+  const LdArgs &a = *static_cast<const LdArgs *>(data);
+  Barrier h = a.b;
+  if(a.op == 0) {
+    h.arrive(a.n);
+  } else if(a.op == 1) {
+    h.timestamp = (Barrier::timestamp_t)my_ts.load();
+    Barrier r = h.alter_arrival_count(a.n);
+    my_ts.store(r.timestamp);
+  } else {
+    h.timestamp = (Barrier::timestamp_t)my_ts.load();
+    h.arrive(a.n);
+  }
+}
+
+static void ld(int rank, Barrier b, int op, int n)
+{
+  LdArgs a{b, op, n};
+  cpu(rank).spawn(LD_OP, &a, sizeof(a)).wait();
+}
+
+static bool triggered_now(Barrier b)
+{
+  usleep(200000);
+  bool p = false;
+  return b.has_triggered_faultaware(p);
+}
+
+static void run_latedec(void)
+{
+  Barrier b = Barrier::create_barrier(4);
+  const int P = 1, Q = 2;
+  arrive_on(P, b, 0, 0, 1, Q); // P alters +1 holding both of its arrivals; handle to Q
+  if(variant == 0) {
+    ld(Q, b, 0, 2);
+    ld(Q, b, 1, -1);
+    printf("latedec: variant=0 after Q's -1: triggered=%d (must be 0: P owes 2)\n",
+           int(triggered_now(b)));
+    arrive_on(P, b, 2);
+  } else if(variant == 1) {
+    arrive_on(P, b, 2);
+    ld(Q, b, 0, 2);
+    printf("latedec: variant=1 before Q's -1: triggered=%d (must be 0)\n",
+           int(triggered_now(b)));
+    ld(Q, b, 1, -1);
+  } else {
+    ld(Q, b, 0, 2);
+    ld(Q, b, 1, +1);
+    ld(Q, b, 2, 2);
+    printf("latedec: variant=2 before P's arrivals: triggered=%d (must be 0)\n",
+           int(triggered_now(b)));
+    arrive_on(P, b, 2);
+  }
+  if(!watch(b, "latedec")) {
+    exit(3);
+  }
+  // the persistent count must still be met at gen 2
+  Barrier b2 = b.advance_barrier();
+  const int c2 = (variant == 2) ? 6 : 4;
+  arrive_on(P, b2, 2);
+  arrive_on(Q, b2, c2 - 2);
+  if(!watch(b2, "latedec")) {
+    exit(3);
+  }
+  printf("latedec: variant=%d gens 1 and 2 triggered\n", variant);
+}
+
+////////////////////////////////////////////////////////////////////////
+// deferalter (idea 3): N ranks, base N+1 (rank N-1 owes 2).  At gen K rank
+//  N-1 issues a deferred arrival D on a clean handle, then alters +1, makes
+//  its reserved arrival and the added one, and D is released last.  0 = D's
+//  event made on rank N-1 (deferred there); 1 = made on the owner (D is
+//  forwarded); 2 = D's event released by a second task on rank N-1 racing the
+//  alteration (needs -ll:cpu 2), repeated over -iters barriers.
+
+static std::atomic<int> da_go{0};
+static UserEvent da_event;
+
+struct DaArgs {
+  Barrier b;
+  int variant;
+  UserEvent e;
+};
+
+static void da_r(const void *data, size_t, const void *, size_t, Processor)
+{
+  const DaArgs &a = *static_cast<const DaArgs *>(data);
+  UserEvent e = a.e;
+  if(a.variant != 1) {
+    e = UserEvent::create_user_event();
+    da_event = e;
+  }
+  a.b.arrive(1, e); // D: deferred, issued before the alteration
+  if(a.variant == 2) {
+    da_go.store(1);
+  }
+  Barrier h = a.b.alter_arrival_count(1);
+  a.b.arrive(1); // the reserved arrival, gated by this node's floor
+  h.arrive(1);   // the added arrival
+}
+
+static void da_rel(const void *data, size_t, const void *, size_t, Processor)
+{
+  const DaArgs &a = *static_cast<const DaArgs *>(data);
+  if(a.variant == 2) {
+    // race the alteration: DA_R (same process) sets da_go right after D
+    while(da_go.load() == 0) {
+    }
+  }
+  da_event.trigger();
+  da_go.store(0);
+}
+
+static void run_deferalter(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 16;
+  const int K = 8;
+  const int iters = (variant == 2) ? opt_iters : 1;
+  const int R = N - 1;
+  for(int it = 0; it < iters; it++) {
+    Barrier b = Barrier::create_barrier(N + 1);
+    for(int g = 1; g <= G; g++) {
+      Barrier bg = at_gen(b, g);
+      for(int r = 0; r < N; r++) {
+        if((r == R) && (g == K)) {
+          continue;
+        }
+        int c = (r == R) ? ((g > K) ? 3 : 2) : 1;
+        arrive_on(r, bg, c);
+      }
+      if(g == K) {
+        UserEvent e = UserEvent::create_user_event();
+        DaArgs a{bg, variant, e};
+        if(variant == 2) {
+          Event rel = wcpu(R).spawn(DA_REL, &a, sizeof(a));
+          cpu(R).spawn(DA_R, &a, sizeof(a)).wait();
+          rel.wait();
+        } else {
+          cpu(R).spawn(DA_R, &a, sizeof(a)).wait();
+          bool p = false;
+          usleep(100000);
+          if(bg.has_triggered_faultaware(p)) {
+            printf("deferalter: EARLY: gen %d triggered with D outstanding\n", g);
+            exit(5);
+          }
+          if(variant == 1) {
+            e.trigger(); // made here, on the owner
+          } else {
+            cpu(R).spawn(DA_REL, &a, sizeof(a)).wait(); // made on rank R
+          }
+        }
+      }
+      if(!watch(bg, "deferalter")) {
+        exit(3);
+      }
+    }
+  }
+  printf("deferalter: variant=%d all %d generations triggered (%d barriers)\n", variant,
+         G, iters);
+}
+
+////////////////////////////////////////////////////////////////////////
+// reclaimlead variant 2 (idea 8): the run-ahead rank also waits on a
+//  far-future generation it registered before running ahead
+
+static void rl_waiter(const void *data, size_t, const void *, size_t, Processor)
+{
+  const RlArgs &a = *static_cast<const RlArgs *>(data);
+  Barrier w = at_gen(a.b, a.gen);
+  bool p = false;
+  w.wait_faultaware(p);
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(a.b);
+  unsigned wm = impl->generation.load();
+  printf("reclaimlead: rank %d waiter for gen %d woke, poisoned=%d local wm=%u\n",
+         Network::my_node_id, a.gen, int(p), wm);
+  fflush(stdout);
+}
+
+////////////////////////////////////////////////////////////////////////
+// installslack (idea 31): exercise the INSTALL-time half of the slack valve.
+//  8 ranks, radix 2.  A = rank 7 alters +1 for gen 20 (retiring the plan) and
+//  gives its handle to X = rank 6, a leaf under relay 2.  A's reserved arrival
+//  and X's two arrivals for gen 20 all bypass the tree and are credited while
+//  the plan is retired, so the receipt check skips them.  Then gen 19 drains
+//  with complete (eager) evidence and the rebuild admits X with quota 1.  Gen
+//  20's other arrivals come only after that.  Variant 1 (control): X arrives at
+//  gen 20 after the rebuild, so the receipt check sees it.
+
+static void run_installslack(void)
+{
+  const int N = num_ranks();
+  const int A = N - 1, X = N - 2;
+  const int G = (opt_gens > 0) ? opt_gens : 24;
+  Barrier b = Barrier::create_barrier(N);
+  for(int g = 1; g <= 18; g++) {
+    Barrier bg = at_gen(b, g);
+    for(int r = 0; r < N; r++) {
+      arrive_on(r, bg, 1);
+    }
+    if(!watch(bg, "installslack")) {
+      exit(3);
+    }
+  }
+  query_plans(at_gen(b, 19), N, "installslack (before)");
+  Barrier b19 = at_gen(b, 19), b20 = at_gen(b, 20);
+  arrive_on(A, b20, 0, 0, 1, X); // +1 for gen 20; handle to X; plan retired
+  usleep(200000);
+  arrive_on(A, b20, 1); // A's reserved arrival (its floor: bypass)
+  if(variant == 0) {
+    arrive_on(X, b20, 2, 1); // X's base and A's added arrival, on the handle
+  }
+  usleep(200000);
+  for(int r = 0; r < N; r++) {
+    arrive_on(r, b19, 1);
+  }
+  if(!watch(b19, "installslack")) {
+    exit(3);
+  }
+  usleep(200000);
+  query_plans(b20, N, "installslack (after gen 19)");
+  if(variant == 1) {
+    arrive_on(X, b20, 2, 1);
+  }
+  for(int r = 0; r < N; r++) {
+    if((r != A) && (r != X)) {
+      arrive_on(r, b20, 1);
+    }
+  }
+  if(!watch(b20, "installslack")) {
+    printf("installslack: variant=%d HANG at gen 20\n", variant);
+    exit(3);
+  }
+  for(int g = 21; g <= G; g++) {
+    Barrier bg = at_gen(b, g);
+    for(int r = 0; r < N; r++) {
+      arrive_on(r, bg, (r == X) ? 2 : 1, (r == X) ? 1 : 0);
+    }
+    if(!watch(bg, "installslack")) {
+      exit(3);
+    }
+  }
+  print_owner_counters(b, "installslack");
+  printf("installslack: variant=%d all %d generations triggered\n", variant, G);
+}
+
+////////////////////////////////////////////////////////////////////////
+
+////////////////////////////////////////////////////////////////////////
+// shrinklatch (R5-01)
+
+// R5-01 - SUBSCRIBER SHRINKING MUST CONVERGE.  All ranks wait for a while and
+//  then stop, so every subscriber goes idle and asks to leave.  Once nobody is
+//  waiting the owner's set must drain; a set that never drains is the latch.
+static void run_shrinklatch(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 160;
+  const int stop_wait = 20;
+  Barrier b = Barrier::create_barrier(N);
+  std::vector<Event> prev(N, Event::NO_EVENT);
+  // Every rank keeps ARRIVING throughout and stops WAITING after 'stop_wait', so
+  //  the subscribers go idle while the barrier stays in use.  Letting the owner
+  //  supply the whole count instead makes the idle ranks fall behind and
+  //  re-subscribe to pull, and a re-subscribe resets 'shrink_pays' - which hides
+  //  the very latch this probe exists to catch.
+  for(int g = 1; g <= G; g++) {
+    at_gen(b, g).arrive(1);
+    for(int r = 1; r < N; r++) {
+      GcArgs a{at_gen(b, g), 1, (g <= stop_wait) ? 1 : 0};
+      prev[r] = cpu(r).spawn(GC_WAITARR, &a, sizeof(a), prev[r]);
+    }
+    if(!watch(at_gen(b, g), "shrinklatch", 30)) {
+      exit(3);
+    }
+  }
+  Event::merge_events(prev).wait();
+  usleep(300000);
+
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+  size_t set_sz = 0;
+  bool pays = false;
+  uint64_t applied = 0, declined = 0;
+  {
+    AutoLock<> lock(impl->mutex);
+    set_sz = impl->sub_set.size();
+    pays = impl->shrink_pays;
+    applied = impl->counters.shrinks_applied;
+    declined = impl->counters.shrinks_declined;
+  }
+  printf("shrinklatch: N=%d gens=%d sub_set=%zu shrink_pays=%d applied=%llu "
+         "declined=%llu\n",
+         N, G, set_sz, int(pays), (unsigned long long)applied,
+         (unsigned long long)declined);
+  fflush(stdout);
+  // THE ORACLE is the LATCH, not the drain.  'sub_set' races the last rejoin -
+  //  a rank can always re-subscribe in the final generation - but a cost test
+  //  that has stopped paying out at all cannot be explained away.
+  if(!pays || (applied == 0)) {
+    printf("shrinklatch: FAIL - shrinking latched off (N=%d, shrink_pays=%d, "
+           "applied=%llu), remaining:",
+           N, int(pays), (unsigned long long)applied);
+    {
+      AutoLock<> lock(impl->mutex);
+      for(MulticastTargetSet::const_iterator it = impl->sub_set.begin();
+          it != impl->sub_set.end(); ++it) {
+        printf(" %d", int(*it));
+      }
+    }
+    printf("\n");
+    fflush(stdout);
+    exit(5);
+  }
+  printf("shrinklatch: PASS - shrinking still live (applied=%llu, left=%zu)\n",
+         (unsigned long long)applied, set_sz);
+}
+
+// Each mode's smallest rank count that still reaches what it probes.  Below it
+//  the probe degenerates into a steady-state pass, which is worse than not
+//  running: it reports success having exercised nothing.
+struct ModeInfo {
+  const char *name;
+  int min_ranks;
+  const char *covers;
+};
+
+static const ModeInfo MODES[] = {
+    {"gateswb", 4, "rule 8.1 handle gating, random owner delivery orders"},
+    {"ownerchain", 3, "owner alters on a handle whose alteration is still in flight"},
+    {"gatewin", 4, "gate window releases an arrival below its generation's count"},
+    {"gatephase", 2, "get_previous_phase and reverse-order alterations"},
+    {"bigcount", 2, "R4-01/R4-02 per-node and API counts above UINT32_MAX/INT_MAX"},
+    {"poisoncap", 2, "R4-05 poisoned-generation cap"},
+    {"selfchain", 2, "arrivals preconditioned on the same barrier's previous gen"},
+    // the moved arrival goes to rank N/2+2, which must exist: N >= 6
+    {"gatherconv", 6, "R4-03 gathering convergence under run-ahead"},
+    {"reclaimlead", 2, "R4-04 reclaim pull, depart_K ratchet, rejoin accounting"},
+    // giver/taker are taken mod (N-1), so they collapse onto one rank at N=2
+    {"poisonchurn", 3, "poisoned preconditions while arrivals move between ranks"},
+    {"shutdown", 2, "alteration and run-ahead racing runtime shutdown"},
+    {"installslack", 3, "R3-07 install-time half of the bypass slack valve"},
+    {"latedec", 3, "late detection of an over-decrementing client"},
+    {"deferalter", 2, "deferred alterations released out of order"},
+    {"shrinklatch", 8, "R5-01 subscriber-shrink convergence after all waiters stop"},
+};
+
+static const ModeInfo *find_mode(const std::string &m)
+{
+  for(const ModeInfo &mi : MODES) {
+    if(m == mi.name) {
+      return &mi;
+    }
+  }
+  return nullptr;
+}
+
+static void top(const void *, size_t, const void *, size_t, Processor)
+{
+  if(mode == "gateswb") {
+    run_gateswb();
+  } else if(mode == "ownerchain") {
+    run_ownerchain();
+  } else if(mode == "gatewin") {
+    run_gatewin();
+  } else if(mode == "gatephase") {
+    run_gatephase();
+  } else if(mode == "bigcount") {
+    run_bigcount();
+  } else if(mode == "poisoncap") {
+    run_poisoncap();
+  } else if(mode == "selfchain") {
+    run_selfchain();
+  } else if(mode == "gatherconv") {
+    run_gatherconv();
+  } else if(mode == "reclaimlead") {
+    run_reclaimlead();
+  } else if(mode == "poisonchurn") {
+    run_poisonchurn();
+  } else if(mode == "shutdown") {
+    run_shutdown();
+  } else if(mode == "installslack") {
+    run_installslack();
+  } else if(mode == "latedec") {
+    run_latedec();
+  } else if(mode == "deferalter") {
+    run_deferalter();
+  } else if(mode == "shrinklatch") {
+    run_shrinklatch();
+  } else {
+    printf("unknown mode %s\n", mode.c_str());
+    exit(2);
+  }
+  fflush(stdout);
+}
+
+int main(int argc, char **argv)
+{
+  mode = (argc > 1) ? argv[1] : "gateswb";
+  for(int i = 2; i + 1 < argc; i++) {
+    if(!strcmp(argv[i], "-variant")) {
+      variant = atoi(argv[++i]);
+    } else if(!strcmp(argv[i], "-gens")) {
+      opt_gens = atoi(argv[++i]);
+    } else if(!strcmp(argv[i], "-iters")) {
+      opt_iters = atoi(argv[++i]);
+    } else if(!strcmp(argv[i], "-lead")) {
+      opt_lead = atoi(argv[++i]);
+    } else if(!strcmp(argv[i], "-seed")) {
+      opt_seed = atoi(argv[++i]);
+    }
+  }
+  Runtime rt;
+  rt.init(&argc, &argv);
+  rt.register_reduction<SumInt>(REDOP_SUM);
+  struct {
+    int id;
+    Processor::TaskFuncPtr fn;
+  } tasks[] = {{TOP, top},
+               {ARR, arr_task},
+               {INSPECT, inspect_task},
+               {ALTERSET, alterset_task},
+               {BIG_R1, big_r1},
+               {PC_ARRIVE, pc_arrive},
+               {PC_LATE, pc_late},
+               {SC_ISSUE, sc_issue},
+               {GC_WAITARR, gc_waitarr},
+               {RL_ARR, rl_arr},
+               {RL_COUNTERS, rl_counters},
+               {PCH_ARR, pch_arr},
+               {PCH_REPORT, pch_report},
+               {SD_ARR, sd_arr},
+               {GP_TASK, gp_task},
+               {PLANQ, planq_task},
+               {PLANSET, planset_task},
+               {LD_OP, ld_op},
+               {DA_R, da_r},
+               {DA_REL, da_rel},
+               {RL_WAITER, rl_waiter}};
+  for(auto &t : tasks) {
+    Processor::register_task_by_kind(Processor::LOC_PROC, false, t.id,
+                                     CodeDescriptor(t.fn), ProfilingRequestSet())
+        .external_wait();
+  }
+  // Decide BEFORE spawning, and identically on every rank: the rank count is
+  //  the same everywhere, so no rank can run the probe while another skips.
+  // 'list' prints the table so a harness never keeps its own copy of the rank
+  //  minimums: a stale copy silently runs modes at the wrong size.
+  if(mode == "list") {
+    for(const ModeInfo &m : MODES) {
+      printf("%s %d\n", m.name, m.min_ranks);
+    }
+    fflush(stdout);
+    rt.shutdown(Event::NO_EVENT);
+    rt.wait_for_shutdown();
+    return 0;
+  }
+  const ModeInfo *mi = find_mode(mode);
+  if(mi == nullptr) {
+    printf("unknown mode %s; known modes:\n", mode.c_str());
+    for(const ModeInfo &m : MODES) {
+      printf("  %-14s >=%d ranks  %s\n", m.name, m.min_ranks, m.covers);
+    }
+    fflush(stdout);
+    rt.shutdown(Event::NO_EVENT);
+    rt.wait_for_shutdown();
+    return 2;
+  }
+  const int nranks = Network::max_node_id + 1;
+  if(nranks < mi->min_ranks) {
+    printf("SKIP %s: needs >=%d ranks, have %d (%s)\n", mi->name, mi->min_ranks, nranks,
+           mi->covers);
+    fflush(stdout);
+    rt.shutdown(Event::NO_EVENT);
+    rt.wait_for_shutdown();
+    return 77;
+  }
+
+  Event e = rt.collective_spawn(cpu(0), TOP, nullptr, 0);
+  rt.shutdown(e);
+  return rt.wait_for_shutdown();
+}

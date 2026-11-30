@@ -329,6 +329,83 @@ add_integration_test(barrier_arrivals "${REALM_TEST_DIR}/barrier_arrivals.cc")
 # the deviation driver (tla/SCALE_TEST_PLAN.md) - forces the protocol cases the
 #  other barrier tests never reach, and destroys its barriers so counters dump
 add_integration_test(barrier_scale_test "${REALM_TEST_DIR}/barrier_scale_test.cc")
+
+# The barrier regression corpus: one mode per bug found in review, kept in-tree so
+#  a fix cannot be silently undone by a later round.  Uses the internals
+#  (barrier_impl.h) like actmsg_chunking, so it links realm_obj rather than the
+#  public Realm::Realm.  Modes needing more ranks than the job has exit 77 (SKIP).
+add_executable(barrier_regression_test "${REALM_TEST_DIR}/barrier_regression_test.cc")
+target_link_libraries(
+  barrier_regression_test PRIVATE realm_obj ${REALM_LIBRARIES} ${REALM_EXTRA_OBJS}
+)
+set_target_properties(barrier_regression_test PROPERTIES ENABLE_EXPORTS TRUE)
+
+# Modes that reach what they probe at the rank count ctest runs locally.
+set(_barrier_regression_local bigcount poisoncap reclaimlead selfchain deferalter)
+foreach(_m IN LISTS _barrier_regression_local)
+  add_test(
+    NAME barrier_regression_${_m}
+    COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:barrier_regression_test>
+            ${MPIEXEC_POSTFLAGS} ${_m} -ll:cpu 2
+  )
+  set_tests_properties(
+    barrier_regression_${_m} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300
+                                        RESOURCE_LOCK "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+  )
+  list(APPEND _integ_list barrier_regression_${_m})
+endforeach()
+
+# The poison cap's overflow side: exceeding REALM_BARRIER_POISON_LIMIT is a
+#  deliberate abort, so the test passes only when the run FAILS.
+add_test(
+  NAME barrier_regression_poisoncap_overflow
+  COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:barrier_regression_test>
+          ${MPIEXEC_POSTFLAGS} poisoncap -gens 17 -ll:cpu 2
+)
+set_tests_properties(
+  barrier_regression_poisoncap_overflow
+  PROPERTIES WILL_FAIL TRUE TIMEOUT 300 RESOURCE_LOCK
+             "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+)
+list(APPEND _integ_list barrier_regression_poisoncap_overflow)
+
+# R5-14: the mechanism probes need a relay to exist, which needs both ranks and a
+#  small radix.  Six ranks at radix 2 is the smallest shape that builds one, and
+#  is the size actmsg_large_payload_relay already established a launcher for.
+if(MPIEXEC_EXECUTABLE)
+  set(_barrier_regression_mpi gateswb ownerchain gatewin gatherconv installslack
+                              latedec gatephase)
+  foreach(_m IN LISTS _barrier_regression_mpi)
+    add_test(
+      NAME barrier_regression_${_m}_6
+      COMMAND
+        ${CMAKE_TEST_LAUNCHER} ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 6
+        ${MPIEXEC_PREFLAGS} $<TARGET_FILE:barrier_regression_test> ${MPIEXEC_POSTFLAGS}
+        ${_m} -ll:cpu 2 -ll:barrier_plan_radix 2
+    )
+    set_tests_properties(
+      barrier_regression_${_m}_6
+      PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 RESOURCE_LOCK
+                 "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+    )
+    list(APPEND _integ_list barrier_regression_${_m}_6)
+  endforeach()
+
+  # R5-14: barrier_scale_test's own mechanism phases (P_SLACK needs N >= 11 at the
+  #  default radix) are no-ops at the 1-2 ranks ctest runs it at.
+  add_test(
+    NAME barrier_scale_test_6
+    COMMAND
+      ${CMAKE_TEST_LAUNCHER} ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 6
+      ${MPIEXEC_PREFLAGS} $<TARGET_FILE:barrier_scale_test> ${MPIEXEC_POSTFLAGS}
+      -ll:cpu 2 -ll:barrier_plan_radix 2
+  )
+  set_tests_properties(
+    barrier_scale_test_6 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 RESOURCE_LOCK
+                                    "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+  )
+  list(APPEND _integ_list barrier_scale_test_6)
+endif()
 add_integration_test(taskreg "${REALM_TEST_DIR}/taskreg.cc")
 add_integration_test(idcheck "${REALM_TEST_DIR}/idcheck.cc")
 add_integration_test(inst_reuse "${REALM_TEST_DIR}/inst_reuse.cc")
