@@ -375,6 +375,13 @@ namespace Realm {
      * not carried on that path, so the alternative would be a result that
      * silently includes a value from a producer that failed.
      *
+     * A COUNT ABOVE INT_MAX IS ONLY ALLOWED WITHOUT A VALUE. Any count is fine
+     * on its own - it is sent in pieces. But `reduce_value` is applied once per
+     * CALL, not once per arrival, so the pieces cannot each carry it and the
+     * call cannot be split. Passing both aborts with a message naming the limit.
+     * Split it yourself instead: one arrive() with the value and a count of at
+     * most INT_MAX, then count-only arrive() calls for the remainder.
+     *
      * \param count the amount to adjust the arrival count by
      * \param wait_on an event that must trigger before the arrival count
      * can be adjusted.

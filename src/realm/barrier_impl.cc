@@ -134,7 +134,9 @@ namespace Realm {
     //  never completes.  (A count of exactly 2^31 also negates INT_MIN, which is
     //  undefined.)  Send such a count in pieces instead.  The reduction value is
     //  applied once per CALL, not once per arrival, so it rides the first piece.
-    if((reduce_value_size > 0) && (count > static_cast<unsigned>(INT_MAX))) {
+    const unsigned max_delta =
+        static_cast<unsigned>(std::numeric_limits<int>::max()); // the delta is an int
+    if((reduce_value_size > 0) && (count > max_delta)) {
       // Splitting zeroes 'reduce_value_size' for the later pieces, and that is
       //  an input to scalable_route - so the halves of ONE call would travel by
       //  two different protocols into two different accumulators (adversarial
@@ -144,11 +146,11 @@ namespace Realm {
                           << " - split the call, or arrive without a value";
       abort();
     }
-    while(count > static_cast<unsigned>(INT_MAX)) {
-      impl->adjust_arrival(ID(id).barrier_generation(), -INT_MAX, timestamp, wait_on,
-                           Network::my_node_id, reduce_value, reduce_value_size,
-                           TimeLimit::responsive());
-      count -= static_cast<unsigned>(INT_MAX);
+    while(count > max_delta) {
+      impl->adjust_arrival(ID(id).barrier_generation(), -std::numeric_limits<int>::max(),
+                           timestamp, wait_on, Network::my_node_id, reduce_value,
+                           reduce_value_size, TimeLimit::responsive());
+      count -= max_delta;
       reduce_value = 0;
       reduce_value_size = 0;
     }

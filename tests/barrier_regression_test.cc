@@ -87,6 +87,7 @@
 //                       waiting ranks, then the runtime shuts down at once.
 
 #include "realm.h"
+#include "osdep.h" // usleep on MSVC, which has no <unistd.h>
 #include "realm/barrier_impl.h"
 #include "realm/runtime_impl.h"
 #include "realm/network.h"
@@ -103,7 +104,6 @@
 #include <set>
 #include <string>
 #include <vector>
-#include <unistd.h>
 
 using namespace Realm;
 
@@ -1936,9 +1936,13 @@ static void top(const void *, size_t, const void *, size_t, Processor)
 
 int main(int argc, char **argv)
 {
-  mode = (argc > 1) ? argv[1] : "gateswb";
-  for(int i = 2; i + 1 < argc; i++) {
-    if(!strcmp(argv[i], "-variant")) {
+  // '-mode X' as well as a bare first argument: a launcher may insert its own
+  //  flags ahead of ours, which would silently displace a positional mode.
+  mode = ((argc > 1) && (argv[1][0] != '-')) ? argv[1] : "gateswb";
+  for(int i = 1; i + 1 < argc; i++) {
+    if(!strcmp(argv[i], "-mode")) {
+      mode = argv[++i];
+    } else if(!strcmp(argv[i], "-variant")) {
       variant = atoi(argv[++i]);
     } else if(!strcmp(argv[i], "-gens")) {
       opt_gens = atoi(argv[++i]);
