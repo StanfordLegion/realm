@@ -537,7 +537,7 @@ Each test's docstring says what it checks; most fail without the safeguard they 
 | Calls refused | `window_low_headroom`, `window_bad_context`, `window_user_calls_off`, `window_refused_call_note`, `window_calls_unwritable`, `window_extended_check_once`, `window_second_ui_calls`, `other_terminal_fifo`, `window_syscall_stop`, `window_may_write_registers_off` |
 | Calls that run too long | `window_call_timeout` |
 | Signals to GDB, GDB's internal problems | `window_signals`, `window_holds_fatal_signals`, `window_internal_problem` |
-| Ctrl-C | `window_interrupted_call`, `window_interrupt_command`, `window_interrupt_held`, `window_apply_call_interrupted`, `window_ctrl_c_before_call`, `prompt_hook_interrupted`, `window_quit_at_call`, `window_interrupt_other_thread`, `terminal.plain_ctrl_c_calls`, `terminal.rt_ctrl_c_calls`, `terminal.idle_ctrl_c`, `terminal.plain_handoff_interrupted`, `terminal.pager_notes` |
+| Ctrl-C | `window_interrupted_call`, `window_interrupt_command`, `window_interrupt_held`, `window_apply_call_interrupted`, `window_ctrl_c_before_call`, `prompt_hook_interrupted`, `window_quit_at_call`, `window_interrupt_other_thread`, `window_ended_thread`, `window_odd_thread_name`, `terminal.plain_ctrl_c_calls`, `terminal.rt_ctrl_c_calls`, `terminal.idle_ctrl_c`, `terminal.plain_handoff_interrupted`, `terminal.pager_notes` |
 | GDB dying | `terminal.attach_gdb_killed` (console and MI) |
 | What gets past the refusals | `window_bypass_stopped`, `execute_mi_taken_early`, `window_internal_bypass`, `window_nested_external`, `window_guard_error` |
 | Commands refused in windows | `refused_in_window`, `refusal_messages`, `with_guarded_around`, `select_refused` |

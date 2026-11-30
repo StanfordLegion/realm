@@ -1,4 +1,4 @@
-# Copyright 2025 Stanford University, NVIDIA Corporation
+# Copyright 2026 Stanford University, NVIDIA Corporation
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -6435,21 +6435,23 @@ def test_window_ended_thread(t):
     its State still R, or X (dead)), as the thread of a window's call
     deadline can, ending as the next command closes that window, just before
     that command's own window opens.  It isn't taken for one that doesn't
-    block SIGINT (see _sigint_takers): a parked thread is shown.  A live
-    thread that blocks nothing still is."""
+    block SIGINT (see _sigint_takers), nor is one gone by the time its status
+    is read: a parked thread is shown.  A live thread that blocks nothing
+    still is."""
     import threading
     main = sys.modules["__main__"]
     if not os.path.isdir("/proc/self/task"):
         raise TestSkip("no /proc/self/task, to tell which threads would take a Ctrl-C")
+    if not hasattr(threading, "get_native_id"):
+        raise TestSkip("this Python has no Thread.native_id")
     done = threading.Event()
     thread = threading.Thread(target=done.wait)  # (Blocks SIGINT as it starts.)
     thread.daemon = True
     thread.start()
-    lwp = str(getattr(thread, "native_id", ""))
-    if not lwp:
-        raise TestSkip("this Python has no Thread.native_id")
+    lwp = str(thread.native_id)
 
     def ending(status):  # (As Linux shows a thread its lock_task_sighand fails for.)
+        status = re.sub(r"^(State:\s*).*$", r"\g<1>R (running)", status, flags=re.M)
         status = re.sub(r"^(Threads:\s*).*$", r"\g<1>0", status, flags=re.M)
         status = re.sub(r"^(SigQ:\s*).*$", r"\g<1>0/0", status, flags=re.M)
         return re.sub(r"^((?:SigPnd|ShdPnd|SigBlk|SigIgn|SigCgt):\s*)[0-9a-fA-F]+$",
@@ -6457,6 +6459,9 @@ def test_window_ended_thread(t):
 
     def dead(status):
         return re.sub(r"^(State:\s*).*$", r"\1X (dead)", ending(status), flags=re.M)
+
+    def gone(status):  # (Listed in /proc/self/task, gone once its status is read.)
+        return None
 
     def unblocked(status):
         return re.sub(r"^(SigBlk:\s*)[0-9a-fA-F]+$", r"\g<1>0000000000000000", status,
@@ -6473,7 +6478,7 @@ def test_window_ended_thread(t):
     main._task_status = task_status
     try:
         t.check_eq(main._sigint_takers(), [], "gdb's threads, as they really are")
-        for form in (ending, dead):
+        for form in (ending, dead, gone):
             shown_as[0] = form
             t.check_eq(main._sigint_takers(), [],
                        "a thread that has ended ({})".format(form.__name__))
