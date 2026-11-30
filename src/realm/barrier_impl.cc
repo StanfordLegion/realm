@@ -741,14 +741,13 @@ namespace Realm {
     }
 
     impl->handle_remote_notify(args.wm, args.prev, args.gather_gen, args.set_ver, poison,
-                               args.num_poisoned, inset, (args.shrink_hint != 0),
-                               work_until);
+                               args.num_poisoned, inset, work_until);
   }
 
   /*static*/ void BarrierNotifyMessage::send_request(
       const MulticastTargetSet &targets, ID::IDType barrier_id, EventImpl::gen_t wm,
       EventImpl::gen_t prev, EventImpl::gen_t gather_gen, uint64_t set_ver,
-      bool shrink_hint, const std::vector<EventImpl::gen_t> &poison,
+      const std::vector<EventImpl::gen_t> &poison,
       const std::vector<unsigned char> &departing)
   {
     if(targets.empty()) {
@@ -773,9 +772,6 @@ namespace Realm {
     hdr.set_ver = set_ver;
     hdr.num_poisoned = static_cast<uint32_t>(poison.size());
     hdr.departing_bytes = static_cast<uint32_t>(departing.size());
-    // rule 8's advisory byte.  It rides the notification that was going out
-    //  anyway, so publishing it costs nothing on the wire.
-    hdr.shrink_hint = (shrink_hint ? 1 : 0);
 
     // The forwarding tree is planned FRESH from the encoded set on every send
     //  (NOTIFICATION_PROTOCOL section 1), which is why this protocol needs none
@@ -870,15 +866,15 @@ namespace Realm {
 
   bool BarrierImpl::BarrierCounters::any(void) const
   {
-    return (departs_sent | departs_suppressed | leave_rejoin_cycles | churn_backoffs |
-            subscribe_fan_in | departs_received | shrinks_applied | shrinks_declined |
-            nodes_removed | flush_episodes | flush_report_bytes | plan_rebuilds |
-            plan_rebuilds_declined | gathering_declared | identical_plans_skipped |
-            plan_reactivations | bypass_retirements | handle_gates_released |
-            plans_parked | parked_plans_applied | dead_plans_discarded |
-            retro_flushes_sent | stale_edge_forwards | report_edges_pinned |
-            pin_conflicts_avoided | gap_pulls | reports_received | notifies_received |
-            reports_gated | ts_arrivals_received | owner_valve_flushes | reclaim_pulls |
+    return (departs_sent | leave_rejoin_cycles | churn_backoffs | subscribe_fan_in |
+            departs_received | shrinks_applied | shrinks_declined | nodes_removed |
+            flush_episodes | flush_report_bytes | plan_rebuilds | plan_rebuilds_declined |
+            gathering_declared | identical_plans_skipped | plan_reactivations |
+            bypass_retirements | handle_gates_released | plans_parked |
+            parked_plans_applied | dead_plans_discarded | retro_flushes_sent |
+            stale_edge_forwards | report_edges_pinned | pin_conflicts_avoided |
+            gap_pulls | reports_received | notifies_received | reports_gated |
+            ts_arrivals_received | owner_valve_flushes | reclaim_pulls |
             late_arrivals_dropped | gathering_failed_retirements | slack_valve_flushes |
             slack_install_flushes) != 0;
   }
@@ -896,7 +892,6 @@ namespace Realm {
     }
     log_barrier.info() << "barrier counters (" << why << "): " << me
                        << " departs_sent=" << counters.departs_sent
-                       << " departs_suppressed=" << counters.departs_suppressed
                        << " leave_rejoin=" << counters.leave_rejoin_cycles
                        << " churn_backoffs=" << counters.churn_backoffs
                        << " depart_K=" << depart_K
@@ -991,8 +986,6 @@ namespace Realm {
     rejoin_judge_pending = false;
     depart_K = DEPART_K_INITIAL;
     depart_outstanding = false;
-    shrink_hint = true;
-    shrink_pays = true;
     counters = BarrierCounters();
     next_free = 0;
     remote_subscribe_gens.clear();
@@ -2974,8 +2967,8 @@ namespace Realm {
                          << " dep=" << sends.notify.departing.size();
       BarrierNotifyMessage::send_request(sends.notify.targets, me.id, sends.notify.wm,
                                          sends.notify.prev, sends.notify.gather_gen,
-                                         sends.notify.set_ver, sends.notify.shrink_hint,
-                                         sends.notify.poison, sends.notify.departing);
+                                         sends.notify.set_ver, sends.notify.poison,
+                                         sends.notify.departing);
     }
 
     // NOTIFICATION_PROTOCOL rule 8 - the departure intent.  UNICAST to the
@@ -3569,16 +3562,14 @@ namespace Realm {
       }
     }
 
-    // Step 1b: RULE 3's COST TEST.  A shrink is only worth its version bump if the
-    // departing set is cheap to remove; 'shrink_hint' carries rule 8's advice.
+    // Step 1b: RULE 3's COST TEST.  A shrink is only worth its version bump if
+    // the departing set is cheap to remove.
     // B01: a node over the retention threshold is never counted as idle.
     if(!departing.empty()) {
       if(shrink_pays_locked(departing)) {
-        shrink_pays = true;
         counters.shrinks_applied++;
         counters.nodes_removed += departing.size();
       } else {
-        shrink_pays = false;
         counters.shrinks_declined++;
         log_barrier.info() << "declining barrier subscriber shrink: " << me
                            << " set=" << sub_set.size()
@@ -3628,9 +3619,6 @@ namespace Realm {
             ((git != generations.end()) && git->second->flushing) ? (wm + 1) : 0;
       }
       sends.notify.set_ver = set_ver;
-      // rule 8's one-byte hint rides the notification that was going out
-      //  anyway, so it costs nothing on the wire
-      sends.notify.shrink_hint = shrink_pays;
       sends.notify.poison.swap(poison);
       if(!departing.empty()) {
         // only carried when 'set_ver' moved: with an unchanged version no
@@ -5433,11 +5421,6 @@ namespace Realm {
         if(!was_in) {
           // RULE 2 - the version moves on EVERY change to the set
           set_ver += 1;
-          // rule 8 - the set just changed SHAPE, so whatever the cost test
-          //  last concluded about shrinking it no longer describes anything.
-          //  This is the only thing that clears a declined verdict, which is
-          //  what makes the hint sticky enough to be worth publishing.
-          shrink_pays = true;
         }
         want_out.remove(subscriber);
 
@@ -5597,7 +5580,7 @@ namespace Realm {
   //
   void BarrierImpl::handle_remote_notify(gen_t wm, gen_t prev, gen_t gather_gen,
                                          uint64_t sv, const gen_t *poison,
-                                         size_t num_poisoned, bool inset, bool hint,
+                                         size_t num_poisoned, bool inset,
                                          TimeLimit work_until)
   {
     EventWaiter::EventWaiterList local_notifications, poisoned_notifications;
@@ -5606,11 +5589,6 @@ namespace Realm {
     {
       AutoLock<> a(mutex);
       counters.notifies_received++;
-
-      // STEP 0 - RULE 8's advisory byte.  Not version gated and not ordered
-      //  against anything: it is a hint, the worst a stale one can do is waste
-      //  or withhold one unicast, and both are bandwidth.
-      shrink_hint = hint;
 
       // STEP 1 - MEMBERSHIP, VERSION GATED, AND APPLIED EVEN ON A GAP.
       //  RULE 2: only a strictly newer version may change what this node

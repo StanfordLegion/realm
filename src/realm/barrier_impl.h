@@ -125,14 +125,6 @@ namespace Realm {
     //  marks the generation eager in the SAME critical section that wakes
     //  its waiters, so no woken arrival can report planned.
     EventImpl::gen_t gather_gen;
-    // NOTIFICATION_PROTOCOL rule 8, the optional ONE-BYTE HINT: does shrinking
-    //  the subscriber set currently pay?  It is the verdict the owner's cost
-    //  test returned the last time it actually evaluated one, so a node that
-    //  would only have its request declined can suppress it and save the
-    //  round trip.  Purely advisory - it is not a permission, and a node that
-    //  ignores it is merely wasteful.  Optimistic by default (1), so the first
-    //  departure of a barrier always gets a hearing.
-    uint8_t shrink_hint;
 
     static void handle_message(NodeID sender, const BarrierNotifyMessage &msg,
                                const void *data, size_t datalen, TimeLimit work_until);
@@ -140,7 +132,6 @@ namespace Realm {
     static void send_request(const MulticastTargetSet &targets, ID::IDType barrier_id,
                              EventImpl::gen_t wm, EventImpl::gen_t prev,
                              EventImpl::gen_t gather_gen, uint64_t set_ver,
-                             bool shrink_hint,
                              const std::vector<EventImpl::gen_t> &poison,
                              const std::vector<unsigned char> &departing);
   };
@@ -500,13 +491,12 @@ namespace Realm {
                                     EventImpl::gen_t last_known, const void *data,
                                     size_t datalen);
 
-    // NOTIFICATION_PROTOCOL action N (rules 1, 2, 4, 6, 7, 8).  'inset' is this
+    // NOTIFICATION_PROTOCOL action N (rules 1, 2, 4, 6, 7).  'inset' is this
     //  node's own membership, computed by the handler from the departing set
-    //  the message carried - see BarrierNotifyMessage.  'shrink_hint' is rule
-    //  8's advisory byte.
+    //  the message carried - see BarrierNotifyMessage.
     void handle_remote_notify(gen_t wm, gen_t prev, gen_t gather_gen, uint64_t sv,
                               const gen_t *poison, size_t num_poisoned, bool inset,
-                              bool hint, TimeLimit work_until);
+                              TimeLimit work_until);
 
     // NOTIFICATION_PROTOCOL action D, OWNER SIDE (rule 8).  Collect one
     //  departure intent; it is applied - or declined - at the next trigger,
@@ -858,9 +848,6 @@ namespace Realm {
     //  what keeps a declined request from turning into a retry storm - a
     //  decline costs one message and then silence.
     bool depart_outstanding = false;
-    // the owner's advisory byte from the last notification.  Optimistic until
-    //  told otherwise, so the first departure always gets a hearing.
-    bool shrink_hint = true;
 
     // ---- NOTIFICATION, OWNER SIDE (NOTIFICATION_PROTOCOL section 3) --------
     // D8: the wire form IS the storage form.  There is deliberately no learned
@@ -889,13 +876,6 @@ namespace Realm {
     //  and the node's own one-request-per-idle-episode latch is what stops it
     //  being re-sent.
     MulticastTargetSet want_out;
-    // rule 8's advisory byte, as the owner currently believes it: the verdict
-    //  the cost test returned the last time it actually evaluated a shrink.
-    //  STICKY - a trigger with nothing to weigh leaves it alone.  The only
-    //  thing that clears a declined verdict is an ADD, because that is what
-    //  changes the shape of the set the verdict was about.  Optimistic to
-    //  start, so the first departure of a barrier always gets a hearing.
-    bool shrink_pays = true;
 
     // ---- SCALABLE ARRIVAL: the plan record, on every node -------------------
     // curPlan[n].  MEMBERSHIP RULE (ARRIVAL_PROTOCOL section 3): only nodes
@@ -1115,7 +1095,6 @@ namespace Realm {
       std::vector<unsigned char> departing; // encoded R; empty if set_ver is
                                             //  unchanged, in which case no
                                             //  recipient will apply membership
-      bool shrink_hint = true;              // rule 8's advisory byte
     };
 
     // one child of the NEW tree, with its own sub-subtree payload
@@ -1214,7 +1193,6 @@ namespace Realm {
       //     expectation that validates K = 8; a rising count is exactly what
       //     doubles K, so the counter and the adaptation share one signal.
       uint64_t departs_sent = 0;
-      uint64_t departs_suppressed = 0; // rule 8's hint said it would be declined
       uint64_t leave_rejoin_cycles = 0;
       uint64_t churn_backoffs = 0; // rejoins inside DEPART_CHURN_WINDOW
 

@@ -1809,8 +1809,8 @@ static void run_shrinklatch(void)
   // Every rank keeps ARRIVING throughout and stops WAITING after 'stop_wait', so
   //  the subscribers go idle while the barrier stays in use.  Letting the owner
   //  supply the whole count instead makes the idle ranks fall behind and
-  //  re-subscribe to pull, and a re-subscribe resets 'shrink_pays' - which hides
-  //  the very latch this probe exists to catch.
+  //  re-subscribe to pull, which perturbs the set and masks the very behaviour
+  //  this probe exists to catch.
   for(int g = 1; g <= G; g++) {
     at_gen(b, g).arrive(1);
     for(int r = 1; r < N; r++) {
@@ -1826,27 +1826,21 @@ static void run_shrinklatch(void)
 
   BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
   size_t set_sz = 0;
-  bool pays = false;
   uint64_t applied = 0, declined = 0;
   {
     AutoLock<> lock(impl->mutex);
     set_sz = impl->sub_set.size();
-    pays = impl->shrink_pays;
     applied = impl->counters.shrinks_applied;
     declined = impl->counters.shrinks_declined;
   }
-  printf("shrinklatch: N=%d gens=%d sub_set=%zu shrink_pays=%d applied=%llu "
-         "declined=%llu\n",
-         N, G, set_sz, int(pays), (unsigned long long)applied,
-         (unsigned long long)declined);
+  printf("shrinklatch: N=%d gens=%d sub_set=%zu applied=%llu declined=%llu\n", N, G,
+         set_sz, (unsigned long long)applied, (unsigned long long)declined);
   fflush(stdout);
   // THE ORACLE is the LATCH, not the drain.  'sub_set' races the last rejoin -
   //  a rank can always re-subscribe in the final generation - but a cost test
   //  that has stopped paying out at all cannot be explained away.
-  if(!pays || (applied == 0)) {
-    printf("shrinklatch: FAIL - shrinking latched off (N=%d, shrink_pays=%d, "
-           "applied=%llu), remaining:",
-           N, int(pays), (unsigned long long)applied);
+  if(applied == 0) {
+    printf("shrinklatch: FAIL - shrinking latched off (N=%d, applied=0), remaining:", N);
     {
       AutoLock<> lock(impl->mutex);
       for(MulticastTargetSet::const_iterator it = impl->sub_set.begin();
