@@ -6421,6 +6421,18 @@ def test_window_interrupt_other_thread(t):
         done.set()
         thread.join(5)
     t.check(not thread.is_alive(), "the thread, at its end")
+    # (join() returns as Python lets go of the thread, before the thread has
+    # left the kernel: till then it runs on, and "unblocked"'s still takes a
+    # SIGINT, so a window is rightly refused, about once in 250 runs on a
+    # loaded machine.  So wait till Linux has let go of it.)
+    lwp = getattr(thread, "native_id", None)  # (None before Python 3.8.)
+    if lwp is not None:
+        import time
+        task = "/proc/self/task/{}".format(lwp)
+        start = time.time()
+        while os.path.exists(task) and time.time() - start < 5:
+            time.sleep(0.01)
+        t.check(not os.path.exists(task), "the thread, gone from the kernel")
     t.check_in("= 1", t.apply("chain0", "print 1"), "'print 1' once the thread ended")
     t.check_regs(before)
     t.check_host_stack()
