@@ -1762,9 +1762,9 @@ def _sigint_takers():
     takers = []
     for task in tasks:
         status = _task_status(task)
-        if status is None or re.search(r"^Threads:\s*0$", status, re.M):
+        if status is None or re.search(r"^Threads:[ \t]*0[ \t]*$", status, re.M):
             continue  # (It has ended.)
-        m = re.search(r"^SigBlk:\s*([0-9a-fA-F]+)$", status, re.M)
+        m = re.search(r"^SigBlk:[ \t]*([0-9a-fA-F]+)[ \t]*$", status, re.M)
         if m is not None and not int(m.group(1), 16) & bit:
             takers.append(task)
     return takers
