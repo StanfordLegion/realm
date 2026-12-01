@@ -203,6 +203,15 @@ void top_level_task(const void *args, size_t arglen, const void *userdata, size_
 
 int main(int argc, char **argv)
 {
+#if defined(REALM_USE_HIP) && defined(__HIP_PLATFORM_AMD__)
+  // ROCm multiplexes streams onto GPU_MAX_HW_QUEUES (default 4) hardware
+  //  queues per priority, so with Realm's 12 task streams the flush NOP can
+  //  land on the spin task's queue and be serialized behind its kernel, which
+  //  hides the race these tests exercise - ask for more queues unless the
+  //  user has already chosen a value
+  setenv("GPU_MAX_HW_QUEUES", "16", 0 /*!overwrite*/);
+#endif
+
   Runtime rt;
   rt.init(&argc, &argv);
 
