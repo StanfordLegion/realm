@@ -286,6 +286,31 @@ namespace Realm {
   //
   // class Clock::TimescaleConverter
 
+#ifndef REALM_HAS_INT128
+  namespace {
+    // computes floor(2^32 * num / den) without 128-bit integers, for a result
+    //  that fits in 64 bits - the integer part directly, then the 32
+    //  fractional bits by long division of the remainder
+    uint64_t fixed_point_ratio(uint64_t num, uint64_t den)
+    {
+      uint64_t quotient = num / den;
+      uint64_t remainder = num % den;
+      for(int i = 0; i < 32; i++) {
+        // doubling the remainder (< den) can overflow, so compare it against
+        //  what it would have to exceed instead
+        if(remainder >= (den - remainder)) {
+          quotient = (quotient << 1) + 1;
+          remainder -= (den - remainder);
+        } else {
+          quotient <<= 1;
+          remainder <<= 1;
+        }
+      }
+      return quotient;
+    }
+  }; // namespace
+#endif
+
   Clock::TimescaleConverter::TimescaleConverter()
     : a_zero(0)
     , b_zero(0)
@@ -318,14 +343,10 @@ namespace Realm {
     slope_a_to_b = a_to_b_128;
     slope_b_to_a = b_to_a_128;
 #else
-    // do this by first computing the integer part (ok due to ratio check):
-    //   slope_int = 2^32 * (b/a)
-    // and then correcting with the fractional part (which won't overflow)
-    //   slope = slope_int + ((b - a * slope_int) / a)
-    slope_a_to_b = (b_delta / a_delta) << 32;
-    slope_a_to_b += ((b_delta << 32) - a_delta * slope_a_to_b) / a_delta;
-    slope_b_to_a = (a_delta / b_delta) << 32;
-    slope_b_to_a += ((a_delta << 32) - b_delta * slope_b_to_a) / b_delta;
+    // the integer parts are less than 2^16 due to the ratio check, so the
+    //  slopes fit in 64 bits
+    slope_a_to_b = fixed_point_ratio(b_delta, a_delta);
+    slope_b_to_a = fixed_point_ratio(a_delta, b_delta);
 #endif
 
     a_zero = ta1;
