@@ -1743,7 +1743,13 @@ def _sigint_takers():
     Python or a command, so it can't be ignored instead.  gdb's own threads
     block it, as do Python's started once realm-gdb has loaded (see
     _install_thread_sigmask): one that doesn't was started from Python
-    before that (or with _thread, or by a C extension).
+    before that (or with _thread, or by a C extension).  One that has ended
+    takes none, though the kernel may show it blocking nothing: read as it
+    ends, once the kernel has let go of its signals, its status says
+    "Threads: 0" and "SigBlk: 0", whatever it blocked, and its State may
+    still be R (as for the thread of a window's _CallDeadline, ending as the
+    next command closes the window, just before that command's window is
+    opened).
     (Linux, which shows each thread's blocked signals in /proc.  Elsewhere a
     window opens all the same.)"""
     import signal
@@ -1755,16 +1761,24 @@ def _sigint_takers():
         return []
     takers = []
     for task in tasks:
-        try:
-            with open("/proc/self/task/{}/status".format(task)) as f:
-                for line in f:
-                    if line.startswith("SigBlk:"):
-                        if not int(line.split()[1], 16) & bit:
-                            takers.append(task)
-                        break
-        except (OSError, ValueError, IndexError):
-            pass  # (The thread ended.)
+        status = _task_status(task)
+        if status is None or re.search(r"^Threads:[ \t]*0[ \t]*$", status, re.M):
+            continue  # (It has ended.)
+        m = re.search(r"^SigBlk:[ \t]*([0-9a-fA-F]+)[ \t]*$", status, re.M)
+        if m is not None and not int(m.group(1), 16) & bit:
+            takers.append(task)
     return takers
+
+
+def _task_status(task):
+    """The status of gdb's thread `task` (an LWP, as a string), from Linux's
+    /proc; None once it is gone.  (Its Name is whatever bytes it was given,
+    not always UTF-8: see window_odd_thread_name.)"""
+    try:
+        with open("/proc/self/task/{}/status".format(task), "rb") as f:
+            return f.read().decode("utf-8", "replace")
+    except OSError:
+        return None
 
 
 # The held signals of windows closed with Ctrl-C held (see
