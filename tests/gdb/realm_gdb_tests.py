@@ -1,4 +1,4 @@
-# Copyright 2025 Stanford University, NVIDIA Corporation
+# Copyright 2026 Stanford University, NVIDIA Corporation
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -4569,7 +4569,19 @@ def test_commands_after(t):
         t.continue_to_exit("signal 0")
         return
     else:
-        t.run(v)
+        # (The other threads held, as gdb's FreeBSD target loses a step that
+        # resumes them while another thread's event is pending: a thread of
+        # Realm's yet to run when the program stopped, which gdb didn't
+        # know of (it learns of one only from its birth), so didn't hold for
+        # the window's call, where it was born.  The stepping thread ran on,
+        # and the program into shutdown, about once in 15 runs of "step" on
+        # a loaded machine (gdb 15.1; master's code is the same).)
+        locking = gdb.parameter("scheduler-locking")
+        t.run("set scheduler-locking step")
+        try:
+            t.run(v)
+        finally:
+            t.run("set scheduler-locking " + locking)
         names = t.frame_names()
         t.check(names[0] in ("realm_gdb_test_stop", "realm_gdb_test_wait_for_debugger"),
                 "frame #0 after {}: {}".format(v, names[:3]))
@@ -6421,7 +6433,137 @@ def test_window_interrupt_other_thread(t):
         done.set()
         thread.join(5)
     t.check(not thread.is_alive(), "the thread, at its end")
+    # (join() returns as Python lets go of the thread, before the thread has
+    # left the kernel: till then it runs on, and "unblocked"'s still takes a
+    # SIGINT, so a window is rightly refused, about once in 250 runs on a
+    # loaded machine.  So wait till Linux has let go of it.)
+    lwp = getattr(thread, "native_id", None)  # (None before Python 3.8.)
+    if lwp is not None:
+        import time
+        task = "/proc/self/task/{}".format(lwp)
+        start = time.time()
+        while os.path.exists(task) and time.time() - start < 5:
+            time.sleep(0.01)
+        t.check(not os.path.exists(task), "the thread, gone from the kernel")
     t.check_in("= 1", t.apply("chain0", "print 1"), "'print 1' once the thread ended")
+    t.check_regs(before)
+    t.check_host_stack()
+    yield
+    t.continue_to_exit()
+
+
+@test(scenarios=("live",))
+def test_window_ended_thread(t):
+    """A thread that blocked SIGINT and has just ended, read as the kernel
+    lets go of its signals, shows none blocked ("Threads: 0", "SigBlk: 0",
+    its State still R, or X (dead)), as the thread of a window's call
+    deadline can, ending as the next command closes that window, just before
+    that command's own window opens.  It isn't taken for one that doesn't
+    block SIGINT (see _sigint_takers), nor is one gone by the time its status
+    is read: a parked thread is shown.  A live thread that blocks nothing
+    still is."""
+    import threading
+    main = sys.modules["__main__"]
+    if not os.path.isdir("/proc/self/task"):
+        raise TestSkip("no /proc/self/task, to tell which threads would take a Ctrl-C")
+    if not hasattr(threading, "get_native_id"):
+        raise TestSkip("this Python has no Thread.native_id")
+    done = threading.Event()
+    thread = threading.Thread(target=done.wait)  # (Blocks SIGINT as it starts.)
+    thread.daemon = True
+    thread.start()
+    lwp = str(thread.native_id)
+
+    def ending(status):  # (As Linux shows a thread its lock_task_sighand fails for.)
+        status = re.sub(r"^(State:\s*).*$", r"\g<1>R (running)", status, flags=re.M)
+        status = re.sub(r"^(Threads:\s*).*$", r"\g<1>0", status, flags=re.M)
+        status = re.sub(r"^(SigQ:\s*).*$", r"\g<1>0/0", status, flags=re.M)
+        return re.sub(r"^((?:SigPnd|ShdPnd|SigBlk|SigIgn|SigCgt):\s*)[0-9a-fA-F]+$",
+                      r"\g<1>0000000000000000", status, flags=re.M)
+
+    def dead(status):
+        return re.sub(r"^(State:\s*).*$", r"\1X (dead)", ending(status), flags=re.M)
+
+    def gone(status):  # (Listed in /proc/self/task, gone once its status is read.)
+        return None
+
+    def unblocked(status):
+        return re.sub(r"^(SigBlk:\s*)[0-9a-fA-F]+$", r"\g<1>0000000000000000", status,
+                      flags=re.M)
+    real = main._task_status
+    shown_as = [None]
+
+    def task_status(task):
+        status = real(task)
+        if shown_as[0] is None or task != lwp or status is None:
+            return status
+        return shown_as[0](status)
+    before = t.regs()
+    main._task_status = task_status
+    try:
+        t.check_eq(main._sigint_takers(), [], "gdb's threads, as they really are")
+        for form in (ending, dead, gone):
+            shown_as[0] = form
+            t.check_eq(main._sigint_takers(), [],
+                       "a thread that has ended ({})".format(form.__name__))
+            t.check_in("= 1", t.apply("chain0", "print 1"), "'print 1' on a parked thread")
+        shown_as[0] = unblocked
+        t.check_eq(main._sigint_takers(), [lwp], "a live thread that blocks nothing")
+    finally:
+        main._task_status = real
+        done.set()
+        thread.join(5)
+    t.check(not thread.is_alive(), "the thread, at its end")
+    t.check_regs(before)
+    t.check_host_stack()
+    yield
+    t.continue_to_exit()
+
+
+@test(scenarios=("live",))
+def test_window_odd_thread_name(t):
+    """A thread of gdb's whose name isn't UTF-8: Linux shows a thread's name
+    as the bytes it was given (by prctl, a C extension, or its comm file).
+    Its status is read all the same (see _task_status), so that it is no
+    matter while it blocks SIGINT (a parked thread is shown) and is found
+    once it doesn't."""
+    import signal
+    import threading
+    main = sys.modules["__main__"]
+    if not os.path.isdir("/proc/self/task"):
+        raise TestSkip("no /proc/self/task, to tell which threads would take a Ctrl-C")
+    if not hasattr(threading, "get_native_id"):
+        raise TestSkip("this Python has no Thread.native_id")
+    unblock, unblocked, done = threading.Event(), threading.Event(), threading.Event()
+
+    def run():
+        unblock.wait()
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, [signal.SIGINT])
+        unblocked.set()
+        done.wait()
+    thread = threading.Thread(target=run)  # (Blocks SIGINT as it starts.)
+    thread.daemon = True
+    thread.start()
+    lwp = str(thread.native_id)
+    before = t.regs()
+    try:
+        try:
+            with open("/proc/self/task/{}/comm".format(lwp), "wb") as f:
+                f.write(b"rgt \xff\xfe")
+        except (IOError, OSError) as e:
+            raise TestSkip("can't name a thread through /proc ({})".format(e))
+        with open("/proc/self/task/{}/status".format(lwp), "rb") as f:
+            t.check_in(b"\xff", f.read().split(b"\n")[0], "the thread's name, as Linux shows it")
+        t.check_eq(main._sigint_takers(), [], "a thread so named that blocks SIGINT")
+        t.check_in("= 1", t.apply("chain0", "print 1"), "'print 1' on a parked thread")
+        unblock.set()
+        t.check(unblocked.wait(10), "the thread, unblocking SIGINT")
+        t.check_eq(main._sigint_takers(), [lwp], "a thread so named that doesn't block SIGINT")
+    finally:
+        unblock.set()
+        done.set()
+        thread.join(5)
+    t.check(not thread.is_alive(), "the thread, at its end")
     t.check_regs(before)
     t.check_host_stack()
     yield
