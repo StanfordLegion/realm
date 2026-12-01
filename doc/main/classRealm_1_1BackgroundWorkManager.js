@@ -7,7 +7,7 @@ var classRealm_1_1BackgroundWorkManager =
     [ "~BackgroundWorkManager", "classRealm_1_1BackgroundWorkManager.html#a4db4ff42eafe16db08ff3339ab55d071", null ],
     [ "advertise_work", "classRealm_1_1BackgroundWorkManager.html#afbec516c540c4c0f4573cbc0ae967875", null ],
     [ "assign_slot", "classRealm_1_1BackgroundWorkManager.html#ae62a27ac764bca1602172fcbe585c655", null ],
-    [ "configure_from_cmdline", "classRealm_1_1BackgroundWorkManager.html#aaab83e2b552fdf521d393197e6a0f631", null ],
+    [ "configure", "classRealm_1_1BackgroundWorkManager.html#a2075a31454a3ed18ce3115ac34ae33d5", null ],
     [ "release_slot", "classRealm_1_1BackgroundWorkManager.html#a79d19ac278ae0bbdb6bcdaf1d38b484c", null ],
     [ "start_dedicated_workers", "classRealm_1_1BackgroundWorkManager.html#a9504e6080c2fe7c7363ab97a67111079", null ],
     [ "stop_dedicated_workers", "classRealm_1_1BackgroundWorkManager.html#a1f6f8cf030b7fc726ac6f310298b3f7f", null ],

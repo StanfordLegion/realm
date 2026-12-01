@@ -1,5 +1,7 @@
 <map id="Realm::Numa::NumaModuleConfig" name="Realm::Numa::NumaModuleConfig">
-<area shape="rect" id="Node000001" title=" " alt="" coords="5,81,252,109"/>
-<area shape="rect" id="Node000002" href="$classRealm_1_1ModuleConfig.html" title=" " alt="" coords="48,5,209,33"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="130,47,131,82,126,79,127,51"/>
+<area shape="rect" id="Node000001" title=" " alt="" coords="82,81,329,109"/>
+<area shape="rect" id="Node000002" href="$classRealm_1_1ModuleConfig.html" title=" " alt="" coords="5,5,166,33"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="121,39,187,80,182,81,119,44"/>
+<area shape="rect" id="Node000003" href="$structRealm_1_1Numa_1_1NumaModuleResources.html" title=" " alt="" coords="189,5,462,33"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="294,41,228,83,226,78,289,42"/>
 </map>

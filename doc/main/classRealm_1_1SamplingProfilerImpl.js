@@ -3,7 +3,7 @@ var classRealm_1_1SamplingProfilerImpl =
     [ "SamplingProfilerImpl", "classRealm_1_1SamplingProfilerImpl.html#ace72c30f32e54198f89cc202099a2aa2", null ],
     [ "~SamplingProfilerImpl", "classRealm_1_1SamplingProfilerImpl.html#a11f6cf69fc930fee2afe960bf1a8613e", null ],
     [ "add_gauge", "classRealm_1_1SamplingProfilerImpl.html#a917509858779a6c6c4b0123ddc87a95e", null ],
-    [ "configure_from_cmdline", "classRealm_1_1SamplingProfilerImpl.html#a49a938889920f02f467ecfad43ad3e62", null ],
+    [ "configure", "classRealm_1_1SamplingProfilerImpl.html#a48343aba190b3823127defc5ef5fd92e", null ],
     [ "flush_data", "classRealm_1_1SamplingProfilerImpl.html#ad8bdc0d83e6519e477408c00b662d92b", null ],
     [ "parse_profile_pattern", "classRealm_1_1SamplingProfilerImpl.html#a5b64cd646d45813f72f36b6c8c0d3b64", null ],
     [ "pattern_match", "classRealm_1_1SamplingProfilerImpl.html#a3a30096c5fac4fa6b8a0a5f8bd93496e", null ],

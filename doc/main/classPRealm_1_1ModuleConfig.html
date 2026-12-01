@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.9.1+5bf3fe56</button>
+     <button class="dropbtn">Version 26.9.1+fa9d0249</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -139,37 +139,162 @@ $(function(){initNavTree('classPRealm_1_1ModuleConfig.html','','classPRealm_1_1M
 <div class="dynheader">
 Inheritance diagram for PRealm::ModuleConfig:</div>
 <div class="dyncontent">
-<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="classPRealm_1_1ModuleConfig__inherit__graph.svg" width="474" height="454"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="classPRealm_1_1ModuleConfig__inherit__graph.svg" width="474" height="610"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
 <center><span class="legend">[<a target="top" href="graph_legend.html">legend</a>]</span></center></div>
 <table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
+Classes</h2></td></tr>
+<tr class="memitem:Property" id="r_Property"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structPRealm_1_1ModuleConfig_1_1Property.html">Property</a></td></tr>
+<tr class="memitem:Binding" id="r_Binding"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structPRealm_1_1ModuleConfig_1_1Binding.html">Binding</a></td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-pub-types" class="groupheader"><a id="pub-types" name="pub-types"></a>
+Public Types</h2></td></tr>
+<tr class="memitem:aea9461ac07a167f9d399a07049e051de" id="r_aea9461ac07a167f9d399a07049e051de"><td class="memItemLeft" align="right" valign="top">enum &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aea9461ac07a167f9d399a07049e051de">PropertyType</a> { <br />
+&#160;&#160;<a class="el" href="classRealm_1_1ModuleConfig.html#aea9461ac07a167f9d399a07049e051dea3e6a83f604c18693b289bf129429700b">PROPERTY_TYPE_UNKNOWN</a> = 0
+, <a class="el" href="classRealm_1_1ModuleConfig.html#aea9461ac07a167f9d399a07049e051deaa92be3123c9c9e87455f870c59a24e2d">PROPERTY_TYPE_BOOL</a>
+, <a class="el" href="classRealm_1_1ModuleConfig.html#aea9461ac07a167f9d399a07049e051deabbaa26a7c9625fb1ac013ce8cd36693d">PROPERTY_TYPE_INT</a>
+, <a class="el" href="classRealm_1_1ModuleConfig.html#aea9461ac07a167f9d399a07049e051dea8723b6c036da5cdb2f26e67f34992e50">PROPERTY_TYPE_UNSIGNED</a>
+, <br />
+&#160;&#160;<a class="el" href="classRealm_1_1ModuleConfig.html#aea9461ac07a167f9d399a07049e051dea5080c90ba3011e056b8e275260c826b7">PROPERTY_TYPE_LONG</a>
+, <a class="el" href="classRealm_1_1ModuleConfig.html#aea9461ac07a167f9d399a07049e051deaec97fc77b0ae4dbae541b9a7a51f1b53">PROPERTY_TYPE_UNSIGNED_LONG</a>
+, <a class="el" href="classRealm_1_1ModuleConfig.html#aea9461ac07a167f9d399a07049e051deaf7b4a0f68bcbea34ad370ec263355a4a">PROPERTY_TYPE_LONG_LONG</a>
+, <a class="el" href="classRealm_1_1ModuleConfig.html#aea9461ac07a167f9d399a07049e051deacb3c60a6e552409a67aa7f0967274ba7">PROPERTY_TYPE_UNSIGNED_LONG_LONG</a>
+, <br />
+&#160;&#160;<a class="el" href="classRealm_1_1ModuleConfig.html#aea9461ac07a167f9d399a07049e051deaeef220cf4574de02c6f3f017838a92aa">PROPERTY_TYPE_FLOAT</a>
+, <a class="el" href="classRealm_1_1ModuleConfig.html#aea9461ac07a167f9d399a07049e051deaa01eb737ebcd74f86b5e0997573eae6b">PROPERTY_TYPE_DOUBLE</a>
+, <a class="el" href="classRealm_1_1ModuleConfig.html#aea9461ac07a167f9d399a07049e051deaa7224bcb3641e5828d567b8c53a6fccd">PROPERTY_TYPE_STRING</a>
+, <a class="el" href="classRealm_1_1ModuleConfig.html#aea9461ac07a167f9d399a07049e051deab3322d260c8a364f0278eeab920d3a4a">PROPERTY_TYPE_SIZE_T_VECTOR</a>
+, <br />
+&#160;&#160;<a class="el" href="classRealm_1_1ModuleConfig.html#aea9461ac07a167f9d399a07049e051dea606c5857d49881ab2a9731e2bd300d01">PROPERTY_TYPE_STRING_VECTOR</a>
+<br />
+ }</td></tr>
+<tr class="memitem:a50e870ed4b9832c6691cc04f36d06f76" id="r_a50e870ed4b9832c6691cc04f36d06f76"><td class="memItemLeft" align="right" valign="top">typedef void(*&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a50e870ed4b9832c6691cc04f36d06f76">CmdlineParserFn</a>) (<a class="el" href="#aa2b6372cb7dffe0627b0e9411029b7d3">ModuleConfig</a> &amp;config, std::vector&lt; std::string &gt; &amp;cmdline)</td></tr>
+<tr class="memitem:aa5ddf90c93decfd5baccda4646407701" id="r_aa5ddf90c93decfd5baccda4646407701"><td class="memItemLeft" align="right" valign="top">typedef void(*&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa5ddf90c93decfd5baccda4646407701">DeleterFn</a>) (<a class="el" href="#aa2b6372cb7dffe0627b0e9411029b7d3">ModuleConfig</a> *config)</td></tr>
+<tr class="memitem:adf1f686eb610e7fcc32e7be67fb51d2f" id="r_adf1f686eb610e7fcc32e7be67fb51d2f"><td class="memItemLeft" align="right" valign="top">typedef bool(*&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adf1f686eb610e7fcc32e7be67fb51d2f">ResourcesDiscoveredFn</a>) (const <a class="el" href="#aa2b6372cb7dffe0627b0e9411029b7d3">ModuleConfig</a> &amp;config)</td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
-<tr class="memitem:a42c4ae2637eb7d8baaaba3b3e3d61365" id="r_a42c4ae2637eb7d8baaaba3b3e3d61365"><td class="memItemLeft" align="right" valign="top">virtual&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a42c4ae2637eb7d8baaaba3b3e3d61365">~ModuleConfig</a> (void)</td></tr>
+<tr class="memitem:aa2b6372cb7dffe0627b0e9411029b7d3" id="r_aa2b6372cb7dffe0627b0e9411029b7d3"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa2b6372cb7dffe0627b0e9411029b7d3">ModuleConfig</a> (const ModuleConfig &amp;other)=default</td></tr>
+<tr class="memitem:ac740b94a6502a4cb64d256feecfd3aa0" id="r_ac740b94a6502a4cb64d256feecfd3aa0"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#aa2b6372cb7dffe0627b0e9411029b7d3">ModuleConfig</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac740b94a6502a4cb64d256feecfd3aa0">operator=</a> (const <a class="el" href="#aa2b6372cb7dffe0627b0e9411029b7d3">ModuleConfig</a> &amp;other)=default</td></tr>
 <tr class="memitem:a8600f8aace568e526d03bba2e343bd67" id="r_a8600f8aace568e526d03bba2e343bd67"><td class="memTemplParams" colspan="2">template&lt;typename T&gt; </td></tr>
 <tr class="memitem:a8600f8aace568e526d03bba2e343bd67 template"><td class="memItemLeft" align="right" valign="top"><a class="el" href="realm__c_8h.html#a0cebf7c5a1ce6704af93485a31fc9ff5">RealmStatus</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8600f8aace568e526d03bba2e343bd67">set_property</a> (const std::string &amp;name, T value)</td></tr>
 <tr class="memitem:a942d916d931ed22b6c050f0bbdd91ed4" id="r_a942d916d931ed22b6c050f0bbdd91ed4"><td class="memTemplParams" colspan="2">template&lt;typename T&gt; </td></tr>
 <tr class="memitem:a942d916d931ed22b6c050f0bbdd91ed4 template"><td class="memItemLeft" align="right" valign="top"><a class="el" href="realm__c_8h.html#a0cebf7c5a1ce6704af93485a31fc9ff5">RealmStatus</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a942d916d931ed22b6c050f0bbdd91ed4">get_property</a> (const std::string &amp;name, T &amp;value) const</td></tr>
 <tr class="memitem:abca63cf13c82f7447b9c030687398876" id="r_abca63cf13c82f7447b9c030687398876"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abca63cf13c82f7447b9c030687398876">finish_configure</a> (void)</td></tr>
-<tr class="memitem:a46fe9dc59bb88ca841a5b7dbce27f2d4" id="r_a46fe9dc59bb88ca841a5b7dbce27f2d4"><td class="memItemLeft" align="right" valign="top">const std::string &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a46fe9dc59bb88ca841a5b7dbce27f2d4">get_name</a> (void) const</td></tr>
+<tr class="memitem:aa72b07e44754a56bb99f58f8d4bc95ac" id="r_aa72b07e44754a56bb99f58f8d4bc95ac"><td class="memItemLeft" align="right" valign="top">std::string&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa72b07e44754a56bb99f58f8d4bc95ac">get_name</a> (void) const</td></tr>
 <tr class="memitem:af259ee53527964a190f2bdb292a59b11" id="r_af259ee53527964a190f2bdb292a59b11"><td class="memTemplParams" colspan="2">template&lt;typename T&gt; </td></tr>
 <tr class="memitem:af259ee53527964a190f2bdb292a59b11 template"><td class="memItemLeft" align="right" valign="top"><a class="el" href="realm__c_8h.html#a0cebf7c5a1ce6704af93485a31fc9ff5">RealmStatus</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af259ee53527964a190f2bdb292a59b11">get_resource</a> (const std::string &amp;name, T &amp;value) const</td></tr>
-<tr class="memitem:a180daaf60d371ff852de6b5e86263a5a" id="r_a180daaf60d371ff852de6b5e86263a5a"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a180daaf60d371ff852de6b5e86263a5a">configure_from_cmdline</a> (std::vector&lt; std::string &gt; &amp;cmdline)</td></tr>
+<tr class="memitem:a0f63af0f467b6ebd064d870bdce98559" id="r_a0f63af0f467b6ebd064d870bdce98559"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0f63af0f467b6ebd064d870bdce98559">configure_from_cmdline</a> (std::vector&lt; std::string &gt; &amp;cmdline)</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-pub-static-methods" class="groupheader"><a id="pub-static-methods" name="pub-static-methods"></a>
+Static Public Member Functions</h2></td></tr>
+<tr class="memitem:ae6ed2cfcf1d3b2f005cbfd8fbfe57603" id="r_ae6ed2cfcf1d3b2f005cbfd8fbfe57603"><td class="memItemLeft" align="right" valign="top">static const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae6ed2cfcf1d3b2f005cbfd8fbfe57603">property_type_name</a> (<a class="el" href="#aea9461ac07a167f9d399a07049e051de">PropertyType</a> type)</td></tr>
+<tr class="memitem:ad4dee822e404f96ee444635915a2f078" id="r_ad4dee822e404f96ee444635915a2f078"><td class="memTemplParams" colspan="2">template&lt;auto MemberPtr&gt; </td></tr>
+<tr class="memitem:ad4dee822e404f96ee444635915a2f078 template"><td class="memItemLeft" align="right" valign="top">static constexpr <a class="el" href="structPRealm_1_1ModuleConfig_1_1Property.html">Property</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad4dee822e404f96ee444635915a2f078">property</a> (const char *name)</td></tr>
+<tr class="memitem:a61f26119ebf31daf209123dd49fd381a" id="r_a61f26119ebf31daf209123dd49fd381a"><td class="memTemplParams" colspan="2">template&lt;typename Config, auto MemberPtr&gt; </td></tr>
+<tr class="memitem:a61f26119ebf31daf209123dd49fd381a template"><td class="memItemLeft" align="right" valign="top">static constexpr <a class="el" href="structPRealm_1_1ModuleConfig_1_1Property.html">Property</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a61f26119ebf31daf209123dd49fd381a">property</a> (const char *name)</td></tr>
+<tr class="memitem:a72ab9ae9380933da93d5d4656846e41e" id="r_a72ab9ae9380933da93d5d4656846e41e"><td class="memTemplParams" colspan="2">template&lt;typename Config, auto MemberPtr&gt; </td></tr>
+<tr class="memitem:a72ab9ae9380933da93d5d4656846e41e template"><td class="memItemLeft" align="right" valign="top">static void *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a72ab9ae9380933da93d5d4656846e41e">member_accessor</a> (<a class="el" href="#aa2b6372cb7dffe0627b0e9411029b7d3">ModuleConfig</a> &amp;config)</td></tr>
+<tr class="memitem:a2e2cc0f2ec65d84964d7ef99c3bfcfe6" id="r_a2e2cc0f2ec65d84964d7ef99c3bfcfe6"><td class="memItemLeft" align="right" valign="top">static void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2e2cc0f2ec65d84964d7ef99c3bfcfe6">destroy</a> (<a class="el" href="#aa2b6372cb7dffe0627b0e9411029b7d3">ModuleConfig</a> *config)</td></tr>
+<tr class="memitem:ae8ef47f20b0edf0948d4ed7e0d4613e0" id="r_ae8ef47f20b0edf0948d4ed7e0d4613e0"><td class="memTemplParams" colspan="2">template&lt;typename T, size_t NumProperties&gt; </td></tr>
+<tr class="memitem:ae8ef47f20b0edf0948d4ed7e0d4613e0 template"><td class="memItemLeft" align="right" valign="top">static void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae8ef47f20b0edf0948d4ed7e0d4613e0">bind</a> (const <a class="el" href="structPRealm_1_1ModuleConfig_1_1Property.html">Property</a>(&amp;property_table)[NumProperties])</td></tr>
+<tr class="memitem:aec41a6d1032ca0f4b17923451d6d013e" id="r_aec41a6d1032ca0f4b17923451d6d013e"><td class="memTemplParams" colspan="2">template&lt;typename T, size_t NumProperties, size_t NumResources&gt; </td></tr>
+<tr class="memitem:aec41a6d1032ca0f4b17923451d6d013e template"><td class="memItemLeft" align="right" valign="top">static void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aec41a6d1032ca0f4b17923451d6d013e">bind</a> (const <a class="el" href="structPRealm_1_1ModuleConfig_1_1Property.html">Property</a>(&amp;property_table)[NumProperties], const <a class="el" href="structPRealm_1_1ModuleConfig_1_1Property.html">Property</a>(&amp;resource_table)[NumResources])</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pro-methods" class="groupheader"><a id="pro-methods" name="pro-methods"></a>
 Protected Member Functions</h2></td></tr>
-<tr class="memitem:a844ed8a90e62beb3359daea50cdba8ea" id="r_a844ed8a90e62beb3359daea50cdba8ea"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a844ed8a90e62beb3359daea50cdba8ea">ModuleConfig</a> (const std::string &amp;name)</td></tr>
+<tr class="memitem:a5c8b82d1eced07fd617d955c19a2fd73" id="r_a5c8b82d1eced07fd617d955c19a2fd73"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5c8b82d1eced07fd617d955c19a2fd73">ModuleConfig</a> (const char *name)</td></tr>
+<tr class="memitem:a850529b9beacf7a4bfde44b4c55b0db7" id="r_a850529b9beacf7a4bfde44b4c55b0db7"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="structPRealm_1_1ModuleConfig_1_1Binding.html">Binding</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a850529b9beacf7a4bfde44b4c55b0db7">find_binding</a> (void) const</td></tr>
+<tr class="memitem:a3535084da22f3f47b474ca6065b40fa2" id="r_a3535084da22f3f47b474ca6065b40fa2"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3535084da22f3f47b474ca6065b40fa2">check_type</a> (const <a class="el" href="structPRealm_1_1ModuleConfig_1_1Property.html">Property</a> &amp;prop, <a class="el" href="#aea9461ac07a167f9d399a07049e051de">PropertyType</a> requested) const</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-pro-static-methods" class="groupheader"><a id="pro-static-methods" name="pro-static-methods"></a>
+Static Protected Member Functions</h2></td></tr>
+<tr class="memitem:a9104f52f39e936f8d1f2ff2ed2011e81" id="r_a9104f52f39e936f8d1f2ff2ed2011e81"><td class="memTemplParams" colspan="2">template&lt;typename T&gt; </td></tr>
+<tr class="memitem:a9104f52f39e936f8d1f2ff2ed2011e81 template"><td class="memItemLeft" align="right" valign="top">static <a class="el" href="structPRealm_1_1ModuleConfig_1_1Binding.html">Binding</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9104f52f39e936f8d1f2ff2ed2011e81">make_binding</a> (void)</td></tr>
+<tr class="memitem:ada64cace5619de42ddc989fb38be74ea" id="r_ada64cace5619de42ddc989fb38be74ea"><td class="memItemLeft" align="right" valign="top">static void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ada64cace5619de42ddc989fb38be74ea">register_binding</a> (const <a class="el" href="structPRealm_1_1ModuleConfig_1_1Binding.html">Binding</a> &amp;binding)</td></tr>
+<tr class="memitem:abc40a22ab15b657bb9bdc977761bcd95" id="r_abc40a22ab15b657bb9bdc977761bcd95"><td class="memItemLeft" align="right" valign="top">static const <a class="el" href="structPRealm_1_1ModuleConfig_1_1Property.html">Property</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abc40a22ab15b657bb9bdc977761bcd95">find</a> (const <a class="el" href="structPRealm_1_1ModuleConfig_1_1Property.html">Property</a> *table, size_t count, const std::string &amp;name)</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pro-attribs" class="groupheader"><a id="pro-attribs" name="pro-attribs"></a>
 Protected Attributes</h2></td></tr>
-<tr class="memitem:ab3c00ae2b91943af4026cd76fba56182" id="r_ab3c00ae2b91943af4026cd76fba56182"><td class="memItemLeft" align="right" valign="top">std::unordered_map&lt; std::string, void *const &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab3c00ae2b91943af4026cd76fba56182">config_map</a></td></tr>
-<tr class="memitem:a6f46adb85388d74a99c0c097eaa64d8d" id="r_a6f46adb85388d74a99c0c097eaa64d8d"><td class="memItemLeft" align="right" valign="top">std::unordered_map&lt; std::string, void *const &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6f46adb85388d74a99c0c097eaa64d8d">resource_map</a></td></tr>
-<tr class="memitem:a8b7b582f1606068ba31d9bee2378155c" id="r_a8b7b582f1606068ba31d9bee2378155c"><td class="memItemLeft" align="right" valign="top">std::string&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8b7b582f1606068ba31d9bee2378155c">module_name</a></td></tr>
-<tr class="memitem:a2a1de8099cdfeb13d70310315eed1e1d" id="r_a2a1de8099cdfeb13d70310315eed1e1d"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2a1de8099cdfeb13d70310315eed1e1d">resource_discover_finished</a> = false</td></tr>
+<tr class="memitem:a59976f25a7acdd66959d824964899e3e" id="r_a59976f25a7acdd66959d824964899e3e"><td class="memItemLeft" align="right" valign="top">const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a59976f25a7acdd66959d824964899e3e">module_name</a> = <a class="el" href="module__nullptr.html">nullptr</a></td></tr>
 <tr class="memitem:a5f23b39d07f56eb5832a6e81e558d42d" id="r_a5f23b39d07f56eb5832a6e81e558d42d"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5f23b39d07f56eb5832a6e81e558d42d">finish_configured</a> = false</td></tr>
 </table>
+<a name="doc-typedef-members" id="doc-typedef-members"></a><h2 id="header-doc-typedef-members" class="groupheader">Member Typedef Documentation</h2>
+<a id="a50e870ed4b9832c6691cc04f36d06f76" name="a50e870ed4b9832c6691cc04f36d06f76"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a50e870ed4b9832c6691cc04f36d06f76">&#9670;&#160;</a></span>CmdlineParserFn</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">typedef void(* <a class="el" href="classRealm_1_1ModuleConfig.html#a50e870ed4b9832c6691cc04f36d06f76">Realm::ModuleConfig::CmdlineParserFn</a>) (<a class="el" href="#aa2b6372cb7dffe0627b0e9411029b7d3">ModuleConfig</a> &amp;config, std::vector&lt; std::string &gt; &amp;cmdline)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aa5ddf90c93decfd5baccda4646407701" name="aa5ddf90c93decfd5baccda4646407701"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa5ddf90c93decfd5baccda4646407701">&#9670;&#160;</a></span>DeleterFn</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">typedef void(* <a class="el" href="classRealm_1_1ModuleConfig.html#aa5ddf90c93decfd5baccda4646407701">Realm::ModuleConfig::DeleterFn</a>) (<a class="el" href="#aa2b6372cb7dffe0627b0e9411029b7d3">ModuleConfig</a> *config)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="adf1f686eb610e7fcc32e7be67fb51d2f" name="adf1f686eb610e7fcc32e7be67fb51d2f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#adf1f686eb610e7fcc32e7be67fb51d2f">&#9670;&#160;</a></span>ResourcesDiscoveredFn</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">typedef bool(* <a class="el" href="classRealm_1_1ModuleConfig.html#adf1f686eb610e7fcc32e7be67fb51d2f">Realm::ModuleConfig::ResourcesDiscoveredFn</a>) (const <a class="el" href="#aa2b6372cb7dffe0627b0e9411029b7d3">ModuleConfig</a> &amp;config)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Member Enumeration Documentation</h2>
+<a id="aea9461ac07a167f9d399a07049e051de" name="aea9461ac07a167f9d399a07049e051de"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aea9461ac07a167f9d399a07049e051de">&#9670;&#160;</a></span>PropertyType</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum <a class="el" href="classRealm_1_1ModuleConfig.html#aea9461ac07a167f9d399a07049e051de">Realm::ModuleConfig::PropertyType</a></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="aea9461ac07a167f9d399a07049e051dea3e6a83f604c18693b289bf129429700b" name="aea9461ac07a167f9d399a07049e051dea3e6a83f604c18693b289bf129429700b"></a>PROPERTY_TYPE_UNKNOWN&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aea9461ac07a167f9d399a07049e051deaa92be3123c9c9e87455f870c59a24e2d" name="aea9461ac07a167f9d399a07049e051deaa92be3123c9c9e87455f870c59a24e2d"></a>PROPERTY_TYPE_BOOL&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aea9461ac07a167f9d399a07049e051deabbaa26a7c9625fb1ac013ce8cd36693d" name="aea9461ac07a167f9d399a07049e051deabbaa26a7c9625fb1ac013ce8cd36693d"></a>PROPERTY_TYPE_INT&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aea9461ac07a167f9d399a07049e051dea8723b6c036da5cdb2f26e67f34992e50" name="aea9461ac07a167f9d399a07049e051dea8723b6c036da5cdb2f26e67f34992e50"></a>PROPERTY_TYPE_UNSIGNED&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aea9461ac07a167f9d399a07049e051dea5080c90ba3011e056b8e275260c826b7" name="aea9461ac07a167f9d399a07049e051dea5080c90ba3011e056b8e275260c826b7"></a>PROPERTY_TYPE_LONG&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aea9461ac07a167f9d399a07049e051deaec97fc77b0ae4dbae541b9a7a51f1b53" name="aea9461ac07a167f9d399a07049e051deaec97fc77b0ae4dbae541b9a7a51f1b53"></a>PROPERTY_TYPE_UNSIGNED_LONG&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aea9461ac07a167f9d399a07049e051deaf7b4a0f68bcbea34ad370ec263355a4a" name="aea9461ac07a167f9d399a07049e051deaf7b4a0f68bcbea34ad370ec263355a4a"></a>PROPERTY_TYPE_LONG_LONG&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aea9461ac07a167f9d399a07049e051deacb3c60a6e552409a67aa7f0967274ba7" name="aea9461ac07a167f9d399a07049e051deacb3c60a6e552409a67aa7f0967274ba7"></a>PROPERTY_TYPE_UNSIGNED_LONG_LONG&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aea9461ac07a167f9d399a07049e051deaeef220cf4574de02c6f3f017838a92aa" name="aea9461ac07a167f9d399a07049e051deaeef220cf4574de02c6f3f017838a92aa"></a>PROPERTY_TYPE_FLOAT&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aea9461ac07a167f9d399a07049e051deaa01eb737ebcd74f86b5e0997573eae6b" name="aea9461ac07a167f9d399a07049e051deaa01eb737ebcd74f86b5e0997573eae6b"></a>PROPERTY_TYPE_DOUBLE&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aea9461ac07a167f9d399a07049e051deaa7224bcb3641e5828d567b8c53a6fccd" name="aea9461ac07a167f9d399a07049e051deaa7224bcb3641e5828d567b8c53a6fccd"></a>PROPERTY_TYPE_STRING&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aea9461ac07a167f9d399a07049e051deab3322d260c8a364f0278eeab920d3a4a" name="aea9461ac07a167f9d399a07049e051deab3322d260c8a364f0278eeab920d3a4a"></a>PROPERTY_TYPE_SIZE_T_VECTOR&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aea9461ac07a167f9d399a07049e051dea606c5857d49881ab2a9731e2bd300d01" name="aea9461ac07a167f9d399a07049e051dea606c5857d49881ab2a9731e2bd300d01"></a>PROPERTY_TYPE_STRING_VECTOR&#160;</td><td class="fielddoc"></td></tr>
+</table>
+
+</div>
+</div>
 <a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
-<a id="a844ed8a90e62beb3359daea50cdba8ea" name="a844ed8a90e62beb3359daea50cdba8ea"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a844ed8a90e62beb3359daea50cdba8ea">&#9670;&#160;</a></span>ModuleConfig()</h2>
+<a id="aa2b6372cb7dffe0627b0e9411029b7d3" name="aa2b6372cb7dffe0627b0e9411029b7d3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa2b6372cb7dffe0627b0e9411029b7d3">&#9670;&#160;</a></span>ModuleConfig() <span class="overload">[1/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -178,9 +303,34 @@ Protected Attributes</h2></td></tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname"><a class="el" href="classRealm_1_1ModuleConfig.html#a844ed8a90e62beb3359daea50cdba8ea">Realm::ModuleConfig::ModuleConfig</a> </td>
+          <td class="memname"><a class="el" href="classRealm_1_1ModuleConfig.html#aa2b6372cb7dffe0627b0e9411029b7d3">Realm::ModuleConfig::ModuleConfig</a> </td>
           <td>(</td>
-          <td class="paramtype">const std::string &amp;</td>          <td class="paramname"><span class="paramname"><em>name</em></span></td><td>)</td>
+          <td class="paramtype">const ModuleConfig &amp;</td>          <td class="paramname"><span class="paramname"><em>other</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel default">default</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a5c8b82d1eced07fd617d955c19a2fd73" name="a5c8b82d1eced07fd617d955c19a2fd73"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5c8b82d1eced07fd617d955c19a2fd73">&#9670;&#160;</a></span>ModuleConfig() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="classRealm_1_1ModuleConfig.html#aa2b6372cb7dffe0627b0e9411029b7d3">Realm::ModuleConfig::ModuleConfig</a> </td>
+          <td>(</td>
+          <td class="paramtype">const char *</td>          <td class="paramname"><span class="paramname"><em>name</em></span></td><td>)</td>
           <td></td>
         </tr>
       </table>
@@ -193,34 +343,67 @@ Protected Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="a42c4ae2637eb7d8baaaba3b3e3d61365" name="a42c4ae2637eb7d8baaaba3b3e3d61365"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a42c4ae2637eb7d8baaaba3b3e3d61365">&#9670;&#160;</a></span>~ModuleConfig()</h2>
+<a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
+<a id="ae8ef47f20b0edf0948d4ed7e0d4613e0" name="ae8ef47f20b0edf0948d4ed7e0d4613e0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae8ef47f20b0edf0948d4ed7e0d4613e0">&#9670;&#160;</a></span>bind() <span class="overload">[1/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
+<div class="memtemplate">
+template&lt;typename T, size_t NumProperties&gt; </div>
 <table class="mlabels">
   <tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">virtual <a class="el" href="classRealm_1_1ModuleConfig.html#a42c4ae2637eb7d8baaaba3b3e3d61365">Realm::ModuleConfig::~ModuleConfig</a> </td>
+          <td class="memname">void <a class="el" href="classRealm_1_1ModuleConfig.html#ae8ef47f20b0edf0948d4ed7e0d4613e0">Realm::ModuleConfig::bind</a> </td>
           <td>(</td>
-          <td class="paramtype">void</td>          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td class="paramtype">const <a class="el" href="structPRealm_1_1ModuleConfig_1_1Property.html">Property</a>(&amp;)</td>          <td class="paramname"><span class="paramname"><em>property_table</em></span>[NumProperties]</td><td>)</td>
           <td></td>
         </tr>
       </table>
   </td>
   <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel virtual">virtual</span></span>  </td>
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
   </tr>
 </table>
 </div><div class="memdoc">
 
 </div>
 </div>
-<a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
-<a id="a180daaf60d371ff852de6b5e86263a5a" name="a180daaf60d371ff852de6b5e86263a5a"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a180daaf60d371ff852de6b5e86263a5a">&#9670;&#160;</a></span>configure_from_cmdline()</h2>
+<a id="aec41a6d1032ca0f4b17923451d6d013e" name="aec41a6d1032ca0f4b17923451d6d013e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aec41a6d1032ca0f4b17923451d6d013e">&#9670;&#160;</a></span>bind() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename T, size_t NumProperties, size_t NumResources&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void <a class="el" href="classRealm_1_1ModuleConfig.html#ae8ef47f20b0edf0948d4ed7e0d4613e0">Realm::ModuleConfig::bind</a> </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structPRealm_1_1ModuleConfig_1_1Property.html">Property</a>(&amp;)</td>          <td class="paramname"><span class="paramname"><em>property_table</em></span>[NumProperties], </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structPRealm_1_1ModuleConfig_1_1Property.html">Property</a>(&amp;)</td>          <td class="paramname"><span class="paramname"><em>resource_table</em></span>[NumResources]&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a3535084da22f3f47b474ca6065b40fa2" name="a3535084da22f3f47b474ca6065b40fa2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3535084da22f3f47b474ca6065b40fa2">&#9670;&#160;</a></span>check_type()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -229,15 +412,120 @@ Protected Attributes</h2></td></tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">virtual void <a class="el" href="classRealm_1_1ModuleConfig.html#a180daaf60d371ff852de6b5e86263a5a">Realm::ModuleConfig::configure_from_cmdline</a> </td>
+          <td class="memname">bool <a class="el" href="classRealm_1_1ModuleConfig.html#a3535084da22f3f47b474ca6065b40fa2">Realm::ModuleConfig::check_type</a> </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structPRealm_1_1ModuleConfig_1_1Property.html">Property</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>prop</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="#aea9461ac07a167f9d399a07049e051de">PropertyType</a></td>          <td class="paramname"><span class="paramname"><em>requested</em></span>&#160;) const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel protected">protected</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a0f63af0f467b6ebd064d870bdce98559" name="a0f63af0f467b6ebd064d870bdce98559"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0f63af0f467b6ebd064d870bdce98559">&#9670;&#160;</a></span>configure_from_cmdline()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void <a class="el" href="classRealm_1_1ModuleConfig.html#a0f63af0f467b6ebd064d870bdce98559">Realm::ModuleConfig::configure_from_cmdline</a> </td>
           <td>(</td>
           <td class="paramtype">std::vector&lt; std::string &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>cmdline</em></span></td><td>)</td>
           <td></td>
         </tr>
       </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a2e2cc0f2ec65d84964d7ef99c3bfcfe6" name="a2e2cc0f2ec65d84964d7ef99c3bfcfe6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2e2cc0f2ec65d84964d7ef99c3bfcfe6">&#9670;&#160;</a></span>destroy()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void <a class="el" href="classRealm_1_1ModuleConfig.html#a2e2cc0f2ec65d84964d7ef99c3bfcfe6">Realm::ModuleConfig::destroy</a> </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#aa2b6372cb7dffe0627b0e9411029b7d3">ModuleConfig</a> *</td>          <td class="paramname"><span class="paramname"><em>config</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
   </td>
   <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel virtual">virtual</span></span>  </td>
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="abc40a22ab15b657bb9bdc977761bcd95" name="abc40a22ab15b657bb9bdc977761bcd95"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#abc40a22ab15b657bb9bdc977761bcd95">&#9670;&#160;</a></span>find()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">const <a class="el" href="structPRealm_1_1ModuleConfig_1_1Property.html">Property</a> * <a class="el" href="classRealm_1_1ModuleConfig.html#abc40a22ab15b657bb9bdc977761bcd95">Realm::ModuleConfig::find</a> </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structPRealm_1_1ModuleConfig_1_1Property.html">Property</a> *</td>          <td class="paramname"><span class="paramname"><em>table</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>count</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const std::string &amp;</td>          <td class="paramname"><span class="paramname"><em>name</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span><span class="mlabel protected">protected</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a850529b9beacf7a4bfde44b4c55b0db7" name="a850529b9beacf7a4bfde44b4c55b0db7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a850529b9beacf7a4bfde44b4c55b0db7">&#9670;&#160;</a></span>find_binding()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">const <a class="el" href="structPRealm_1_1ModuleConfig_1_1Binding.html">Binding</a> * <a class="el" href="classRealm_1_1ModuleConfig.html#a850529b9beacf7a4bfde44b4c55b0db7">Realm::ModuleConfig::find_binding</a> </td>
+          <td>(</td>
+          <td class="paramtype">void</td>          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel protected">protected</span></span>  </td>
   </tr>
 </table>
 </div><div class="memdoc">
@@ -261,14 +549,14 @@ Protected Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="a46fe9dc59bb88ca841a5b7dbce27f2d4" name="a46fe9dc59bb88ca841a5b7dbce27f2d4"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a46fe9dc59bb88ca841a5b7dbce27f2d4">&#9670;&#160;</a></span>get_name()</h2>
+<a id="aa72b07e44754a56bb99f58f8d4bc95ac" name="aa72b07e44754a56bb99f58f8d4bc95ac"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa72b07e44754a56bb99f58f8d4bc95ac">&#9670;&#160;</a></span>get_name()</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">const std::string &amp; <a class="el" href="classRealm_1_1ModuleConfig.html#a46fe9dc59bb88ca841a5b7dbce27f2d4">Realm::ModuleConfig::get_name</a> </td>
+          <td class="memname">std::string <a class="el" href="classRealm_1_1ModuleConfig.html#aa72b07e44754a56bb99f58f8d4bc95ac">Realm::ModuleConfig::get_name</a> </td>
           <td>(</td>
           <td class="paramtype">void</td>          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td> const</td>
@@ -324,6 +612,189 @@ template&lt;typename T&gt; </div>
 
 </div>
 </div>
+<a id="a9104f52f39e936f8d1f2ff2ed2011e81" name="a9104f52f39e936f8d1f2ff2ed2011e81"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9104f52f39e936f8d1f2ff2ed2011e81">&#9670;&#160;</a></span>make_binding()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename T&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structPRealm_1_1ModuleConfig_1_1Binding.html">Binding</a> <a class="el" href="classRealm_1_1ModuleConfig.html#a9104f52f39e936f8d1f2ff2ed2011e81">Realm::ModuleConfig::make_binding</a> </td>
+          <td>(</td>
+          <td class="paramtype">void</td>          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span><span class="mlabel protected">protected</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a72ab9ae9380933da93d5d4656846e41e" name="a72ab9ae9380933da93d5d4656846e41e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a72ab9ae9380933da93d5d4656846e41e">&#9670;&#160;</a></span>member_accessor()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename Config, auto MemberPtr&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void * <a class="el" href="classRealm_1_1ModuleConfig.html#a72ab9ae9380933da93d5d4656846e41e">Realm::ModuleConfig::member_accessor</a> </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#aa2b6372cb7dffe0627b0e9411029b7d3">ModuleConfig</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>config</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ac740b94a6502a4cb64d256feecfd3aa0" name="ac740b94a6502a4cb64d256feecfd3aa0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac740b94a6502a4cb64d256feecfd3aa0">&#9670;&#160;</a></span>operator=()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="#aa2b6372cb7dffe0627b0e9411029b7d3">ModuleConfig</a> &amp; Realm::ModuleConfig::operator= </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="#aa2b6372cb7dffe0627b0e9411029b7d3">ModuleConfig</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>other</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel default">default</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a61f26119ebf31daf209123dd49fd381a" name="a61f26119ebf31daf209123dd49fd381a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a61f26119ebf31daf209123dd49fd381a">&#9670;&#160;</a></span>property() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename Config, auto MemberPtr&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">constexpr <a class="el" href="structPRealm_1_1ModuleConfig_1_1Property.html">Property</a> <a class="el" href="classRealm_1_1ModuleConfig.html#ad4dee822e404f96ee444635915a2f078">Realm::ModuleConfig::property</a> </td>
+          <td>(</td>
+          <td class="paramtype">const char *</td>          <td class="paramname"><span class="paramname"><em>name</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ad4dee822e404f96ee444635915a2f078" name="ad4dee822e404f96ee444635915a2f078"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad4dee822e404f96ee444635915a2f078">&#9670;&#160;</a></span>property() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;auto MemberPtr&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">constexpr <a class="el" href="structPRealm_1_1ModuleConfig_1_1Property.html">Property</a> <a class="el" href="classRealm_1_1ModuleConfig.html#ad4dee822e404f96ee444635915a2f078">Realm::ModuleConfig::property</a> </td>
+          <td>(</td>
+          <td class="paramtype">const char *</td>          <td class="paramname"><span class="paramname"><em>name</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ae6ed2cfcf1d3b2f005cbfd8fbfe57603" name="ae6ed2cfcf1d3b2f005cbfd8fbfe57603"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae6ed2cfcf1d3b2f005cbfd8fbfe57603">&#9670;&#160;</a></span>property_type_name()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">const char * <a class="el" href="classRealm_1_1ModuleConfig.html#ae6ed2cfcf1d3b2f005cbfd8fbfe57603">Realm::ModuleConfig::property_type_name</a> </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#aea9461ac07a167f9d399a07049e051de">PropertyType</a></td>          <td class="paramname"><span class="paramname"><em>type</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ada64cace5619de42ddc989fb38be74ea" name="ada64cace5619de42ddc989fb38be74ea"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ada64cace5619de42ddc989fb38be74ea">&#9670;&#160;</a></span>register_binding()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void <a class="el" href="classRealm_1_1ModuleConfig.html#ada64cace5619de42ddc989fb38be74ea">Realm::ModuleConfig::register_binding</a> </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structPRealm_1_1ModuleConfig_1_1Binding.html">Binding</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>binding</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span><span class="mlabel protected">protected</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a8600f8aace568e526d03bba2e343bd67" name="a8600f8aace568e526d03bba2e343bd67"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a8600f8aace568e526d03bba2e343bd67">&#9670;&#160;</a></span>set_property()</h2>
 
@@ -348,28 +819,6 @@ template&lt;typename T&gt; </div>
 </div>
 </div>
 <a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
-<a id="ab3c00ae2b91943af4026cd76fba56182" name="ab3c00ae2b91943af4026cd76fba56182"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab3c00ae2b91943af4026cd76fba56182">&#9670;&#160;</a></span>config_map</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">std::unordered_map&lt;std::string, void *const&gt; <a class="el" href="classRealm_1_1ModuleConfig.html#ab3c00ae2b91943af4026cd76fba56182">Realm::ModuleConfig::config_map</a></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel protected">protected</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="a5f23b39d07f56eb5832a6e81e558d42d" name="a5f23b39d07f56eb5832a6e81e558d42d"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a5f23b39d07f56eb5832a6e81e558d42d">&#9670;&#160;</a></span>finish_configured</h2>
 
@@ -392,8 +841,8 @@ template&lt;typename T&gt; </div>
 
 </div>
 </div>
-<a id="a8b7b582f1606068ba31d9bee2378155c" name="a8b7b582f1606068ba31d9bee2378155c"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a8b7b582f1606068ba31d9bee2378155c">&#9670;&#160;</a></span>module_name</h2>
+<a id="a59976f25a7acdd66959d824964899e3e" name="a59976f25a7acdd66959d824964899e3e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a59976f25a7acdd66959d824964899e3e">&#9670;&#160;</a></span>module_name</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -402,51 +851,7 @@ template&lt;typename T&gt; </div>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">std::string <a class="el" href="classRealm_1_1ModuleConfig.html#a8b7b582f1606068ba31d9bee2378155c">Realm::ModuleConfig::module_name</a></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel protected">protected</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a2a1de8099cdfeb13d70310315eed1e1d" name="a2a1de8099cdfeb13d70310315eed1e1d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a2a1de8099cdfeb13d70310315eed1e1d">&#9670;&#160;</a></span>resource_discover_finished</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool <a class="el" href="classRealm_1_1ModuleConfig.html#a2a1de8099cdfeb13d70310315eed1e1d">Realm::ModuleConfig::resource_discover_finished</a> = false</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel protected">protected</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a6f46adb85388d74a99c0c097eaa64d8d" name="a6f46adb85388d74a99c0c097eaa64d8d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a6f46adb85388d74a99c0c097eaa64d8d">&#9670;&#160;</a></span>resource_map</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">std::unordered_map&lt;std::string, void *const&gt; <a class="el" href="classRealm_1_1ModuleConfig.html#a6f46adb85388d74a99c0c097eaa64d8d">Realm::ModuleConfig::resource_map</a></td>
+          <td class="memname">const char* <a class="el" href="classRealm_1_1ModuleConfig.html#a59976f25a7acdd66959d824964899e3e">Realm::ModuleConfig::module_name</a> = <a class="el" href="module__nullptr.html">nullptr</a></td>
         </tr>
       </table>
   </td>

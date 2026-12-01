@@ -8,7 +8,7 @@ var searchData=
   ['hdf5layoutpiece_5',['HDF5LayoutPiece',['../classRealm_1_1HDF5LayoutPiece.html',1,'Realm']]],
   ['hdf5memory_6',['HDF5Memory',['../classRealm_1_1HDF5_1_1HDF5Memory.html',1,'Realm::HDF5']]],
   ['hdf5module_7',['HDF5Module',['../classRealm_1_1HDF5_1_1HDF5Module.html',1,'Realm::HDF5']]],
-  ['hdf5moduleconfig_8',['HDF5ModuleConfig',['../classRealm_1_1HDF5_1_1HDF5ModuleConfig.html',1,'Realm::HDF5']]],
+  ['hdf5moduleconfig_8',['HDF5ModuleConfig',['../classPRealm_1_1HDF5_1_1HDF5ModuleConfig.html',1,'PRealm::HDF5::HDF5ModuleConfig'],['../classRealm_1_1HDF5_1_1HDF5ModuleConfig.html',1,'Realm::HDF5::HDF5ModuleConfig']]],
   ['hdf5piece_9',['HDF5Piece',['../structRealm_1_1PieceLookup_1_1HDF5Piece.html',1,'Realm::PieceLookup']]],
   ['hdf5pieceinfo_10',['HDF5PieceInfo',['../structRealm_1_1HDF5PieceInfo.html',1,'Realm']]],
   ['hdf5request_11',['HDF5Request',['../classRealm_1_1HDF5_1_1HDF5Request.html',1,'Realm::HDF5']]],
@@ -20,7 +20,8 @@ var searchData=
   ['hipipcrequest_17',['HipIpcRequest',['../structRealm_1_1Hip_1_1HipIpcRequest.html',1,'Realm::Hip']]],
   ['hipipcresponse_18',['HipIpcResponse',['../structRealm_1_1Hip_1_1HipIpcResponse.html',1,'Realm::Hip']]],
   ['hipmodule_19',['HipModule',['../classRealm_1_1Hip_1_1HipModule.html',1,'Realm::Hip']]],
-  ['hipmoduleconfig_20',['HipModuleConfig',['../classRealm_1_1Hip_1_1HipModuleConfig.html',1,'Realm::Hip']]],
-  ['hipredopdesc_21',['HipRedOpDesc',['../structRealm_1_1Hip_1_1HipRedOpDesc.html',1,'Realm::Hip']]],
-  ['hybridrectanglelist_22',['HybridRectangleList',['../classRealm_1_1HybridRectangleList.html',1,'Realm']]]
+  ['hipmoduleconfig_20',['HipModuleConfig',['../classPRealm_1_1Hip_1_1HipModuleConfig.html',1,'PRealm::Hip::HipModuleConfig'],['../classRealm_1_1Hip_1_1HipModuleConfig.html',1,'Realm::Hip::HipModuleConfig']]],
+  ['hipmoduleresources_21',['HipModuleResources',['../structRealm_1_1Hip_1_1HipModuleResources.html',1,'Realm::Hip']]],
+  ['hipredopdesc_22',['HipRedOpDesc',['../structRealm_1_1Hip_1_1HipRedOpDesc.html',1,'Realm::Hip']]],
+  ['hybridrectanglelist_23',['HybridRectangleList',['../classRealm_1_1HybridRectangleList.html',1,'Realm']]]
 ];

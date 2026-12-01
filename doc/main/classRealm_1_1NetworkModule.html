@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.9.1+5bf3fe56</button>
+     <button class="dropbtn">Version 26.9.1+fa9d0249</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -154,7 +154,9 @@ Classes</h2></td></tr>
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
 <tr class="memitem:a796ee7149d808ef3c35c90babbb9419e" id="r_a796ee7149d808ef3c35c90babbb9419e"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a796ee7149d808ef3c35c90babbb9419e">get_shared_peers</a> (<a class="el" href="classRealm_1_1NodeSet.html">NodeSet</a> &amp;shared_peers)=0</td></tr>
+<tr class="memitem:a4e92ea2cb8bda17e568d3807c9f39def" id="r_a4e92ea2cb8bda17e568d3807c9f39def"><td class="memItemLeft" align="right" valign="top">virtual <a class="el" href="classRealm_1_1ModuleConfig.html">ModuleConfig</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4e92ea2cb8bda17e568d3807c9f39def">create_module_config</a> (<a class="el" href="classRealm_1_1RuntimeImpl.html">RuntimeImpl</a> *runtime)</td></tr>
 <tr class="memitem:a32e5d9593547d8aa684ec1f561dca5c6" id="r_a32e5d9593547d8aa684ec1f561dca5c6"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a32e5d9593547d8aa684ec1f561dca5c6">parse_command_line</a> (<a class="el" href="classRealm_1_1RuntimeImpl.html">RuntimeImpl</a> *runtime, std::vector&lt; std::string &gt; &amp;cmdline)</td></tr>
+<tr class="memitem:ae775bbb3aa8a5c07ff77ac84a19f231c" id="r_ae775bbb3aa8a5c07ff77ac84a19f231c"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae775bbb3aa8a5c07ff77ac84a19f231c">finish_configure</a> (<a class="el" href="classRealm_1_1RuntimeImpl.html">RuntimeImpl</a> *runtime)</td></tr>
 <tr class="memitem:a1aefe9783205c30deaef9649ca9b4e75" id="r_a1aefe9783205c30deaef9649ca9b4e75"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1aefe9783205c30deaef9649ca9b4e75">attach</a> (<a class="el" href="classRealm_1_1RuntimeImpl.html">RuntimeImpl</a> *runtime, std::vector&lt; <a class="el" href="classRealm_1_1NetworkSegment.html">NetworkSegment</a> * &gt; &amp;segments)=0</td></tr>
 <tr class="memitem:a764987b8fede96669b500c6bf40a007e" id="r_a764987b8fede96669b500c6bf40a007e"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a764987b8fede96669b500c6bf40a007e">detach</a> (<a class="el" href="classRealm_1_1RuntimeImpl.html">RuntimeImpl</a> *runtime, std::vector&lt; <a class="el" href="classRealm_1_1NetworkSegment.html">NetworkSegment</a> * &gt; &amp;segments)=0</td></tr>
 <tr class="memitem:a748a4d2a0a0f9ccd2950c558c22a2600" id="r_a748a4d2a0a0f9ccd2950c558c22a2600"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a748a4d2a0a0f9ccd2950c558c22a2600">barrier</a> (void)=0</td></tr>
@@ -625,6 +627,33 @@ Additional Inherited Members</h2></td></tr>
 
 </div>
 </div>
+<a id="a4e92ea2cb8bda17e568d3807c9f39def" name="a4e92ea2cb8bda17e568d3807c9f39def"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4e92ea2cb8bda17e568d3807c9f39def">&#9670;&#160;</a></span>create_module_config()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">virtual <a class="el" href="classRealm_1_1ModuleConfig.html">ModuleConfig</a> * Realm::NetworkModule::create_module_config </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="classRealm_1_1RuntimeImpl.html">RuntimeImpl</a> *</td>          <td class="paramname"><span class="paramname"><em>runtime</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel virtual">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Reimplemented in <a class="el" href="classRealm_1_1GASNetEXModule.html#a6fc7cfa69aab6eed34c04ab4d6cc5c54">Realm::GASNetEXModule</a>, <a class="el" href="classRealm_1_1MPIModule.html#ae59071d60bc2a826ef9fd2e556c52e23">Realm::MPIModule</a>, and <a class="el" href="classRealm_1_1UCPModule.html#aa0f5531ef548f23074fd2fbe7c2635da">Realm::UCPModule</a>.</p>
+
+</div>
+</div>
 <a id="a00153e53f5ef3adc9b3706d409ba6232" name="a00153e53f5ef3adc9b3706d409ba6232"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a00153e53f5ef3adc9b3706d409ba6232">&#9670;&#160;</a></span>create_remote_ib_memory()</h2>
 
@@ -779,6 +808,33 @@ Additional Inherited Members</h2></td></tr>
 
 </div>
 </div>
+<a id="ae775bbb3aa8a5c07ff77ac84a19f231c" name="ae775bbb3aa8a5c07ff77ac84a19f231c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae775bbb3aa8a5c07ff77ac84a19f231c">&#9670;&#160;</a></span>finish_configure()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">virtual void Realm::NetworkModule::finish_configure </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="classRealm_1_1RuntimeImpl.html">RuntimeImpl</a> *</td>          <td class="paramname"><span class="paramname"><em>runtime</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel virtual">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Reimplemented in <a class="el" href="classRealm_1_1GASNetEXModule.html#a4c2d18e5bbe3680a5247ec590cd6c2cb">Realm::GASNetEXModule</a>, and <a class="el" href="classRealm_1_1UCPModule.html#a04c2f98601076ac00905d030effd9985">Realm::UCPModule</a>.</p>
+
+</div>
+</div>
 <a id="ad000fcc8d21431d1dfe8f300d1a8bef1" name="ad000fcc8d21431d1dfe8f300d1a8bef1"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ad000fcc8d21431d1dfe8f300d1a8bef1">&#9670;&#160;</a></span>gather()</h2>
 
@@ -905,7 +961,7 @@ Additional Inherited Members</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p>Reimplemented in <a class="el" href="classRealm_1_1GASNet1Module.html#ab838c9edec1c6f5682d4df1d60f32fab">Realm::GASNet1Module</a>, <a class="el" href="classRealm_1_1GASNetEXModule.html#a718e3e8fe8949f0b65fad66713b7a9a1">Realm::GASNetEXModule</a>, <a class="el" href="classRealm_1_1MPIModule.html#ae899c9956f89240df2eaf80a39e18f34">Realm::MPIModule</a>, and <a class="el" href="classRealm_1_1UCPModule.html#a585d8774de3244e3b7acbb06dc032425">Realm::UCPModule</a>.</p>
+<p>Reimplemented in <a class="el" href="classRealm_1_1GASNet1Module.html#ab838c9edec1c6f5682d4df1d60f32fab">Realm::GASNet1Module</a>.</p>
 
 </div>
 </div>

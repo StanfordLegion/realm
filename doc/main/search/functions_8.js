@@ -46,13 +46,14 @@ var searchData=
   ['hdf5layoutpiece_43',['HDF5LayoutPiece',['../classRealm_1_1HDF5LayoutPiece.html#a80d3dccb2d608aa6ea3188174d618f1b',1,'Realm::HDF5LayoutPiece']]],
   ['hdf5memory_44',['HDF5Memory',['../classRealm_1_1HDF5_1_1HDF5Memory.html#aab90820024c5bc5640d67d09ec962c79',1,'Realm::HDF5::HDF5Memory']]],
   ['hdf5module_45',['HDF5Module',['../classRealm_1_1HDF5_1_1HDF5Module.html#abb5407958926e4866f19cb5531adc549',1,'Realm::HDF5::HDF5Module']]],
-  ['hdf5moduleconfig_46',['HDF5ModuleConfig',['../classRealm_1_1HDF5_1_1HDF5ModuleConfig.html#a75024c38958d4f9332d4e8adffdcc938',1,'Realm::HDF5::HDF5ModuleConfig']]],
+  ['hdf5moduleconfig_46',['HDF5ModuleConfig',['../classRealm_1_1HDF5_1_1HDF5ModuleConfig.html#a75024c38958d4f9332d4e8adffdcc938',1,'Realm::HDF5::HDF5ModuleConfig::HDF5ModuleConfig()'],['../classPRealm_1_1HDF5_1_1HDF5ModuleConfig.html#a75024c38958d4f9332d4e8adffdcc938',1,'PRealm::HDF5::HDF5ModuleConfig::HDF5ModuleConfig()']]],
   ['hdf5piece_47',['HDF5Piece',['../structRealm_1_1PieceLookup_1_1HDF5Piece.html#afe3cf0761258f7ab8832b99c32a8dce1',1,'Realm::PieceLookup::HDF5Piece']]],
   ['hdf5xferdes_48',['HDF5XferDes',['../classRealm_1_1HDF5_1_1HDF5XferDes.html#a59e70eaa00a846b920156a97bb9a9955',1,'Realm::HDF5::HDF5XferDes']]],
   ['hipdevicememoryinfo_49',['HipDeviceMemoryInfo',['../classRealm_1_1Hip_1_1HipDeviceMemoryInfo.html#a9f9f56d1818d4c0dc5570be260796a12',1,'Realm::Hip::HipDeviceMemoryInfo']]],
   ['hipgettaskstream_50',['hipGetTaskStream',['../hiphijack__api_8h.html#a86ccc702b0ebf67cdc8ab0d3646c4e49',1,'hiphijack_api.h']]],
   ['hipmodule_51',['HipModule',['../classRealm_1_1Hip_1_1HipModule.html#ad2b64405ac16f4e21218691577fcc79c',1,'Realm::Hip::HipModule']]],
-  ['hipmoduleconfig_52',['HipModuleConfig',['../classRealm_1_1Hip_1_1HipModuleConfig.html#a7a5a277086c75a9099e13be1cdc17e1e',1,'Realm::Hip::HipModuleConfig']]],
-  ['hit_53',['hit',['../classRealm_1_1PathLRU.html#aa2c6bb92228a38f2b35f5531d7c0b1e1',1,'Realm::PathLRU']]],
-  ['hybridrectanglelist_54',['HybridRectangleList',['../classRealm_1_1HybridRectangleList.html#aaa00a370ac8534e2b2029ed7c78507d3',1,'Realm::HybridRectangleList']]]
+  ['hipmoduleconfig_52',['HipModuleConfig',['../classRealm_1_1Hip_1_1HipModuleConfig.html#a7a5a277086c75a9099e13be1cdc17e1e',1,'Realm::Hip::HipModuleConfig::HipModuleConfig()'],['../classPRealm_1_1Hip_1_1HipModuleConfig.html#a7a5a277086c75a9099e13be1cdc17e1e',1,'PRealm::Hip::HipModuleConfig::HipModuleConfig()']]],
+  ['hipmoduleresources_53',['HipModuleResources',['../structRealm_1_1Hip_1_1HipModuleResources.html#a04e8e91d3317ae93ac9ca6333de1f327',1,'Realm::Hip::HipModuleResources::HipModuleResources(void)=default'],['../structRealm_1_1Hip_1_1HipModuleResources.html#ac9e04d07991042d88cae7e763162eb0a',1,'Realm::Hip::HipModuleResources::HipModuleResources(const HipModuleResources &amp;)=default']]],
+  ['hit_54',['hit',['../classRealm_1_1PathLRU.html#aa2c6bb92228a38f2b35f5531d7c0b1e1',1,'Realm::PathLRU']]],
+  ['hybridrectanglelist_55',['HybridRectangleList',['../classRealm_1_1HybridRectangleList.html#aaa00a370ac8534e2b2029ed7c78507d3',1,'Realm::HybridRectangleList']]]
 ];

@@ -173,7 +173,8 @@ var realm__c_8h =
       [ "REALM_EXTERNAL_RESOURCE_ERROR_INVALID_PARAMS", "realm__c_8h.html#ab0dce9b9caa92d896ace3c1cf0b10941aa2d2b5a13bdef745786c8ed5838269da", null ],
       [ "REALM_CUDA_ERROR_NOT_ENABLED", "realm__c_8h.html#ab0dce9b9caa92d896ace3c1cf0b10941aac04f3e346e2c0fa561193d4c5c06a67", null ],
       [ "REALM_MODULE_CONFIG_ERROR_INVALID_NAME", "realm__c_8h.html#ab0dce9b9caa92d896ace3c1cf0b10941ab028de04f18f2438f0c93a79143541d1", null ],
-      [ "REALM_MODULE_CONFIG_ERROR_NO_RESOURCE", "realm__c_8h.html#ab0dce9b9caa92d896ace3c1cf0b10941a692653d325e7202e3017f5117d08fe74", null ]
+      [ "REALM_MODULE_CONFIG_ERROR_NO_RESOURCE", "realm__c_8h.html#ab0dce9b9caa92d896ace3c1cf0b10941a692653d325e7202e3017f5117d08fe74", null ],
+      [ "REALM_MODULE_CONFIG_ERROR_INVALID_TYPE", "realm__c_8h.html#ab0dce9b9caa92d896ace3c1cf0b10941ae2a4c1e48c013af4ca9bbfe90140696d", null ]
     ] ],
     [ "realm_event_has_triggered", "realm__c_8h.html#aea9d2e971428f05eff708a529efb3f1a", null ],
     [ "realm_event_merge", "realm__c_8h.html#aefd62511c371d140d37eb14e3d63a171", null ],

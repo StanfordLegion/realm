@@ -1,19 +1,25 @@
 <map id="PRealm::ModuleConfig" name="PRealm::ModuleConfig">
-<area shape="rect" id="Node000001" title=" " alt="" coords="5,188,174,216"/>
+<area shape="rect" id="Node000001" title=" " alt="" coords="5,265,174,293"/>
 <area shape="rect" id="Node000002" href="$classRealm_1_1CoreModuleConfig.html" title=" " alt="" coords="250,5,440,33"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="104,173,150,107,182,72,220,44,251,31,247,35,223,48,186,76,154,111,108,176"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="96,250,112,204,137,148,173,91,195,66,220,44,251,29,248,33,223,48,199,70,177,95,141,151,116,206,101,252"/>
 <area shape="rect" id="Node000003" href="$classRealm_1_1Cuda_1_1CudaModuleConfig.html" title=" " alt="" coords="228,57,462,85"/>
-<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="113,175,160,134,189,113,221,95,257,84,253,87,223,100,192,117,164,138,117,179"/>
-<area shape="rect" id="Node000004" href="$classRealm_1_1HDF5_1_1HDF5ModuleConfig.html" title=" " alt="" coords="225,109,465,137"/>
-<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="135,179,221,147,270,136,266,139,222,152,138,184"/>
-<area shape="rect" id="Node000005" href="$classRealm_1_1Hip_1_1HipModuleConfig.html" title=" " alt="" coords="239,161,451,189"/>
-<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="188,189,240,185,236,188,190,194"/>
-<area shape="rect" id="Node000006" href="$classRealm_1_1Numa_1_1NumaModuleConfig.html" title=" " alt="" coords="222,213,468,241"/>
-<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="189,209,224,214,219,216,190,214"/>
-<area shape="rect" id="Node000007" href="$classRealm_1_1OpenMP_1_1OpenMPModuleConfig.html" title=" " alt="" coords="227,265,462,310"/>
-<area shape="poly" id="edge6_Node000001_Node000007" title=" " alt="" coords="139,219,223,250,262,264,257,265,221,255,140,225"/>
-<area shape="rect" id="Node000008" href="$classRealm_1_1ProcSet_1_1ProcSetModuleConfig.html" title=" " alt="" coords="232,334,458,379"/>
-<area shape="poly" id="edge7_Node000001_Node000008" title=" " alt="" coords="112,225,161,273,191,298,223,320,249,333,244,334,220,324,188,303,157,277,112,230"/>
-<area shape="rect" id="Node000009" href="$classRealm_1_1Python_1_1PythonModuleConfig.html" title=" " alt="" coords="236,404,454,448"/>
-<area shape="poly" id="edge8_Node000001_Node000009" title=" " alt="" coords="103,227,123,265,149,309,183,352,223,389,245,403,239,403,220,393,179,356,145,312,119,268,102,232"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="100,250,119,214,145,172,179,131,220,96,248,83,245,87,223,100,183,134,150,175,124,217,105,252"/>
+<area shape="rect" id="Node000004" href="$classRealm_1_1GASNetEXModuleConfig.html" title=" " alt="" coords="231,109,458,137"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="108,252,155,198,186,170,220,147,253,136,249,139,223,152,189,175,159,202,112,254"/>
+<area shape="rect" id="Node000005" href="$classRealm_1_1HDF5_1_1HDF5ModuleConfig.html" title=" " alt="" coords="225,161,465,189"/>
+<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="121,254,167,225,221,199,263,188,259,191,223,204,170,230,125,258"/>
+<area shape="rect" id="Node000006" href="$classRealm_1_1Hip_1_1HipModuleConfig.html" title=" " alt="" coords="239,213,451,241"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="175,259,275,240,271,244,177,264"/>
+<area shape="rect" id="Node000007" href="$classRealm_1_1MPIModuleConfig.html" title=" " alt="" coords="253,265,437,293"/>
+<area shape="poly" id="edge6_Node000001_Node000007" title=" " alt="" coords="188,277,255,278,250,281,190,282"/>
+<area shape="rect" id="Node000008" href="$classRealm_1_1Numa_1_1NumaModuleConfig.html" title=" " alt="" coords="222,317,468,345"/>
+<area shape="poly" id="edge7_Node000001_Node000008" title=" " alt="" coords="175,294,275,315,271,318,176,299"/>
+<area shape="rect" id="Node000009" href="$classRealm_1_1OpenMP_1_1OpenMPModuleConfig.html" title=" " alt="" coords="227,369,462,414"/>
+<area shape="poly" id="edge8_Node000001_Node000009" title=" " alt="" coords="124,299,171,328,223,354,256,368,251,369,221,359,168,332,124,305"/>
+<area shape="rect" id="Node000010" href="$classRealm_1_1ProcSet_1_1ProcSetModuleConfig.html" title=" " alt="" coords="232,438,458,483"/>
+<area shape="poly" id="edge9_Node000001_Node000010" title=" " alt="" coords="108,303,156,365,188,397,223,424,247,437,242,438,220,428,184,401,152,368,107,309"/>
+<area shape="rect" id="Node000011" href="$classRealm_1_1Python_1_1PythonModuleConfig.html" title=" " alt="" coords="236,508,454,552"/>
+<area shape="poly" id="edge10_Node000001_Node000011" title=" " alt="" coords="100,305,120,348,145,399,180,450,223,493,244,507,238,507,220,497,176,453,141,402,115,351,100,310"/>
+<area shape="rect" id="Node000012" href="$classRealm_1_1UCPModuleConfig.html" title=" " alt="" coords="251,576,438,604"/>
+<area shape="poly" id="edge11_Node000001_Node000012" title=" " alt="" coords="96,306,110,363,134,432,150,468,170,503,195,535,223,562,253,581,248,580,220,567,191,539,166,506,145,471,129,434,105,364,95,311"/>
 </map>

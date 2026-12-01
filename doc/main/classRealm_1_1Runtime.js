@@ -17,6 +17,7 @@ var classRealm_1_1Runtime =
     [ "finish_configure", "classRealm_1_1Runtime.html#aedf1046eef9fd111e4ad7e120a96dd46", null ],
     [ "get_module", "classRealm_1_1Runtime.html#a9c4c4c721809d0e73966ab9118884b36", null ],
     [ "get_module_config", "classRealm_1_1Runtime.html#afb76ef114ff792916bd81d40faae2137", null ],
+    [ "get_module_config", "classRealm_1_1Runtime.html#aba305b56546b6a956fcd487ff7b07c59", null ],
     [ "get_module_untyped", "classRealm_1_1Runtime.html#a3468137fac5906fab7466c7192e907d3", null ],
     [ "init", "classRealm_1_1Runtime.html#a21ac8f52e2c8680de6a7ddc7a4cc3458", null ],
     [ "network_init", "classRealm_1_1Runtime.html#ab9ad89506ecbe75742903a6946f15014", null ],

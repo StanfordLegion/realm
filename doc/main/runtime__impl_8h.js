@@ -1,7 +1,6 @@
 var runtime__impl_8h =
 [
     [ "Realm::Node", "structRealm_1_1Node.html", "structRealm_1_1Node" ],
-    [ "Realm::CoreModuleConfig", "classRealm_1_1CoreModuleConfig.html", "classRealm_1_1CoreModuleConfig" ],
     [ "Realm::CoreModule", "classRealm_1_1CoreModule.html", "classRealm_1_1CoreModule" ],
     [ "Realm::LockedMap&lt; K, V, LT &gt;", "classRealm_1_1LockedMap.html", "classRealm_1_1LockedMap" ],
     [ "Realm::RuntimeImpl", "classRealm_1_1RuntimeImpl.html", "classRealm_1_1RuntimeImpl" ],

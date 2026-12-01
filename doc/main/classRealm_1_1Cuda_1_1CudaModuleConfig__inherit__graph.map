@@ -1,5 +1,7 @@
 <map id="Realm::Cuda::CudaModuleConfig" name="Realm::Cuda::CudaModuleConfig">
-<area shape="rect" id="Node000001" title=" " alt="" coords="5,81,240,109"/>
-<area shape="rect" id="Node000002" href="$classRealm_1_1ModuleConfig.html" title=" " alt="" coords="42,5,203,33"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="124,47,125,82,120,79,121,51"/>
+<area shape="rect" id="Node000001" title=" " alt="" coords="86,81,320,109"/>
+<area shape="rect" id="Node000002" href="$classRealm_1_1ModuleConfig.html" title=" " alt="" coords="5,5,166,33"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="120,39,185,80,179,81,118,44"/>
+<area shape="rect" id="Node000003" href="$structRealm_1_1Cuda_1_1CudaModuleResources.html" title=" " alt="" coords="190,5,450,33"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="289,41,225,83,223,78,284,42"/>
 </map>

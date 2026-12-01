@@ -10,12 +10,14 @@ var searchData=
   ['codedesc_2eh_7',['codedesc.h',['../codedesc_8h.html',1,'']]],
   ['comp_5fqueue_5fimpl_2eh_8',['comp_queue_impl.h',['../comp__queue__impl_8h.html',1,'']]],
   ['compiler_5fsupport_2eh_9',['compiler_support.h',['../compiler__support_8h.html',1,'']]],
-  ['cuda_5faccess_2eh_10',['cuda_access.h',['../cuda__access_8h.html',1,'']]],
-  ['cuda_5finternal_2eh_11',['cuda_internal.h',['../cuda__internal_8h.html',1,'']]],
-  ['cuda_5fmemcpy_2eh_12',['cuda_memcpy.h',['../cuda__memcpy_8h.html',1,'']]],
-  ['cuda_5fmodule_2eh_13',['cuda_module.h',['../cuda__module_8h.html',1,'']]],
-  ['cuda_5fredop_2eh_14',['cuda_redop.h',['../cuda__redop_8h.html',1,'']]],
-  ['cuda_5freduc_2eh_15',['cuda_reduc.h',['../cuda__reduc_8h.html',1,'']]],
-  ['cudart_5fhijack_2eh_16',['cudart_hijack.h',['../cudart__hijack_8h.html',1,'']]],
-  ['custom_5fserdez_2eh_17',['custom_serdez.h',['../custom__serdez_8h.html',1,'']]]
+  ['core_5fmodule_5fconfig_2eh_10',['core_module_config.h',['../core__module__config_8h.html',1,'']]],
+  ['cuda_5faccess_2eh_11',['cuda_access.h',['../cuda__access_8h.html',1,'']]],
+  ['cuda_5finternal_2eh_12',['cuda_internal.h',['../cuda__internal_8h.html',1,'']]],
+  ['cuda_5fmemcpy_2eh_13',['cuda_memcpy.h',['../cuda__memcpy_8h.html',1,'']]],
+  ['cuda_5fmodule_2eh_14',['cuda_module.h',['../cuda__module_8h.html',1,'']]],
+  ['cuda_5fmodule_5fconfig_2eh_15',['cuda_module_config.h',['../cuda__module__config_8h.html',1,'']]],
+  ['cuda_5fredop_2eh_16',['cuda_redop.h',['../cuda__redop_8h.html',1,'']]],
+  ['cuda_5freduc_2eh_17',['cuda_reduc.h',['../cuda__reduc_8h.html',1,'']]],
+  ['cudart_5fhijack_2eh_18',['cudart_hijack.h',['../cudart__hijack_8h.html',1,'']]],
+  ['custom_5fserdez_2eh_19',['custom_serdez.h',['../custom__serdez_8h.html',1,'']]]
 ];

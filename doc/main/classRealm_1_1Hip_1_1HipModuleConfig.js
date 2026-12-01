@@ -1,8 +1,8 @@
 var classRealm_1_1Hip_1_1HipModuleConfig =
 [
     [ "HipModuleConfig", "classRealm_1_1Hip_1_1HipModuleConfig.html#a7a5a277086c75a9099e13be1cdc17e1e", null ],
-    [ "configure_from_cmdline", "classRealm_1_1Hip_1_1HipModuleConfig.html#a0583f0da612b410dd75e37ea508bdde9", null ],
     [ "discover_resource", "classRealm_1_1Hip_1_1HipModuleConfig.html#a6059e7b302949a0151d4ffee12888671", null ],
+    [ "parse_cmdline", "classRealm_1_1Hip_1_1HipModuleConfig.html#ab87430721ab8a4c33a85bb71d7306dc9", null ],
     [ "HipModule", "classRealm_1_1Hip_1_1HipModuleConfig.html#ad229a62e394f6cf54e56ac64473b65a6", null ],
     [ "cfg_d2d_stream_priority", "classRealm_1_1Hip_1_1HipModuleConfig.html#a1269b3866393dbf6908d03a6c0e1627d", null ],
     [ "cfg_d2d_streams", "classRealm_1_1Hip_1_1HipModuleConfig.html#ab1b8ec5869ef5769010cfc95c2c98882", null ],
@@ -27,9 +27,5 @@ var classRealm_1_1Hip_1_1HipModuleConfig =
     [ "cfg_use_worker_threads", "classRealm_1_1Hip_1_1HipModuleConfig.html#a340a284c29ca94588b96d788e62dd074", null ],
     [ "cfg_uvm_mem_size", "classRealm_1_1Hip_1_1HipModuleConfig.html#a1180d06b2ecb3652bff83cbf3b547fa0", null ],
     [ "cfg_zc_ib_size", "classRealm_1_1Hip_1_1HipModuleConfig.html#ac461d415f9cf607290da902a74957722", null ],
-    [ "cfg_zc_mem_size", "classRealm_1_1Hip_1_1HipModuleConfig.html#a0bf0af4a1a20001cac55d39581c21271", null ],
-    [ "res_fbmem_sizes", "classRealm_1_1Hip_1_1HipModuleConfig.html#a99ad7f0143e42cf26ffd2c420c9464d6", null ],
-    [ "res_min_fbmem_size", "classRealm_1_1Hip_1_1HipModuleConfig.html#a0d1d5de29afe844449afa7db4bed6c95", null ],
-    [ "res_num_gpus", "classRealm_1_1Hip_1_1HipModuleConfig.html#a8a165300e35f3163cc28186cfaadd5d3", null ],
-    [ "resource_discovered", "classRealm_1_1Hip_1_1HipModuleConfig.html#ae70e74f581e755c1bac531e982652e51", null ]
+    [ "cfg_zc_mem_size", "classRealm_1_1Hip_1_1HipModuleConfig.html#a0bf0af4a1a20001cac55d39581c21271", null ]
 ];

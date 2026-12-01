@@ -1,7 +1,7 @@
 var classRealm_1_1ProcSet_1_1ProcSetModuleConfig =
 [
     [ "ProcSetModuleConfig", "classRealm_1_1ProcSet_1_1ProcSetModuleConfig.html#a06ef0fdc8f2d97aa36c0cb4dfbbd9884", null ],
-    [ "configure_from_cmdline", "classRealm_1_1ProcSet_1_1ProcSetModuleConfig.html#a0ced374a78069ce3f7c8b37949fb6bc0", null ],
+    [ "parse_cmdline", "classRealm_1_1ProcSet_1_1ProcSetModuleConfig.html#a3a662911b0d19ffaaff24f37b461f801", null ],
     [ "ProcSetModule", "classRealm_1_1ProcSet_1_1ProcSetModuleConfig.html#a7a72e808f757a15b4970f6159c33e5a2", null ],
     [ "cfg_num_mp_cpus", "classRealm_1_1ProcSet_1_1ProcSetModuleConfig.html#aba8819606f87a8a2faea48554514ff88", null ],
     [ "cfg_num_mp_procs", "classRealm_1_1ProcSet_1_1ProcSetModuleConfig.html#a9c9a71c5e1faa338238ad6bd5c1b40b0", null ],

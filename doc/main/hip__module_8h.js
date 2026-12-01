@@ -1,6 +1,5 @@
 var hip__module_8h =
 [
-    [ "Realm::Hip::HipModuleConfig", "classRealm_1_1Hip_1_1HipModuleConfig.html", "classRealm_1_1Hip_1_1HipModuleConfig" ],
     [ "Realm::Hip::HipRedOpDesc", "structRealm_1_1Hip_1_1HipRedOpDesc.html", "structRealm_1_1Hip_1_1HipRedOpDesc" ],
     [ "Realm::Hip::HipModule", "classRealm_1_1Hip_1_1HipModule.html", "classRealm_1_1Hip_1_1HipModule" ],
     [ "Realm::Hip::StreamAwareTaskFuncPtr", "namespaceRealm_1_1Hip.html#a4578c6a9d2e0d47d532366be84df81c6", null ],

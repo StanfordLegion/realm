@@ -7,7 +7,7 @@ var searchData=
   ['openfileinfo_4',['OpenFileInfo',['../classRealm_1_1FileMemory_1_1OpenFileInfo.html',1,'Realm::FileMemory']]],
   ['openmpcontextmanager_5',['OpenMPContextManager',['../classRealm_1_1LocalOpenMPProcessor_1_1OpenMPContextManager.html',1,'Realm::LocalOpenMPProcessor']]],
   ['openmpmodule_6',['OpenMPModule',['../classRealm_1_1OpenMP_1_1OpenMPModule.html',1,'Realm::OpenMP']]],
-  ['openmpmoduleconfig_7',['OpenMPModuleConfig',['../classRealm_1_1OpenMP_1_1OpenMPModuleConfig.html',1,'Realm::OpenMP']]],
+  ['openmpmoduleconfig_7',['OpenMPModuleConfig',['../classPRealm_1_1OpenMP_1_1OpenMPModuleConfig.html',1,'PRealm::OpenMP::OpenMPModuleConfig'],['../classRealm_1_1OpenMP_1_1OpenMPModuleConfig.html',1,'Realm::OpenMP::OpenMPModuleConfig']]],
   ['operation_8',['Operation',['../classRealm_1_1Operation.html',1,'Realm']]],
   ['operationabnormalstatus_9',['OperationAbnormalStatus',['../structRealm_1_1ProfilingMeasurements_1_1OperationAbnormalStatus.html',1,'Realm::ProfilingMeasurements']]],
   ['operationbacktrace_10',['OperationBacktrace',['../structRealm_1_1ProfilingMeasurements_1_1OperationBacktrace.html',1,'Realm::ProfilingMeasurements']]],

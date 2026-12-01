@@ -17,10 +17,11 @@ var searchData=
   ['ntf_5ftemplatehelper_14',['NTF_TemplateHelper',['../structRealm_1_1NTF__TemplateHelper.html',1,'Realm']]],
   ['ntnt_5ftemplatehelper_15',['NTNT_TemplateHelper',['../structRealm_1_1NTNT__TemplateHelper.html',1,'Realm']]],
   ['numamodule_16',['NumaModule',['../classRealm_1_1Numa_1_1NumaModule.html',1,'Realm::Numa']]],
-  ['numamoduleconfig_17',['NumaModuleConfig',['../classRealm_1_1Numa_1_1NumaModuleConfig.html',1,'Realm::Numa']]],
-  ['numanodecpuinfo_18',['NumaNodeCpuInfo',['../structRealm_1_1NumaNodeCpuInfo.html',1,'Realm']]],
-  ['numanodememinfo_19',['NumaNodeMemInfo',['../structRealm_1_1NumaNodeMemInfo.html',1,'Realm']]],
-  ['nvtxargb_20',['NvtxARGB',['../structRealm_1_1NvtxARGB.html',1,'Realm']]],
-  ['nvtxcategory_21',['NvtxCategory',['../structRealm_1_1NvtxCategory.html',1,'Realm']]],
-  ['nvtxscopedrange_22',['nvtxScopedRange',['../structRealm_1_1nvtxScopedRange.html',1,'Realm']]]
+  ['numamoduleconfig_17',['NumaModuleConfig',['../classPRealm_1_1Numa_1_1NumaModuleConfig.html',1,'PRealm::Numa::NumaModuleConfig'],['../classRealm_1_1Numa_1_1NumaModuleConfig.html',1,'Realm::Numa::NumaModuleConfig']]],
+  ['numamoduleresources_18',['NumaModuleResources',['../structRealm_1_1Numa_1_1NumaModuleResources.html',1,'Realm::Numa']]],
+  ['numanodecpuinfo_19',['NumaNodeCpuInfo',['../structRealm_1_1NumaNodeCpuInfo.html',1,'Realm']]],
+  ['numanodememinfo_20',['NumaNodeMemInfo',['../structRealm_1_1NumaNodeMemInfo.html',1,'Realm']]],
+  ['nvtxargb_21',['NvtxARGB',['../structRealm_1_1NvtxARGB.html',1,'Realm']]],
+  ['nvtxcategory_22',['NvtxCategory',['../structRealm_1_1NvtxCategory.html',1,'Realm']]],
+  ['nvtxscopedrange_23',['nvtxScopedRange',['../structRealm_1_1nvtxScopedRange.html',1,'Realm']]]
 ];

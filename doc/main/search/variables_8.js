@@ -60,9 +60,9 @@ var searchData=
   ['host_5fnics_57',['host_nics',['../structRealm_1_1UCP_1_1UCPInternal_1_1Config.html#a382c2c566e620637257aa43c34c19245',1,'Realm::UCP::UCPInternal::Config']]],
   ['host_5fproxy_58',['host_proxy',['../structRealm_1_1Cuda_1_1KernelVariantDesc.html#a555c975c9b9246827e20413e48653e04',1,'Realm::Cuda::KernelVariantDesc']]],
   ['host_5fto_5fdevice_5fstream_59',['host_to_device_stream',['../classRealm_1_1Cuda_1_1GPU.html#a53c1821cc8be76878697efbc991ef390',1,'Realm::Cuda::GPU::host_to_device_stream'],['../classRealm_1_1Hip_1_1GPU.html#ad06c253b81a0fad08da65decae29447b',1,'Realm::Hip::GPU::host_to_device_stream']]],
-  ['host_5ftopology_60',['host_topology',['../classRealm_1_1CoreModuleConfig.html#a25efbeff36c46e92a78aa417a29a440d',1,'Realm::CoreModuleConfig::host_topology'],['../classRealm_1_1RuntimeImpl.html#a8feb8de94dba6f1df33fb2bd4ae87881',1,'Realm::RuntimeImpl::host_topology']]],
+  ['host_5ftopology_60',['host_topology',['../classRealm_1_1RuntimeImpl.html#a8feb8de94dba6f1df33fb2bd4ae87881',1,'Realm::RuntimeImpl']]],
   ['host_5fvar_61',['host_var',['../structRealm_1_1Cuda_1_1RegisteredVariable.html#aec6295fc9e165b9b4cac156d8a045444',1,'Realm::Cuda::RegisteredVariable']]],
   ['hostid_62',['hostid',['../structRealm_1_1Cuda_1_1CudaIpcImportRequest.html#afabfc600f336b2c515fff7b6fd9febf8',1,'Realm::Cuda::CudaIpcImportRequest::hostid'],['../structRealm_1_1Machine_1_1ProcessInfo.html#a93022ea558b36b6495cf95dab8e5c660',1,'Realm::Machine::ProcessInfo::hostid']]],
   ['hostname_63',['hostname',['../structRealm_1_1Machine_1_1ProcessInfo.html#a7e769e05980d7a176627f774892d5474',1,'Realm::Machine::ProcessInfo']]],
-  ['hyperthread_5fsharing_64',['hyperthread_sharing',['../classRealm_1_1CoreModuleConfig.html#a1bc5fce2f810189101a30d5447638b07',1,'Realm::CoreModuleConfig']]]
+  ['hyperthread_5fsharing_64',['hyperthread_sharing',['../classRealm_1_1CoreModuleConfig.html#a1bc5fce2f810189101a30d5447638b07',1,'Realm::CoreModuleConfig::hyperthread_sharing'],['../classPRealm_1_1CoreModuleConfig.html#a1bc5fce2f810189101a30d5447638b07',1,'PRealm::CoreModuleConfig::hyperthread_sharing']]]
 ];

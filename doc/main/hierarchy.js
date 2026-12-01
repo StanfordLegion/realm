@@ -133,6 +133,8 @@ var hierarchy =
     [ "Realm::ProcessorQueryImpl::BestAffinityCostFn", "structRealm_1_1ProcessorQueryImpl_1_1BestAffinityCostFn.html", null ],
     [ "Realm::MemoryQueryImpl::BestMemAffinityCostFn", "structRealm_1_1MemoryQueryImpl_1_1BestMemAffinityCostFn.html", null ],
     [ "Realm::MemoryQueryImpl::BestProcAffinityCostFn", "structRealm_1_1MemoryQueryImpl_1_1BestProcAffinityCostFn.html", null ],
+    [ "PRealm::ModuleConfig::Binding", "structPRealm_1_1ModuleConfig_1_1Binding.html", null ],
+    [ "Realm::ModuleConfig::Binding", "structRealm_1_1ModuleConfig_1_1Binding.html", null ],
     [ "Realm::bitfield&lt; _BITS, _SHIFT &gt;", "structRealm_1_1bitfield.html", null ],
     [ "Realm::bitpack&lt; T &gt;", "classRealm_1_1bitpack.html", null ],
     [ "Realm::bitpack&lt; T &gt;::bitsliceref&lt; BITFIELD &gt;", "classRealm_1_1bitpack_1_1bitsliceref.html", null ],
@@ -274,6 +276,9 @@ var hierarchy =
     [ "Realm::CopyIndirection&lt; N, T &gt;", "classRealm_1_1CopyIndirection.html", null ],
     [ "PRealm::CopySrcDstField", "structPRealm_1_1CopySrcDstField.html", null ],
     [ "Realm::CopySrcDstField", "structRealm_1_1CopySrcDstField.html", null ],
+    [ "Realm::CoreModuleResources", "structRealm_1_1CoreModuleResources.html", [
+      [ "Realm::CoreModuleConfig", "classRealm_1_1CoreModuleConfig.html", null ]
+    ] ],
     [ "Realm::CoreReservation", "classRealm_1_1CoreReservation.html", null ],
     [ "Realm::CoreReservationParameters", "classRealm_1_1CoreReservationParameters.html", null ],
     [ "Realm::CoreReservationSet", "classRealm_1_1CoreReservationSet.html", null ],
@@ -283,6 +288,9 @@ var hierarchy =
     ] ],
     [ "Realm::Cuda::CudaIpcImportRequest", "structRealm_1_1Cuda_1_1CudaIpcImportRequest.html", null ],
     [ "Realm::Cuda::GPU::CudaIpcMapping", "structRealm_1_1Cuda_1_1GPU_1_1CudaIpcMapping.html", null ],
+    [ "Realm::Cuda::CudaModuleResources", "structRealm_1_1Cuda_1_1CudaModuleResources.html", [
+      [ "Realm::Cuda::CudaModuleConfig", "classRealm_1_1Cuda_1_1CudaModuleConfig.html", null ]
+    ] ],
     [ "Realm::Cuda::CudaRedOpDesc", "structRealm_1_1Cuda_1_1CudaRedOpDesc.html", null ],
     [ "PRealm::CustomSerdezUntyped", "classPRealm_1_1CustomSerdezUntyped.html", null ],
     [ "Realm::CustomSerdezUntyped", "classRealm_1_1CustomSerdezUntyped.html", null ],
@@ -488,6 +496,9 @@ var hierarchy =
     [ "Realm::Hip::GPU::HipIpcMapping", "structRealm_1_1Hip_1_1GPU_1_1HipIpcMapping.html", null ],
     [ "Realm::Hip::HipIpcRequest", "structRealm_1_1Hip_1_1HipIpcRequest.html", null ],
     [ "Realm::Hip::HipIpcResponse", "structRealm_1_1Hip_1_1HipIpcResponse.html", null ],
+    [ "Realm::Hip::HipModuleResources", "structRealm_1_1Hip_1_1HipModuleResources.html", [
+      [ "Realm::Hip::HipModuleConfig", "classRealm_1_1Hip_1_1HipModuleConfig.html", null ]
+    ] ],
     [ "Realm::Hip::HipRedOpDesc", "structRealm_1_1Hip_1_1HipRedOpDesc.html", null ],
     [ "Realm::HybridRectangleList&lt; N, T &gt;", "classRealm_1_1HybridRectangleList.html", null ],
     [ "Realm::TransferGraph::IBInfo", "structRealm_1_1TransferGraph_1_1IBInfo.html", null ],
@@ -723,22 +734,28 @@ var hierarchy =
     [ "PRealm::ModuleConfig", "classPRealm_1_1ModuleConfig.html", [
       [ "Realm::CoreModuleConfig", "classRealm_1_1CoreModuleConfig.html", null ],
       [ "Realm::Cuda::CudaModuleConfig", "classRealm_1_1Cuda_1_1CudaModuleConfig.html", null ],
+      [ "Realm::GASNetEXModuleConfig", "classRealm_1_1GASNetEXModuleConfig.html", null ],
       [ "Realm::HDF5::HDF5ModuleConfig", "classRealm_1_1HDF5_1_1HDF5ModuleConfig.html", null ],
       [ "Realm::Hip::HipModuleConfig", "classRealm_1_1Hip_1_1HipModuleConfig.html", null ],
+      [ "Realm::MPIModuleConfig", "classRealm_1_1MPIModuleConfig.html", null ],
       [ "Realm::Numa::NumaModuleConfig", "classRealm_1_1Numa_1_1NumaModuleConfig.html", null ],
       [ "Realm::OpenMP::OpenMPModuleConfig", "classRealm_1_1OpenMP_1_1OpenMPModuleConfig.html", null ],
       [ "Realm::ProcSet::ProcSetModuleConfig", "classRealm_1_1ProcSet_1_1ProcSetModuleConfig.html", null ],
-      [ "Realm::Python::PythonModuleConfig", "classRealm_1_1Python_1_1PythonModuleConfig.html", null ]
+      [ "Realm::Python::PythonModuleConfig", "classRealm_1_1Python_1_1PythonModuleConfig.html", null ],
+      [ "Realm::UCPModuleConfig", "classRealm_1_1UCPModuleConfig.html", null ]
     ] ],
     [ "Realm::ModuleConfig", "classRealm_1_1ModuleConfig.html", [
       [ "Realm::CoreModuleConfig", "classRealm_1_1CoreModuleConfig.html", null ],
       [ "Realm::Cuda::CudaModuleConfig", "classRealm_1_1Cuda_1_1CudaModuleConfig.html", null ],
+      [ "Realm::GASNetEXModuleConfig", "classRealm_1_1GASNetEXModuleConfig.html", null ],
       [ "Realm::HDF5::HDF5ModuleConfig", "classRealm_1_1HDF5_1_1HDF5ModuleConfig.html", null ],
       [ "Realm::Hip::HipModuleConfig", "classRealm_1_1Hip_1_1HipModuleConfig.html", null ],
+      [ "Realm::MPIModuleConfig", "classRealm_1_1MPIModuleConfig.html", null ],
       [ "Realm::Numa::NumaModuleConfig", "classRealm_1_1Numa_1_1NumaModuleConfig.html", null ],
       [ "Realm::OpenMP::OpenMPModuleConfig", "classRealm_1_1OpenMP_1_1OpenMPModuleConfig.html", null ],
       [ "Realm::ProcSet::ProcSetModuleConfig", "classRealm_1_1ProcSet_1_1ProcSetModuleConfig.html", null ],
-      [ "Realm::Python::PythonModuleConfig", "classRealm_1_1Python_1_1PythonModuleConfig.html", null ]
+      [ "Realm::Python::PythonModuleConfig", "classRealm_1_1Python_1_1PythonModuleConfig.html", null ],
+      [ "Realm::UCPModuleConfig", "classRealm_1_1UCPModuleConfig.html", null ]
     ] ],
     [ "Realm::ModuleRegistrar", "classRealm_1_1ModuleRegistrar.html", null ],
     [ "Realm::ModuleSpecificInfo", "classRealm_1_1ModuleSpecificInfo.html", [
@@ -778,6 +795,9 @@ var hierarchy =
     ] ],
     [ "Realm::CoreReservation::NotificationListener", "classRealm_1_1CoreReservation_1_1NotificationListener.html", null ],
     [ "Realm::NotifyXferDesCompleteMessage", "structRealm_1_1NotifyXferDesCompleteMessage.html", null ],
+    [ "Realm::Numa::NumaModuleResources", "structRealm_1_1Numa_1_1NumaModuleResources.html", [
+      [ "Realm::Numa::NumaModuleConfig", "classRealm_1_1Numa_1_1NumaModuleConfig.html", null ]
+    ] ],
     [ "Realm::NumaNodeCpuInfo", "structRealm_1_1NumaNodeCpuInfo.html", null ],
     [ "Realm::NumaNodeMemInfo", "structRealm_1_1NumaNodeMemInfo.html", null ],
     [ "Realm::NvtxARGB", "structRealm_1_1NvtxARGB.html", null ],
@@ -940,6 +960,8 @@ var hierarchy =
     [ "Realm::ProfilingRequestSet", "classRealm_1_1ProfilingRequestSet.html", null ],
     [ "PRealm::ProfilingResponse", "classPRealm_1_1ProfilingResponse.html", null ],
     [ "Realm::ProfilingResponse", "classRealm_1_1ProfilingResponse.html", null ],
+    [ "PRealm::ModuleConfig::Property", "structPRealm_1_1ModuleConfig_1_1Property.html", null ],
+    [ "Realm::ModuleConfig::Property", "structRealm_1_1ModuleConfig_1_1Property.html", null ],
     [ "Realm::XmitSrcDestPair::PutMetadata", "structRealm_1_1XmitSrcDestPair_1_1PutMetadata.html", null ],
     [ "Realm::PythonAPI", "classRealm_1_1PythonAPI.html", null ],
     [ "Realm::PythonInterpreter", "classRealm_1_1PythonInterpreter.html", null ],

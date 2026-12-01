@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.9.1+5bf3fe56</button>
+     <button class="dropbtn">Version 26.9.1+fa9d0249</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -1356,75 +1356,115 @@ $(function(){initNavTree('prealm_8h_source.html','',''); });
 <div class="line"><a id="l01109" name="l01109"></a><span class="lineno"> 1109</span>  <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1Subgraph.html">Realm::Subgraph</a>;</div>
 <div class="line"><a id="l01110" name="l01110"></a><span class="lineno"> 1110</span>  <span class="keyword">using </span><a class="code hl_struct" href="structRealm_1_1SubgraphDefinition.html">Realm::SubgraphDefinition</a>;</div>
 <div class="line"><a id="l01111" name="l01111"></a><span class="lineno"> 1111</span> </div>
-<div class="line"><a id="l01112" name="l01112"></a><span class="lineno"> 1112</span>  <span class="comment">// from module_config.h</span></div>
-<div class="line"><a id="l01113" name="l01113"></a><span class="lineno"> 1113</span>  <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1ModuleConfig.html">Realm::ModuleConfig</a>;</div>
-<div class="line"><a id="l01114" name="l01114"></a><span class="lineno"> 1114</span> </div>
-<div class="line"><a id="l01115" name="l01115"></a><span class="lineno"> 1115</span><span class="preprocessor">#ifdef REALM_USE_CUDA</span></div>
-<div class="line"><a id="l01116" name="l01116"></a><span class="lineno"> 1116</span>  <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1CudaArrayLayoutPiece.html">Realm::CudaArrayLayoutPiece</a>;</div>
-<div class="line"><a id="l01117" name="l01117"></a><span class="lineno"> 1117</span>  <span class="keyword">using </span><a class="code hl_struct" href="structRealm_1_1CudaArrayPieceInfo.html">Realm::CudaArrayPieceInfo</a>;</div>
-<div class="line"><a id="l01118" name="l01118"></a><span class="lineno"> 1118</span>  <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1ExternalCudaArrayResource.html">Realm::ExternalCudaArrayResource</a>;</div>
-<div class="line"><a id="l01119" name="l01119"></a><span class="lineno"> 1119</span>  <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1ExternalCudaMemoryResource.html">Realm::ExternalCudaMemoryResource</a>;</div>
-<div class="line"><a id="l01120" name="l01120"></a><span class="lineno"> 1120</span>  <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1ExternalCudaPinnedHostResource.html">Realm::ExternalCudaPinnedHostResource</a>;</div>
-<div class="line"><a id="l01121" name="l01121"></a><span class="lineno"> 1121</span>  <span class="keyword">namespace </span><a class="code hl_namespace" href="namespaceRealm_1_1Cuda.html">Cuda</a> {</div>
-<div class="line"><a id="l01122" name="l01122"></a><span class="lineno"> 1122</span>    <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1Cuda_1_1CudaModuleConfig.html">Realm::Cuda::CudaModuleConfig</a>;</div>
-<div class="line"><a id="l01123" name="l01123"></a><span class="lineno"> 1123</span>    <span class="keyword">using </span><a class="code hl_struct" href="structRealm_1_1Cuda_1_1CudaRedOpDesc.html">Realm::Cuda::CudaRedOpDesc</a>;</div>
-<div class="line"><a id="l01124" name="l01124"></a><span class="lineno"> 1124</span>    <span class="keyword">using </span><a class="code hl_function" href="namespaceRealm_1_1Cuda.html#a3edeb3d005a57689e0987a2bb9f24ba4">Realm::Cuda::get_cuda_device_id</a>;</div>
-<div class="line"><a id="l01125" name="l01125"></a><span class="lineno"> 1125</span>    <span class="keyword">using </span><a class="code hl_function" href="namespaceRealm_1_1Cuda.html#a9b5e4782ad227f966c8a6b262dbe06b0">Realm::Cuda::get_cuda_device_uuid</a>;</div>
-<div class="line"><a id="l01126" name="l01126"></a><span class="lineno"> 1126</span>    <span class="keyword">using </span><a class="code hl_function" href="namespaceRealm_1_1Cuda.html#a69437a55a5c2793c6f9d23bb2c8046ea">Realm::Cuda::get_task_cuda_stream</a>;</div>
-<div class="line"><a id="l01127" name="l01127"></a><span class="lineno"> 1127</span>    <span class="keyword">using </span><a class="code hl_function" href="namespaceRealm_1_1Cuda.html#a738fe5cd4b6cf84375f54629d1d3b0fc">Realm::Cuda::set_task_ctxsync_required</a>;</div>
-<div class="line"><a id="l01128" name="l01128"></a><span class="lineno"> 1128</span>    <span class="keyword">using </span><a class="code hl_typedef" href="namespaceRealm_1_1Cuda.html#ad4bb01303881a0d71c52a260ab71395c">Realm::Cuda::StreamAwareTaskFuncPtr</a>;</div>
-<div class="line"><a id="l01129" name="l01129"></a><span class="lineno"> 1129</span>    <span class="keyword">using </span><a class="code hl_typedef" href="namespaceRealm_1_1Cuda.html#a7fae456339e27a1fedd11a9fed7f70a0">Realm::Cuda::Uuid</a>;</div>
-<div class="line"><a id="l01130" name="l01130"></a><span class="lineno"> 1130</span>    <span class="keyword">using </span>Realm::Cuda::UUID_SIZE;</div>
-<div class="line"><a id="l01131" name="l01131"></a><span class="lineno"> 1131</span> </div>
-<div class="line"><a id="l01132" name="l01132"></a><span class="lineno"> 1132</span>    <span class="keyword">class </span><a class="code hl_define" href="compiler__support_8h.html#ae64e2333a603c784e4c6d0eb99529c63">REALM_PUBLIC_API</a> CudaModule : <span class="keyword">public</span> <a class="code hl_class" href="classRealm_1_1Module.html">Realm::Module</a> {</div>
-<div class="line"><a id="l01133" name="l01133"></a><span class="lineno"> 1133</span>    <span class="keyword">public</span>:</div>
-<div class="line"><a id="l01134" name="l01134"></a><span class="lineno"> 1134</span>      CudaModule(<a class="code hl_class" href="classRealm_1_1Cuda_1_1CudaModule.html">Realm::Cuda::CudaModule</a> *internal);</div>
-<div class="line"><a id="l01135" name="l01135"></a><span class="lineno"> 1135</span>      <span class="keyword">virtual</span> ~CudaModule(<span class="keywordtype">void</span>);</div>
-<div class="line"><a id="l01136" name="l01136"></a><span class="lineno"> 1136</span> </div>
-<div class="line"><a id="l01137" name="l01137"></a><span class="lineno"> 1137</span>      <span class="keyword">inline</span> CUstream_st *get_task_cuda_stream()</div>
-<div class="line"><a id="l01138" name="l01138"></a><span class="lineno"> 1138</span>      {</div>
-<div class="line"><a id="l01139" name="l01139"></a><span class="lineno"> 1139</span>        <span class="keywordflow">return</span> internal-&gt;get_task_cuda_stream();</div>
-<div class="line"><a id="l01140" name="l01140"></a><span class="lineno"> 1140</span>      }</div>
-<div class="line"><a id="l01141" name="l01141"></a><span class="lineno"> 1141</span>      <span class="keyword">inline</span> <span class="keywordtype">void</span> set_task_ctxsync_required(<span class="keywordtype">bool</span> is_required)</div>
-<div class="line"><a id="l01142" name="l01142"></a><span class="lineno"> 1142</span>      {</div>
-<div class="line"><a id="l01143" name="l01143"></a><span class="lineno"> 1143</span>        internal-&gt;set_task_ctxsync_required(is_required);</div>
-<div class="line"><a id="l01144" name="l01144"></a><span class="lineno"> 1144</span>      }</div>
-<div class="line"><a id="l01145" name="l01145"></a><span class="lineno"> 1145</span> </div>
-<div class="line"><a id="l01146" name="l01146"></a><span class="lineno"> 1146</span>      Event make_realm_event(CUevent_st *cuda_event);</div>
-<div class="line"><a id="l01147" name="l01147"></a><span class="lineno"> 1147</span>      Event make_realm_event(CUstream_st *cuda_stream);</div>
-<div class="line"><a id="l01148" name="l01148"></a><span class="lineno"> 1148</span> </div>
-<div class="line"><a id="l01149" name="l01149"></a><span class="lineno"> 1149</span>      <span class="keyword">inline</span> <span class="keywordtype">bool</span> <a class="code hl_function" href="namespaceRealm_1_1Cuda.html#a9b5e4782ad227f966c8a6b262dbe06b0">get_cuda_device_uuid</a>(Processor p, Uuid *uuid)<span class="keyword"> const</span></div>
-<div class="line"><a id="l01150" name="l01150"></a><span class="lineno"> 1150</span><span class="keyword">      </span>{</div>
-<div class="line"><a id="l01151" name="l01151"></a><span class="lineno"> 1151</span>        <span class="keywordflow">return</span> internal-&gt;get_cuda_device_uuid(p, uuid);</div>
-<div class="line"><a id="l01152" name="l01152"></a><span class="lineno"> 1152</span>      }</div>
-<div class="line"><a id="l01153" name="l01153"></a><span class="lineno"> 1153</span> </div>
-<div class="line"><a id="l01154" name="l01154"></a><span class="lineno"> 1154</span>      <span class="keyword">inline</span> <span class="keywordtype">bool</span> <a class="code hl_function" href="namespaceRealm_1_1Cuda.html#a3edeb3d005a57689e0987a2bb9f24ba4">get_cuda_device_id</a>(Processor p, <span class="keywordtype">int</span> *device)<span class="keyword"> const</span></div>
-<div class="line"><a id="l01155" name="l01155"></a><span class="lineno"> 1155</span><span class="keyword">      </span>{</div>
-<div class="line"><a id="l01156" name="l01156"></a><span class="lineno"> 1156</span>        <span class="keywordflow">return</span> internal-&gt;get_cuda_device_id(p, device);</div>
-<div class="line"><a id="l01157" name="l01157"></a><span class="lineno"> 1157</span>      }</div>
-<div class="line"><a id="l01158" name="l01158"></a><span class="lineno"> 1158</span> </div>
-<div class="line"><a id="l01159" name="l01159"></a><span class="lineno"> 1159</span>      <span class="keyword">inline</span> <span class="keywordtype">bool</span> get_cuda_context(Processor p, CUctx_st **context)<span class="keyword"> const</span></div>
-<div class="line"><a id="l01160" name="l01160"></a><span class="lineno"> 1160</span><span class="keyword">      </span>{</div>
-<div class="line"><a id="l01161" name="l01161"></a><span class="lineno"> 1161</span>        <span class="keywordflow">return</span> internal-&gt;get_cuda_context(p, context);</div>
-<div class="line"><a id="l01162" name="l01162"></a><span class="lineno"> 1162</span>      }</div>
-<div class="line"><a id="l01163" name="l01163"></a><span class="lineno"> 1163</span> </div>
-<div class="line"><a id="l01164" name="l01164"></a><span class="lineno"> 1164</span>      <span class="keyword">inline</span> <span class="keywordtype">bool</span> register_reduction(Event &amp;event, <span class="keyword">const</span> CudaRedOpDesc *descs, <span class="keywordtype">size_t</span> num)</div>
-<div class="line"><a id="l01165" name="l01165"></a><span class="lineno"> 1165</span>      {</div>
-<div class="line"><a id="l01166" name="l01166"></a><span class="lineno"> 1166</span>        <span class="keywordflow">return</span> internal-&gt;register_reduction(event, descs, num);</div>
-<div class="line"><a id="l01167" name="l01167"></a><span class="lineno"> 1167</span>      }</div>
-<div class="line"><a id="l01168" name="l01168"></a><span class="lineno"> 1168</span> </div>
-<div class="line"><a id="l01169" name="l01169"></a><span class="lineno"> 1169</span>    <span class="keyword">protected</span>:</div>
-<div class="line"><a id="l01170" name="l01170"></a><span class="lineno"> 1170</span>      Realm::Cuda::CudaModule *<span class="keyword">const</span> internal;</div>
-<div class="line"><a id="l01171" name="l01171"></a><span class="lineno"> 1171</span>    };</div>
-<div class="line"><a id="l01172" name="l01172"></a><span class="lineno"> 1172</span>  } <span class="comment">// namespace Cuda</span></div>
-<div class="line"><a id="l01173" name="l01173"></a><span class="lineno"> 1173</span><span class="preprocessor">#endif</span></div>
-<div class="line"><a id="l01174" name="l01174"></a><span class="lineno"> 1174</span> </div>
-<div class="line"><a id="l01175" name="l01175"></a><span class="lineno"> 1175</span>} <span class="comment">// namespace PRealm</span></div>
+<div class="line"><a id="l01112" name="l01112"></a><span class="lineno"> 1112</span>  <span class="comment">// from module_config.h and the *_module_config.h headers - the module</span></div>
+<div class="line"><a id="l01113" name="l01113"></a><span class="lineno"> 1113</span>  <span class="comment">//  configuration types are always available, even when the corresponding</span></div>
+<div class="line"><a id="l01114" name="l01114"></a><span class="lineno"> 1114</span>  <span class="comment">//  module is not compiled in (see Runtime::get_module_config&lt;T&gt;())</span></div>
+<div class="line"><a id="l01115" name="l01115"></a><span class="lineno"> 1115</span>  <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1CoreModuleConfig.html">Realm::CoreModuleConfig</a>;</div>
+<div class="line"><a id="l01116" name="l01116"></a><span class="lineno"> 1116</span>  <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1GASNetEXModuleConfig.html">Realm::GASNetEXModuleConfig</a>;</div>
+<div class="line"><a id="l01117" name="l01117"></a><span class="lineno"> 1117</span>  <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1ModuleConfig.html">Realm::ModuleConfig</a>;</div>
+<div class="line"><a id="l01118" name="l01118"></a><span class="lineno"> 1118</span>  <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1MPIModuleConfig.html">Realm::MPIModuleConfig</a>;</div>
+<div class="line"><a id="l01119" name="l01119"></a><span class="lineno"> 1119</span>  <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1UCPModuleConfig.html">Realm::UCPModuleConfig</a>;</div>
+<div class="foldopen" id="foldopen01120" data-start="{" data-end="}">
+<div class="line"><a id="l01120" name="l01120"></a><span class="lineno"><a class="line" href="namespacePRealm_1_1Cuda.html"> 1120</a></span>  <span class="keyword">namespace </span><a class="code hl_namespace" href="namespacePRealm_1_1Cuda.html">Cuda</a> {</div>
+<div class="line"><a id="l01121" name="l01121"></a><span class="lineno"> 1121</span>    <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1Cuda_1_1CudaModuleConfig.html">Realm::Cuda::CudaModuleConfig</a>;</div>
+<div class="line"><a id="l01122" name="l01122"></a><span class="lineno"> 1122</span>  }</div>
 </div>
-<div class="line"><a id="l01176" name="l01176"></a><span class="lineno"> 1176</span> </div>
-<div class="line"><a id="l01177" name="l01177"></a><span class="lineno"> 1177</span><span class="preprocessor">#include &quot;prealm.inl&quot;</span></div>
-<div class="line"><a id="l01178" name="l01178"></a><span class="lineno"> 1178</span> </div>
-<div class="line"><a id="l01179" name="l01179"></a><span class="lineno"> 1179</span><span class="preprocessor">#endif </span><span class="comment">// ifndef PREALM_H</span></div>
+<div class="foldopen" id="foldopen01123" data-start="{" data-end="}">
+<div class="line"><a id="l01123" name="l01123"></a><span class="lineno"><a class="line" href="namespacePRealm_1_1Hip.html"> 1123</a></span>  <span class="keyword">namespace </span><a class="code hl_namespace" href="namespacePRealm_1_1Hip.html">Hip</a> {</div>
+<div class="line"><a id="l01124" name="l01124"></a><span class="lineno"> 1124</span>    <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1Hip_1_1HipModuleConfig.html">Realm::Hip::HipModuleConfig</a>;</div>
+<div class="line"><a id="l01125" name="l01125"></a><span class="lineno"> 1125</span>  }</div>
+</div>
+<div class="foldopen" id="foldopen01126" data-start="{" data-end="}">
+<div class="line"><a id="l01126" name="l01126"></a><span class="lineno"><a class="line" href="namespacePRealm_1_1HDF5.html"> 1126</a></span>  <span class="keyword">namespace </span><a class="code hl_namespace" href="namespacePRealm_1_1HDF5.html">HDF5</a> {</div>
+<div class="line"><a id="l01127" name="l01127"></a><span class="lineno"> 1127</span>    <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1HDF5_1_1HDF5ModuleConfig.html">Realm::HDF5::HDF5ModuleConfig</a>;</div>
+<div class="line"><a id="l01128" name="l01128"></a><span class="lineno"> 1128</span>  }</div>
+</div>
+<div class="foldopen" id="foldopen01129" data-start="{" data-end="}">
+<div class="line"><a id="l01129" name="l01129"></a><span class="lineno"><a class="line" href="namespacePRealm_1_1Numa.html"> 1129</a></span>  <span class="keyword">namespace </span><a class="code hl_namespace" href="namespacePRealm_1_1Numa.html">Numa</a> {</div>
+<div class="line"><a id="l01130" name="l01130"></a><span class="lineno"> 1130</span>    <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1Numa_1_1NumaModuleConfig.html">Realm::Numa::NumaModuleConfig</a>;</div>
+<div class="line"><a id="l01131" name="l01131"></a><span class="lineno"> 1131</span>  }</div>
+</div>
+<div class="foldopen" id="foldopen01132" data-start="{" data-end="}">
+<div class="line"><a id="l01132" name="l01132"></a><span class="lineno"><a class="line" href="namespacePRealm_1_1OpenMP.html"> 1132</a></span>  <span class="keyword">namespace </span><a class="code hl_namespace" href="namespacePRealm_1_1OpenMP.html">OpenMP</a> {</div>
+<div class="line"><a id="l01133" name="l01133"></a><span class="lineno"> 1133</span>    <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1OpenMP_1_1OpenMPModuleConfig.html">Realm::OpenMP::OpenMPModuleConfig</a>;</div>
+<div class="line"><a id="l01134" name="l01134"></a><span class="lineno"> 1134</span>  }</div>
+</div>
+<div class="foldopen" id="foldopen01135" data-start="{" data-end="}">
+<div class="line"><a id="l01135" name="l01135"></a><span class="lineno"><a class="line" href="namespacePRealm_1_1ProcSet.html"> 1135</a></span>  <span class="keyword">namespace </span><a class="code hl_namespace" href="namespacePRealm_1_1ProcSet.html">ProcSet</a> {</div>
+<div class="line"><a id="l01136" name="l01136"></a><span class="lineno"> 1136</span>    <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1ProcSet_1_1ProcSetModuleConfig.html">Realm::ProcSet::ProcSetModuleConfig</a>;</div>
+<div class="line"><a id="l01137" name="l01137"></a><span class="lineno"> 1137</span>  }</div>
+</div>
+<div class="foldopen" id="foldopen01138" data-start="{" data-end="}">
+<div class="line"><a id="l01138" name="l01138"></a><span class="lineno"><a class="line" href="namespacePRealm_1_1Python.html"> 1138</a></span>  <span class="keyword">namespace </span><a class="code hl_namespace" href="namespacePRealm_1_1Python.html">Python</a> {</div>
+<div class="line"><a id="l01139" name="l01139"></a><span class="lineno"> 1139</span>    <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1Python_1_1PythonModuleConfig.html">Realm::Python::PythonModuleConfig</a>;</div>
+<div class="line"><a id="l01140" name="l01140"></a><span class="lineno"> 1140</span>  }</div>
+</div>
+<div class="line"><a id="l01141" name="l01141"></a><span class="lineno"> 1141</span> </div>
+<div class="line"><a id="l01142" name="l01142"></a><span class="lineno"> 1142</span><span class="preprocessor">#ifdef REALM_USE_CUDA</span></div>
+<div class="line"><a id="l01143" name="l01143"></a><span class="lineno"> 1143</span>  <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1CudaArrayLayoutPiece.html">Realm::CudaArrayLayoutPiece</a>;</div>
+<div class="line"><a id="l01144" name="l01144"></a><span class="lineno"> 1144</span>  <span class="keyword">using </span><a class="code hl_struct" href="structRealm_1_1CudaArrayPieceInfo.html">Realm::CudaArrayPieceInfo</a>;</div>
+<div class="line"><a id="l01145" name="l01145"></a><span class="lineno"> 1145</span>  <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1ExternalCudaArrayResource.html">Realm::ExternalCudaArrayResource</a>;</div>
+<div class="line"><a id="l01146" name="l01146"></a><span class="lineno"> 1146</span>  <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1ExternalCudaMemoryResource.html">Realm::ExternalCudaMemoryResource</a>;</div>
+<div class="line"><a id="l01147" name="l01147"></a><span class="lineno"> 1147</span>  <span class="keyword">using </span><a class="code hl_class" href="classRealm_1_1ExternalCudaPinnedHostResource.html">Realm::ExternalCudaPinnedHostResource</a>;</div>
+<div class="line"><a id="l01148" name="l01148"></a><span class="lineno"> 1148</span>  <span class="keyword">namespace </span><a class="code hl_namespace" href="namespacePRealm_1_1Cuda.html">Cuda</a> {</div>
+<div class="line"><a id="l01149" name="l01149"></a><span class="lineno"> 1149</span>    <span class="keyword">using </span><a class="code hl_struct" href="structRealm_1_1Cuda_1_1CudaRedOpDesc.html">Realm::Cuda::CudaRedOpDesc</a>;</div>
+<div class="line"><a id="l01150" name="l01150"></a><span class="lineno"> 1150</span>    <span class="keyword">using </span><a class="code hl_function" href="namespaceRealm_1_1Cuda.html#a3edeb3d005a57689e0987a2bb9f24ba4">Realm::Cuda::get_cuda_device_id</a>;</div>
+<div class="line"><a id="l01151" name="l01151"></a><span class="lineno"> 1151</span>    <span class="keyword">using </span><a class="code hl_function" href="namespaceRealm_1_1Cuda.html#a9b5e4782ad227f966c8a6b262dbe06b0">Realm::Cuda::get_cuda_device_uuid</a>;</div>
+<div class="line"><a id="l01152" name="l01152"></a><span class="lineno"> 1152</span>    <span class="keyword">using </span><a class="code hl_function" href="namespaceRealm_1_1Cuda.html#a69437a55a5c2793c6f9d23bb2c8046ea">Realm::Cuda::get_task_cuda_stream</a>;</div>
+<div class="line"><a id="l01153" name="l01153"></a><span class="lineno"> 1153</span>    <span class="keyword">using </span><a class="code hl_function" href="namespaceRealm_1_1Cuda.html#a738fe5cd4b6cf84375f54629d1d3b0fc">Realm::Cuda::set_task_ctxsync_required</a>;</div>
+<div class="line"><a id="l01154" name="l01154"></a><span class="lineno"> 1154</span>    <span class="keyword">using </span><a class="code hl_typedef" href="namespaceRealm_1_1Cuda.html#ad4bb01303881a0d71c52a260ab71395c">Realm::Cuda::StreamAwareTaskFuncPtr</a>;</div>
+<div class="line"><a id="l01155" name="l01155"></a><span class="lineno"> 1155</span>    <span class="keyword">using </span><a class="code hl_typedef" href="namespaceRealm_1_1Cuda.html#a7fae456339e27a1fedd11a9fed7f70a0">Realm::Cuda::Uuid</a>;</div>
+<div class="line"><a id="l01156" name="l01156"></a><span class="lineno"> 1156</span>    <span class="keyword">using </span>Realm::Cuda::UUID_SIZE;</div>
+<div class="line"><a id="l01157" name="l01157"></a><span class="lineno"> 1157</span> </div>
+<div class="line"><a id="l01158" name="l01158"></a><span class="lineno"> 1158</span>    <span class="keyword">class </span><a class="code hl_define" href="compiler__support_8h.html#ae64e2333a603c784e4c6d0eb99529c63">REALM_PUBLIC_API</a> CudaModule : <span class="keyword">public</span> <a class="code hl_class" href="classRealm_1_1Module.html">Realm::Module</a> {</div>
+<div class="line"><a id="l01159" name="l01159"></a><span class="lineno"> 1159</span>    <span class="keyword">public</span>:</div>
+<div class="line"><a id="l01160" name="l01160"></a><span class="lineno"> 1160</span>      CudaModule(<a class="code hl_class" href="classRealm_1_1Cuda_1_1CudaModule.html">Realm::Cuda::CudaModule</a> *internal);</div>
+<div class="line"><a id="l01161" name="l01161"></a><span class="lineno"> 1161</span>      <span class="keyword">virtual</span> ~CudaModule(<span class="keywordtype">void</span>);</div>
+<div class="line"><a id="l01162" name="l01162"></a><span class="lineno"> 1162</span> </div>
+<div class="line"><a id="l01163" name="l01163"></a><span class="lineno"> 1163</span>      <span class="keyword">inline</span> CUstream_st *get_task_cuda_stream()</div>
+<div class="line"><a id="l01164" name="l01164"></a><span class="lineno"> 1164</span>      {</div>
+<div class="line"><a id="l01165" name="l01165"></a><span class="lineno"> 1165</span>        <span class="keywordflow">return</span> internal-&gt;get_task_cuda_stream();</div>
+<div class="line"><a id="l01166" name="l01166"></a><span class="lineno"> 1166</span>      }</div>
+<div class="line"><a id="l01167" name="l01167"></a><span class="lineno"> 1167</span>      <span class="keyword">inline</span> <span class="keywordtype">void</span> set_task_ctxsync_required(<span class="keywordtype">bool</span> is_required)</div>
+<div class="line"><a id="l01168" name="l01168"></a><span class="lineno"> 1168</span>      {</div>
+<div class="line"><a id="l01169" name="l01169"></a><span class="lineno"> 1169</span>        internal-&gt;set_task_ctxsync_required(is_required);</div>
+<div class="line"><a id="l01170" name="l01170"></a><span class="lineno"> 1170</span>      }</div>
+<div class="line"><a id="l01171" name="l01171"></a><span class="lineno"> 1171</span> </div>
+<div class="line"><a id="l01172" name="l01172"></a><span class="lineno"> 1172</span>      Event make_realm_event(CUevent_st *cuda_event);</div>
+<div class="line"><a id="l01173" name="l01173"></a><span class="lineno"> 1173</span>      Event make_realm_event(CUstream_st *cuda_stream);</div>
+<div class="line"><a id="l01174" name="l01174"></a><span class="lineno"> 1174</span> </div>
+<div class="line"><a id="l01175" name="l01175"></a><span class="lineno"> 1175</span>      <span class="keyword">inline</span> <span class="keywordtype">bool</span> <a class="code hl_function" href="namespaceRealm_1_1Cuda.html#a9b5e4782ad227f966c8a6b262dbe06b0">get_cuda_device_uuid</a>(Processor p, Uuid *uuid)<span class="keyword"> const</span></div>
+<div class="line"><a id="l01176" name="l01176"></a><span class="lineno"> 1176</span><span class="keyword">      </span>{</div>
+<div class="line"><a id="l01177" name="l01177"></a><span class="lineno"> 1177</span>        <span class="keywordflow">return</span> internal-&gt;get_cuda_device_uuid(p, uuid);</div>
+<div class="line"><a id="l01178" name="l01178"></a><span class="lineno"> 1178</span>      }</div>
+<div class="line"><a id="l01179" name="l01179"></a><span class="lineno"> 1179</span> </div>
+<div class="line"><a id="l01180" name="l01180"></a><span class="lineno"> 1180</span>      <span class="keyword">inline</span> <span class="keywordtype">bool</span> <a class="code hl_function" href="namespaceRealm_1_1Cuda.html#a3edeb3d005a57689e0987a2bb9f24ba4">get_cuda_device_id</a>(Processor p, <span class="keywordtype">int</span> *device)<span class="keyword"> const</span></div>
+<div class="line"><a id="l01181" name="l01181"></a><span class="lineno"> 1181</span><span class="keyword">      </span>{</div>
+<div class="line"><a id="l01182" name="l01182"></a><span class="lineno"> 1182</span>        <span class="keywordflow">return</span> internal-&gt;get_cuda_device_id(p, device);</div>
+<div class="line"><a id="l01183" name="l01183"></a><span class="lineno"> 1183</span>      }</div>
+<div class="line"><a id="l01184" name="l01184"></a><span class="lineno"> 1184</span> </div>
+<div class="line"><a id="l01185" name="l01185"></a><span class="lineno"> 1185</span>      <span class="keyword">inline</span> <span class="keywordtype">bool</span> get_cuda_context(Processor p, CUctx_st **context)<span class="keyword"> const</span></div>
+<div class="line"><a id="l01186" name="l01186"></a><span class="lineno"> 1186</span><span class="keyword">      </span>{</div>
+<div class="line"><a id="l01187" name="l01187"></a><span class="lineno"> 1187</span>        <span class="keywordflow">return</span> internal-&gt;get_cuda_context(p, context);</div>
+<div class="line"><a id="l01188" name="l01188"></a><span class="lineno"> 1188</span>      }</div>
+<div class="line"><a id="l01189" name="l01189"></a><span class="lineno"> 1189</span> </div>
+<div class="line"><a id="l01190" name="l01190"></a><span class="lineno"> 1190</span>      <span class="keyword">inline</span> <span class="keywordtype">bool</span> register_reduction(Event &amp;event, <span class="keyword">const</span> CudaRedOpDesc *descs, <span class="keywordtype">size_t</span> num)</div>
+<div class="line"><a id="l01191" name="l01191"></a><span class="lineno"> 1191</span>      {</div>
+<div class="line"><a id="l01192" name="l01192"></a><span class="lineno"> 1192</span>        <span class="keywordflow">return</span> internal-&gt;register_reduction(event, descs, num);</div>
+<div class="line"><a id="l01193" name="l01193"></a><span class="lineno"> 1193</span>      }</div>
+<div class="line"><a id="l01194" name="l01194"></a><span class="lineno"> 1194</span> </div>
+<div class="line"><a id="l01195" name="l01195"></a><span class="lineno"> 1195</span>    <span class="keyword">protected</span>:</div>
+<div class="line"><a id="l01196" name="l01196"></a><span class="lineno"> 1196</span>      Realm::Cuda::CudaModule *<span class="keyword">const</span> internal;</div>
+<div class="line"><a id="l01197" name="l01197"></a><span class="lineno"> 1197</span>    };</div>
+<div class="line"><a id="l01198" name="l01198"></a><span class="lineno"> 1198</span>  } <span class="comment">// namespace Cuda</span></div>
+<div class="line"><a id="l01199" name="l01199"></a><span class="lineno"> 1199</span><span class="preprocessor">#endif</span></div>
+<div class="line"><a id="l01200" name="l01200"></a><span class="lineno"> 1200</span> </div>
+<div class="line"><a id="l01201" name="l01201"></a><span class="lineno"> 1201</span>} <span class="comment">// namespace PRealm</span></div>
+</div>
+<div class="line"><a id="l01202" name="l01202"></a><span class="lineno"> 1202</span> </div>
+<div class="line"><a id="l01203" name="l01203"></a><span class="lineno"> 1203</span><span class="preprocessor">#include &quot;prealm.inl&quot;</span></div>
+<div class="line"><a id="l01204" name="l01204"></a><span class="lineno"> 1204</span> </div>
+<div class="line"><a id="l01205" name="l01205"></a><span class="lineno"> 1205</span><span class="preprocessor">#endif </span><span class="comment">// ifndef PREALM_H</span></div>
 <div class="ttc" id="aclassPRealm_1_1AffineAccessor_html_a005687a05111278953859497fa7355d8"><div class="ttname"><a href="classPRealm_1_1AffineAccessor.html#a005687a05111278953859497fa7355d8">PRealm::AffineAccessor::operator=</a></div><div class="ttdeci">AffineAccessor &amp; operator=(const AffineAccessor &amp;)=default</div></div>
 <div class="ttc" id="aclassPRealm_1_1AffineAccessor_html_a13ad9a1a8149912e5694de512a0b4a52"><div class="ttname"><a href="classPRealm_1_1AffineAccessor.html#a13ad9a1a8149912e5694de512a0b4a52">PRealm::AffineAccessor::ptr</a></div><div class="ttdeci">REALM_CUDA_HD FT * ptr(const Point&lt; N, T &gt; &amp;p) const</div></div>
 <div class="ttc" id="aclassPRealm_1_1AffineAccessor_html_a1d5e1c6d2468b73b1a17ee73986d28e7"><div class="ttname"><a href="classPRealm_1_1AffineAccessor.html#a1d5e1c6d2468b73b1a17ee73986d28e7">PRealm::AffineAccessor::AffineAccessor</a></div><div class="ttdeci">AffineAccessor(RegionInstance inst, const Matrix&lt; N2, N, T2 &gt; &amp;transform, const Point&lt; N2, T2 &gt; &amp;offset, FieldID field_id, const Rect&lt; N, T &gt; &amp;subrect, size_t subfield_offset=0)</div></div>
@@ -1698,9 +1738,10 @@ $(function(){initNavTree('prealm_8h_source.html','',''); });
 <div class="ttc" id="aclassRealm_1_1CommandLineParser_html"><div class="ttname"><a href="classRealm_1_1CommandLineParser.html">Realm::CommandLineParser</a></div><div class="ttdef"><b>Definition</b> cmdline.h:34</div></div>
 <div class="ttc" id="aclassRealm_1_1CompletionQueue_html"><div class="ttname"><a href="classRealm_1_1CompletionQueue.html">Realm::CompletionQueue</a></div><div class="ttdef"><b>Definition</b> event.h:338</div></div>
 <div class="ttc" id="aclassRealm_1_1CompletionQueue_html_a2d6934037c17b93d23272cda02fc85ce"><div class="ttname"><a href="classRealm_1_1CompletionQueue.html#a2d6934037c17b93d23272cda02fc85ce">Realm::CompletionQueue::id</a></div><div class="ttdeci">id_t id</div><div class="ttdef"><b>Definition</b> event.h:342</div></div>
+<div class="ttc" id="aclassRealm_1_1CoreModuleConfig_html"><div class="ttname"><a href="classRealm_1_1CoreModuleConfig.html">Realm::CoreModuleConfig</a></div><div class="ttdef"><b>Definition</b> core_module_config.h:63</div></div>
 <div class="ttc" id="aclassRealm_1_1CudaArrayLayoutPiece_html"><div class="ttname"><a href="classRealm_1_1CudaArrayLayoutPiece.html">Realm::CudaArrayLayoutPiece</a></div><div class="ttdef"><b>Definition</b> cuda_access.h:42</div></div>
-<div class="ttc" id="aclassRealm_1_1Cuda_1_1CudaModuleConfig_html"><div class="ttname"><a href="classRealm_1_1Cuda_1_1CudaModuleConfig.html">Realm::Cuda::CudaModuleConfig</a></div><div class="ttdef"><b>Definition</b> cuda_module.h:110</div></div>
-<div class="ttc" id="aclassRealm_1_1Cuda_1_1CudaModule_html"><div class="ttname"><a href="classRealm_1_1Cuda_1_1CudaModule.html">Realm::Cuda::CudaModule</a></div><div class="ttdef"><b>Definition</b> cuda_module.h:183</div></div>
+<div class="ttc" id="aclassRealm_1_1Cuda_1_1CudaModuleConfig_html"><div class="ttname"><a href="classRealm_1_1Cuda_1_1CudaModuleConfig.html">Realm::Cuda::CudaModuleConfig</a></div><div class="ttdef"><b>Definition</b> cuda_module_config.h:62</div></div>
+<div class="ttc" id="aclassRealm_1_1Cuda_1_1CudaModule_html"><div class="ttname"><a href="classRealm_1_1Cuda_1_1CudaModule.html">Realm::Cuda::CudaModule</a></div><div class="ttdef"><b>Definition</b> cuda_module.h:137</div></div>
 <div class="ttc" id="aclassRealm_1_1CustomSerdezUntyped_html"><div class="ttname"><a href="classRealm_1_1CustomSerdezUntyped.html">Realm::CustomSerdezUntyped</a></div><div class="ttdef"><b>Definition</b> custom_serdez.h:150</div></div>
 <div class="ttc" id="aclassRealm_1_1Event_html"><div class="ttname"><a href="classRealm_1_1Event.html">Realm::Event</a></div><div class="ttdef"><b>Definition</b> event.h:50</div></div>
 <div class="ttc" id="aclassRealm_1_1Event_html_a0cd35d57f33d9091939e831e9c71dece"><div class="ttname"><a href="classRealm_1_1Event.html#a0cd35d57f33d9091939e831e9c71dece">Realm::Event::NO_EVENT</a></div><div class="ttdeci">static const Event NO_EVENT</div><div class="ttdoc">The value should be usued to initialize an event handle. NO_EVENT is always in has triggered state .</div><div class="ttdef"><b>Definition</b> event.h:71</div></div>
@@ -1721,8 +1762,11 @@ $(function(){initNavTree('prealm_8h_source.html','',''); });
 <div class="ttc" id="aclassRealm_1_1FastReservation_html_af2a63a14d2fd0c46cc7a31b2447ec82c"><div class="ttname"><a href="classRealm_1_1FastReservation.html#af2a63a14d2fd0c46cc7a31b2447ec82c">Realm::FastReservation::lock</a></div><div class="ttdeci">Event lock(WaitMode mode=SPIN)</div></div>
 <div class="ttc" id="aclassRealm_1_1FunctionPointerImplementation_html"><div class="ttname"><a href="classRealm_1_1FunctionPointerImplementation.html">Realm::FunctionPointerImplementation</a></div><div class="ttdef"><b>Definition</b> codedesc.h:408</div></div>
 <div class="ttc" id="aclassRealm_1_1FunctionPointerType_html"><div class="ttname"><a href="classRealm_1_1FunctionPointerType.html">Realm::FunctionPointerType</a></div><div class="ttdef"><b>Definition</b> codedesc.h:196</div></div>
+<div class="ttc" id="aclassRealm_1_1GASNetEXModuleConfig_html"><div class="ttname"><a href="classRealm_1_1GASNetEXModuleConfig.html">Realm::GASNetEXModuleConfig</a></div><div class="ttdef"><b>Definition</b> gasnetex_module_config.h:33</div></div>
 <div class="ttc" id="aclassRealm_1_1GenericAccessor_html"><div class="ttname"><a href="classRealm_1_1GenericAccessor.html">Realm::GenericAccessor</a></div><div class="ttdef"><b>Definition</b> inst_layout.h:517</div></div>
 <div class="ttc" id="aclassRealm_1_1GenericAccessor_html_a9d1c19ad8c49911f6317422f8399624f"><div class="ttname"><a href="classRealm_1_1GenericAccessor.html#a9d1c19ad8c49911f6317422f8399624f">Realm::GenericAccessor&lt; FT, N, int &gt;::inst</a></div><div class="ttdeci">RegionInstance inst</div><div class="ttdef"><b>Definition</b> inst_layout.h:569</div></div>
+<div class="ttc" id="aclassRealm_1_1HDF5_1_1HDF5ModuleConfig_html"><div class="ttname"><a href="classRealm_1_1HDF5_1_1HDF5ModuleConfig.html">Realm::HDF5::HDF5ModuleConfig</a></div><div class="ttdef"><b>Definition</b> hdf5_module_config.h:35</div></div>
+<div class="ttc" id="aclassRealm_1_1Hip_1_1HipModuleConfig_html"><div class="ttname"><a href="classRealm_1_1Hip_1_1HipModuleConfig.html">Realm::Hip::HipModuleConfig</a></div><div class="ttdef"><b>Definition</b> hip_module_config.h:62</div></div>
 <div class="ttc" id="aclassRealm_1_1ID_html"><div class="ttname"><a href="classRealm_1_1ID.html">Realm::ID</a></div><div class="ttdef"><b>Definition</b> id.h:30</div></div>
 <div class="ttc" id="aclassRealm_1_1ID_html_a40b2fb81d8d7b5dc0ae45788006eca76"><div class="ttname"><a href="classRealm_1_1ID.html#a40b2fb81d8d7b5dc0ae45788006eca76">Realm::ID::is_event</a></div><div class="ttdeci">bool is_event(void) const</div></div>
 <div class="ttc" id="aclassRealm_1_1ID_html_a907d4edf42368bd542ef8f97f4581f79"><div class="ttname"><a href="classRealm_1_1ID.html#a907d4edf42368bd542ef8f97f4581f79">Realm::ID::is_processor</a></div><div class="ttdeci">bool is_processor(void) const</div></div>
@@ -1739,18 +1783,22 @@ $(function(){initNavTree('prealm_8h_source.html','',''); });
 <div class="ttc" id="aclassRealm_1_1InstancePieceList_html"><div class="ttname"><a href="classRealm_1_1InstancePieceList.html">Realm::InstancePieceList</a></div><div class="ttdef"><b>Definition</b> inst_layout.h:357</div></div>
 <div class="ttc" id="aclassRealm_1_1IntegerType_html"><div class="ttname"><a href="classRealm_1_1IntegerType.html">Realm::IntegerType</a></div><div class="ttdef"><b>Definition</b> codedesc.h:172</div></div>
 <div class="ttc" id="aclassRealm_1_1Logger_html"><div class="ttname"><a href="classRealm_1_1Logger.html">Realm::Logger</a></div><div class="ttdef"><b>Definition</b> logging.h:52</div></div>
+<div class="ttc" id="aclassRealm_1_1MPIModuleConfig_html"><div class="ttname"><a href="classRealm_1_1MPIModuleConfig.html">Realm::MPIModuleConfig</a></div><div class="ttdef"><b>Definition</b> mpi_module_config.h:33</div></div>
 <div class="ttc" id="aclassRealm_1_1MachineQueryIterator_html"><div class="ttname"><a href="classRealm_1_1MachineQueryIterator.html">Realm::MachineQueryIterator</a></div><div class="ttdef"><b>Definition</b> machine.h:299</div></div>
 <div class="ttc" id="aclassRealm_1_1Machine_html"><div class="ttname"><a href="classRealm_1_1Machine.html">Realm::Machine</a></div><div class="ttdef"><b>Definition</b> machine.h:32</div></div>
 <div class="ttc" id="aclassRealm_1_1Machine_html_a7ea5d62bf5bd13b9b9f7b0dba075f900"><div class="ttname"><a href="classRealm_1_1Machine.html#a7ea5d62bf5bd13b9b9f7b0dba075f900">Realm::Machine::Machine</a></div><div class="ttdeci">Machine(void *_impl)</div><div class="ttdef"><b>Definition</b> machine.h:35</div></div>
 <div class="ttc" id="aclassRealm_1_1Machine_html_a9e4cb266e3942b015ca0e08574d5f703"><div class="ttname"><a href="classRealm_1_1Machine.html#a9e4cb266e3942b015ca0e08574d5f703">Realm::Machine::operator=</a></div><div class="ttdeci">Machine &amp; operator=(const Machine &amp;m)</div><div class="ttdef"><b>Definition</b> machine.h:43</div></div>
 <div class="ttc" id="aclassRealm_1_1Memory_html"><div class="ttname"><a href="classRealm_1_1Memory.html">Realm::Memory</a></div><div class="ttdef"><b>Definition</b> memory.h:33</div></div>
-<div class="ttc" id="aclassRealm_1_1ModuleConfig_html"><div class="ttname"><a href="classRealm_1_1ModuleConfig.html">Realm::ModuleConfig</a></div><div class="ttdef"><b>Definition</b> module_config.h:32</div></div>
+<div class="ttc" id="aclassRealm_1_1ModuleConfig_html"><div class="ttname"><a href="classRealm_1_1ModuleConfig.html">Realm::ModuleConfig</a></div><div class="ttdef"><b>Definition</b> module_config.h:75</div></div>
 <div class="ttc" id="aclassRealm_1_1Module_html"><div class="ttname"><a href="classRealm_1_1Module.html">Realm::Module</a></div><div class="ttdef"><b>Definition</b> module.h:42</div></div>
 <div class="ttc" id="aclassRealm_1_1MultiAffineAccessor_html_a078e0421e1a8392155276e4ce754d990"><div class="ttname"><a href="classRealm_1_1MultiAffineAccessor.html#a078e0421e1a8392155276e4ce754d990">Realm::MultiAffineAccessor::operator</a></div><div class="ttdeci">friend std::ostream &amp; operator(std::ostream &amp;os, const MultiAffineAccessor&lt; FT, N, T &gt; &amp;a)</div></div>
+<div class="ttc" id="aclassRealm_1_1Numa_1_1NumaModuleConfig_html"><div class="ttname"><a href="classRealm_1_1Numa_1_1NumaModuleConfig.html">Realm::Numa::NumaModuleConfig</a></div><div class="ttdef"><b>Definition</b> numa_module_config.h:57</div></div>
 <div class="ttc" id="aclassRealm_1_1OpaqueType_html"><div class="ttname"><a href="classRealm_1_1OpaqueType.html">Realm::OpaqueType</a></div><div class="ttdef"><b>Definition</b> codedesc.h:165</div></div>
+<div class="ttc" id="aclassRealm_1_1OpenMP_1_1OpenMPModuleConfig_html"><div class="ttname"><a href="classRealm_1_1OpenMP_1_1OpenMPModuleConfig.html">Realm::OpenMP::OpenMPModuleConfig</a></div><div class="ttdef"><b>Definition</b> openmp_module_config.h:35</div></div>
 <div class="ttc" id="aclassRealm_1_1PointInRectIterator_html"><div class="ttname"><a href="classRealm_1_1PointInRectIterator.html">Realm::PointInRectIterator</a></div><div class="ttdef"><b>Definition</b> point.h:266</div></div>
 <div class="ttc" id="aclassRealm_1_1PointerType_html"><div class="ttname"><a href="classRealm_1_1PointerType.html">Realm::PointerType</a></div><div class="ttdef"><b>Definition</b> codedesc.h:182</div></div>
 <div class="ttc" id="aclassRealm_1_1PoisonedEventException_html"><div class="ttname"><a href="classRealm_1_1PoisonedEventException.html">Realm::PoisonedEventException</a></div><div class="ttdef"><b>Definition</b> faults.h:138</div></div>
+<div class="ttc" id="aclassRealm_1_1ProcSet_1_1ProcSetModuleConfig_html"><div class="ttname"><a href="classRealm_1_1ProcSet_1_1ProcSetModuleConfig.html">Realm::ProcSet::ProcSetModuleConfig</a></div><div class="ttdef"><b>Definition</b> procset_module_config.h:34</div></div>
 <div class="ttc" id="aclassRealm_1_1ProcessorGroup_html"><div class="ttname"><a href="classRealm_1_1ProcessorGroup.html">Realm::ProcessorGroup</a></div><div class="ttdef"><b>Definition</b> processor.h:199</div></div>
 <div class="ttc" id="aclassRealm_1_1Processor_html"><div class="ttname"><a href="classRealm_1_1Processor.html">Realm::Processor</a></div><div class="ttdef"><b>Definition</b> processor.h:37</div></div>
 <div class="ttc" id="aclassRealm_1_1Processor_html_a2d7a947b5a01c8057ddb2493e6c084c4"><div class="ttname"><a href="classRealm_1_1Processor.html#a2d7a947b5a01c8057ddb2493e6c084c4">Realm::Processor::id</a></div><div class="ttdeci">id_t id</div><div class="ttdef"><b>Definition</b> processor.h:41</div></div>
@@ -1764,6 +1812,7 @@ $(function(){initNavTree('prealm_8h_source.html','',''); });
 <div class="ttc" id="aclassRealm_1_1ProfilingRequestSet_html"><div class="ttname"><a href="classRealm_1_1ProfilingRequestSet.html">Realm::ProfilingRequestSet</a></div><div class="ttdef"><b>Definition</b> profiling.h:363</div></div>
 <div class="ttc" id="aclassRealm_1_1ProfilingRequest_html"><div class="ttname"><a href="classRealm_1_1ProfilingRequest.html">Realm::ProfilingRequest</a></div><div class="ttdef"><b>Definition</b> profiling.h:326</div></div>
 <div class="ttc" id="aclassRealm_1_1ProfilingResponse_html"><div class="ttname"><a href="classRealm_1_1ProfilingResponse.html">Realm::ProfilingResponse</a></div><div class="ttdef"><b>Definition</b> profiling.h:427</div></div>
+<div class="ttc" id="aclassRealm_1_1Python_1_1PythonModuleConfig_html"><div class="ttname"><a href="classRealm_1_1Python_1_1PythonModuleConfig.html">Realm::Python::PythonModuleConfig</a></div><div class="ttdef"><b>Definition</b> python_module_config.h:35</div></div>
 <div class="ttc" id="aclassRealm_1_1RegionInstance_html"><div class="ttname"><a href="classRealm_1_1RegionInstance.html">Realm::RegionInstance</a></div><div class="ttdef"><b>Definition</b> instance.h:66</div></div>
 <div class="ttc" id="aclassRealm_1_1Reservation_html"><div class="ttname"><a href="classRealm_1_1Reservation.html">Realm::Reservation</a></div><div class="ttdef"><b>Definition</b> reservation.h:30</div></div>
 <div class="ttc" id="aclassRealm_1_1Reservation_html_aa7d1ac7d5b7f72c62c6425c54f4befba"><div class="ttname"><a href="classRealm_1_1Reservation.html#aa7d1ac7d5b7f72c62c6425c54f4befba">Realm::Reservation::id</a></div><div class="ttdeci">id_t id</div><div class="ttdef"><b>Definition</b> reservation.h:33</div></div>
@@ -1774,6 +1823,7 @@ $(function(){initNavTree('prealm_8h_source.html','',''); });
 <div class="ttc" id="aclassRealm_1_1SimpleSerdez_html"><div class="ttname"><a href="classRealm_1_1SimpleSerdez.html">Realm::SimpleSerdez</a></div><div class="ttdef"><b>Definition</b> custom_serdez.h:109</div></div>
 <div class="ttc" id="aclassRealm_1_1Subgraph_html"><div class="ttname"><a href="classRealm_1_1Subgraph.html">Realm::Subgraph</a></div><div class="ttdef"><b>Definition</b> subgraph.h:36</div></div>
 <div class="ttc" id="aclassRealm_1_1Type_html"><div class="ttname"><a href="classRealm_1_1Type.html">Realm::Type</a></div><div class="ttdef"><b>Definition</b> codedesc.h:38</div></div>
+<div class="ttc" id="aclassRealm_1_1UCPModuleConfig_html"><div class="ttname"><a href="classRealm_1_1UCPModuleConfig.html">Realm::UCPModuleConfig</a></div><div class="ttdef"><b>Definition</b> ucp_module_config.h:34</div></div>
 <div class="ttc" id="aclassRealm_1_1UserEvent_html"><div class="ttname"><a href="classRealm_1_1UserEvent.html">Realm::UserEvent</a></div><div class="ttdef"><b>Definition</b> event.h:205</div></div>
 <div class="ttc" id="aclassRealm_1_1span_html"><div class="ttname"><a href="classRealm_1_1span.html">Realm::span</a></div><div class="ttdef"><b>Definition</b> utils.h:84</div></div>
 <div class="ttc" id="acmdline_8h_html"><div class="ttname"><a href="cmdline_8h.html">cmdline.h</a></div></div>
@@ -1782,10 +1832,17 @@ $(function(){initNavTree('prealm_8h_source.html','',''); });
 <div class="ttc" id="acuda__access_8h_html"><div class="ttname"><a href="cuda__access_8h.html">cuda_access.h</a></div></div>
 <div class="ttc" id="acuda__module_8h_html"><div class="ttname"><a href="cuda__module_8h.html">cuda_module.h</a></div></div>
 <div class="ttc" id="aid_8h_html"><div class="ttname"><a href="id_8h.html">id.h</a></div></div>
+<div class="ttc" id="anamespacePRealm_1_1Cuda_html"><div class="ttname"><a href="namespacePRealm_1_1Cuda.html">PRealm::Cuda</a></div><div class="ttdef"><b>Definition</b> prealm.h:1120</div></div>
 <div class="ttc" id="anamespacePRealm_1_1Faults_html"><div class="ttname"><a href="namespacePRealm_1_1Faults.html">PRealm::Faults</a></div><div class="ttdef"><b>Definition</b> prealm.h:64</div></div>
+<div class="ttc" id="anamespacePRealm_1_1HDF5_html"><div class="ttname"><a href="namespacePRealm_1_1HDF5.html">PRealm::HDF5</a></div><div class="ttdef"><b>Definition</b> prealm.h:1126</div></div>
+<div class="ttc" id="anamespacePRealm_1_1Hip_html"><div class="ttname"><a href="namespacePRealm_1_1Hip.html">PRealm::Hip</a></div><div class="ttdef"><b>Definition</b> prealm.h:1123</div></div>
+<div class="ttc" id="anamespacePRealm_1_1Numa_html"><div class="ttname"><a href="namespacePRealm_1_1Numa.html">PRealm::Numa</a></div><div class="ttdef"><b>Definition</b> prealm.h:1129</div></div>
+<div class="ttc" id="anamespacePRealm_1_1OpenMP_html"><div class="ttname"><a href="namespacePRealm_1_1OpenMP.html">PRealm::OpenMP</a></div><div class="ttdef"><b>Definition</b> prealm.h:1132</div></div>
 <div class="ttc" id="anamespacePRealm_1_1PieceLayoutTypes_html"><div class="ttname"><a href="namespacePRealm_1_1PieceLayoutTypes.html">PRealm::PieceLayoutTypes</a></div><div class="ttdef"><b>Definition</b> prealm.h:390</div></div>
 <div class="ttc" id="anamespacePRealm_1_1PieceLookup_html"><div class="ttname"><a href="namespacePRealm_1_1PieceLookup.html">PRealm::PieceLookup</a></div><div class="ttdef"><b>Definition</b> prealm.h:385</div></div>
+<div class="ttc" id="anamespacePRealm_1_1ProcSet_html"><div class="ttname"><a href="namespacePRealm_1_1ProcSet.html">PRealm::ProcSet</a></div><div class="ttdef"><b>Definition</b> prealm.h:1135</div></div>
 <div class="ttc" id="anamespacePRealm_1_1ProfilingMeasurements_html"><div class="ttname"><a href="namespacePRealm_1_1ProfilingMeasurements.html">PRealm::ProfilingMeasurements</a></div><div class="ttdef"><b>Definition</b> prealm.h:595</div></div>
+<div class="ttc" id="anamespacePRealm_1_1Python_html"><div class="ttname"><a href="namespacePRealm_1_1Python.html">PRealm::Python</a></div><div class="ttdef"><b>Definition</b> prealm.h:1138</div></div>
 <div class="ttc" id="anamespacePRealm_1_1ReductionKernels_html"><div class="ttname"><a href="namespacePRealm_1_1ReductionKernels.html">PRealm::ReductionKernels</a></div><div class="ttdef"><b>Definition</b> prealm.h:76</div></div>
 <div class="ttc" id="anamespacePRealm_1_1TypeConv_html"><div class="ttname"><a href="namespacePRealm_1_1TypeConv.html">PRealm::TypeConv</a></div><div class="ttdef"><b>Definition</b> prealm.h:1095</div></div>
 <div class="ttc" id="anamespacePRealm_html"><div class="ttname"><a href="namespacePRealm.html">PRealm</a></div><div class="ttdef"><b>Definition</b> prealm.h:29</div></div>
@@ -1810,13 +1867,12 @@ $(function(){initNavTree('prealm_8h_source.html','',''); });
 <div class="ttc" id="anamespacePRealm_html_ad569fee097bcfa0b780bf4f17279b4cb"><div class="ttname"><a href="namespacePRealm.html#ad569fee097bcfa0b780bf4f17279b4cb">PRealm::prealm_time_range</a></div><div class="ttdeci">REALM_PUBLIC_API void prealm_time_range(long long start_time_in_ns, const std::string_view &amp;name, Realm::Event external=Realm::Event::NO_EVENT)</div></div>
 <div class="ttc" id="anamespacePRealm_html_adca1476035a330a4858060271c9898d6"><div class="ttname"><a href="namespacePRealm.html#adca1476035a330a4858060271c9898d6">PRealm::SerdezObject</a></div><div class="ttdeci">Realm::SerdezObject&lt; T &gt; SerdezObject</div><div class="ttdef"><b>Definition</b> prealm.h:93</div></div>
 <div class="ttc" id="anamespacePRealm_html_ae7b563280e30d5178368079bebfd598e"><div class="ttname"><a href="namespacePRealm.html#ae7b563280e30d5178368079bebfd598e">PRealm::AffineLayoutPiece</a></div><div class="ttdeci">Realm::AffineLayoutPiece&lt; N, T &gt; AffineLayoutPiece</div><div class="ttdef"><b>Definition</b> prealm.h:397</div></div>
-<div class="ttc" id="anamespaceRealm_1_1Cuda_html"><div class="ttname"><a href="namespaceRealm_1_1Cuda.html">Realm::Cuda</a></div><div class="ttdef"><b>Definition</b> cuda_internal.h:125</div></div>
 <div class="ttc" id="anamespaceRealm_1_1Cuda_html_a3edeb3d005a57689e0987a2bb9f24ba4"><div class="ttname"><a href="namespaceRealm_1_1Cuda.html#a3edeb3d005a57689e0987a2bb9f24ba4">Realm::Cuda::get_cuda_device_id</a></div><div class="ttdeci">REALM_PUBLIC_API bool get_cuda_device_id(Processor p, int *device)</div></div>
 <div class="ttc" id="anamespaceRealm_1_1Cuda_html_a69437a55a5c2793c6f9d23bb2c8046ea"><div class="ttname"><a href="namespaceRealm_1_1Cuda.html#a69437a55a5c2793c6f9d23bb2c8046ea">Realm::Cuda::get_task_cuda_stream</a></div><div class="ttdeci">REALM_PUBLIC_API CUstream_st * get_task_cuda_stream()</div></div>
 <div class="ttc" id="anamespaceRealm_1_1Cuda_html_a738fe5cd4b6cf84375f54629d1d3b0fc"><div class="ttname"><a href="namespaceRealm_1_1Cuda.html#a738fe5cd4b6cf84375f54629d1d3b0fc">Realm::Cuda::set_task_ctxsync_required</a></div><div class="ttdeci">REALM_PUBLIC_API void set_task_ctxsync_required(bool is_required)</div></div>
-<div class="ttc" id="anamespaceRealm_1_1Cuda_html_a7fae456339e27a1fedd11a9fed7f70a0"><div class="ttname"><a href="namespaceRealm_1_1Cuda.html#a7fae456339e27a1fedd11a9fed7f70a0">Realm::Cuda::Uuid</a></div><div class="ttdeci">char Uuid[UUID_SIZE]</div><div class="ttdef"><b>Definition</b> cuda_module.h:94</div></div>
+<div class="ttc" id="anamespaceRealm_1_1Cuda_html_a7fae456339e27a1fedd11a9fed7f70a0"><div class="ttname"><a href="namespaceRealm_1_1Cuda.html#a7fae456339e27a1fedd11a9fed7f70a0">Realm::Cuda::Uuid</a></div><div class="ttdeci">char Uuid[UUID_SIZE]</div><div class="ttdef"><b>Definition</b> cuda_module.h:95</div></div>
 <div class="ttc" id="anamespaceRealm_1_1Cuda_html_a9b5e4782ad227f966c8a6b262dbe06b0"><div class="ttname"><a href="namespaceRealm_1_1Cuda.html#a9b5e4782ad227f966c8a6b262dbe06b0">Realm::Cuda::get_cuda_device_uuid</a></div><div class="ttdeci">REALM_PUBLIC_API bool get_cuda_device_uuid(Processor p, Uuid *uuid)</div></div>
-<div class="ttc" id="anamespaceRealm_1_1Cuda_html_ad4bb01303881a0d71c52a260ab71395c"><div class="ttname"><a href="namespaceRealm_1_1Cuda.html#ad4bb01303881a0d71c52a260ab71395c">Realm::Cuda::StreamAwareTaskFuncPtr</a></div><div class="ttdeci">void(* StreamAwareTaskFuncPtr)(const void *args, size_t arglen, const void *user_data, size_t user_data_len, Processor proc, CUstream_st *stream)</div><div class="ttdef"><b>Definition</b> cuda_module.h:88</div></div>
+<div class="ttc" id="anamespaceRealm_1_1Cuda_html_ad4bb01303881a0d71c52a260ab71395c"><div class="ttname"><a href="namespaceRealm_1_1Cuda.html#ad4bb01303881a0d71c52a260ab71395c">Realm::Cuda::StreamAwareTaskFuncPtr</a></div><div class="ttdeci">void(* StreamAwareTaskFuncPtr)(const void *args, size_t arglen, const void *user_data, size_t user_data_len, Processor proc, CUstream_st *stream)</div><div class="ttdef"><b>Definition</b> cuda_module.h:89</div></div>
 <div class="ttc" id="anamespaceRealm_1_1Faults_html"><div class="ttname"><a href="namespaceRealm_1_1Faults.html">Realm::Faults</a></div><div class="ttdef"><b>Definition</b> faults.h:41</div></div>
 <div class="ttc" id="anamespaceRealm_1_1PieceLayoutTypes_html"><div class="ttname"><a href="namespaceRealm_1_1PieceLayoutTypes.html">Realm::PieceLayoutTypes</a></div><div class="ttdef"><b>Definition</b> cuda_access.h:31</div></div>
 <div class="ttc" id="anamespaceRealm_1_1PieceLookup_html"><div class="ttname"><a href="namespaceRealm_1_1PieceLookup.html">Realm::PieceLookup</a></div><div class="ttdef"><b>Definition</b> cuda_access.h:69</div></div>
@@ -1868,7 +1924,7 @@ $(function(){initNavTree('prealm_8h_source.html','',''); });
 <div class="ttc" id="astructRealm_1_1Barrier_1_1ParticipantInfo_html"><div class="ttname"><a href="structRealm_1_1Barrier_1_1ParticipantInfo.html">Realm::Barrier::ParticipantInfo</a></div><div class="ttdef"><b>Definition</b> event.h:255</div></div>
 <div class="ttc" id="astructRealm_1_1CopySrcDstField_html"><div class="ttname"><a href="structRealm_1_1CopySrcDstField.html">Realm::CopySrcDstField</a></div><div class="ttdef"><b>Definition</b> indexspace.h:59</div></div>
 <div class="ttc" id="astructRealm_1_1CudaArrayPieceInfo_html"><div class="ttname"><a href="structRealm_1_1CudaArrayPieceInfo.html">Realm::CudaArrayPieceInfo</a></div><div class="ttdef"><b>Definition</b> cuda_access.h:36</div></div>
-<div class="ttc" id="astructRealm_1_1Cuda_1_1CudaRedOpDesc_html"><div class="ttname"><a href="structRealm_1_1Cuda_1_1CudaRedOpDesc.html">Realm::Cuda::CudaRedOpDesc</a></div><div class="ttdef"><b>Definition</b> cuda_module.h:157</div></div>
+<div class="ttc" id="astructRealm_1_1Cuda_1_1CudaRedOpDesc_html"><div class="ttname"><a href="structRealm_1_1Cuda_1_1CudaRedOpDesc.html">Realm::Cuda::CudaRedOpDesc</a></div><div class="ttdef"><b>Definition</b> cuda_module.h:111</div></div>
 <div class="ttc" id="astructRealm_1_1IndexSpace_html"><div class="ttname"><a href="structRealm_1_1IndexSpace.html">Realm::IndexSpace</a></div><div class="ttdef"><b>Definition</b> indexspace.h:328</div></div>
 <div class="ttc" id="astructRealm_1_1Matrix_html"><div class="ttname"><a href="structRealm_1_1Matrix.html">Realm::Matrix</a></div><div class="ttdef"><b>Definition</b> point.h:237</div></div>
 <div class="ttc" id="astructRealm_1_1Point_html"><div class="ttname"><a href="structRealm_1_1Point.html">Realm::Point</a></div><div class="ttdef"><b>Definition</b> point.h:55</div></div>

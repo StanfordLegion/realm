@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.9.1+5bf3fe56</button>
+     <button class="dropbtn">Version 26.9.1+fa9d0249</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -327,40 +327,56 @@ $(function(){initNavTree('runtime_8h_source.html','',''); });
 <div class="line"><a id="l00274" name="l00274"></a><span class="lineno">  274</span>    <span class="comment">// called before runtime::init to create module configs for users to configure realm</span></div>
 <div class="line"><a id="l00275" name="l00275"></a><span class="lineno"><a class="line" href="classRealm_1_1Runtime.html#a8e8e5994b7b33f1c1a670ddf49308ff2">  275</a></span>    <span class="keywordtype">bool</span> <a class="code hl_function" href="classRealm_1_1Runtime.html#a8e8e5994b7b33f1c1a670ddf49308ff2">create_configs</a>(<span class="keywordtype">int</span> argc, <span class="keywordtype">char</span> **argv);</div>
 <div class="line"><a id="l00276" name="l00276"></a><span class="lineno">  276</span> </div>
-<div class="line"><a id="l00277" name="l00277"></a><span class="lineno">  277</span>    <span class="comment">// return the configuration of a specific module</span></div>
-<div class="line"><a id="l00278" name="l00278"></a><span class="lineno"><a class="line" href="classRealm_1_1Runtime.html#afb76ef114ff792916bd81d40faae2137">  278</a></span>    <a class="code hl_class" href="classRealm_1_1ModuleConfig.html">ModuleConfig</a> *<a class="code hl_function" href="classRealm_1_1Runtime.html#afb76ef114ff792916bd81d40faae2137">get_module_config</a>(<span class="keyword">const</span> std::string &amp;name) <span class="keyword">const</span>;</div>
-<div class="line"><a id="l00279" name="l00279"></a><span class="lineno">  279</span>    <span class="comment">// modules in Realm may offer extra capabilities specific to certain kinds</span></div>
-<div class="line"><a id="l00280" name="l00280"></a><span class="lineno">  280</span>    <span class="comment">//  of hardware or software - to get access, you&#39;ll want to know the name</span></div>
-<div class="line"><a id="l00281" name="l00281"></a><span class="lineno">  281</span>    <span class="comment">//  of the module and it&#39;s C++ type (both should be found in the module&#39;s</span></div>
-<div class="line"><a id="l00282" name="l00282"></a><span class="lineno">  282</span>    <span class="comment">//  header file - this function will return a null pointer if the module</span></div>
-<div class="line"><a id="l00283" name="l00283"></a><span class="lineno">  283</span>    <span class="comment">//  isn&#39;t present or if the expected and actual types mismatch</span></div>
-<div class="line"><a id="l00284" name="l00284"></a><span class="lineno">  284</span>    <span class="keyword">template</span> &lt;<span class="keyword">typename</span> T&gt;</div>
-<div class="foldopen" id="foldopen00285" data-start="{" data-end="}">
-<div class="line"><a id="l00285" name="l00285"></a><span class="lineno"><a class="line" href="classRealm_1_1Runtime.html#a9c4c4c721809d0e73966ab9118884b36">  285</a></span>    T *<a class="code hl_function" href="classRealm_1_1Runtime.html#a9c4c4c721809d0e73966ab9118884b36">get_module</a>(<span class="keyword">const</span> <span class="keywordtype">char</span> *name)</div>
-<div class="line"><a id="l00286" name="l00286"></a><span class="lineno">  286</span>    {</div>
-<div class="line"><a id="l00287" name="l00287"></a><span class="lineno">  287</span>      <a class="code hl_class" href="classRealm_1_1Module.html">Module</a> *mod = <a class="code hl_function" href="classRealm_1_1Runtime.html#a3468137fac5906fab7466c7192e907d3">get_module_untyped</a>(name);</div>
-<div class="line"><a id="l00288" name="l00288"></a><span class="lineno">  288</span>      <span class="keywordflow">if</span>(mod)</div>
-<div class="line"><a id="l00289" name="l00289"></a><span class="lineno">  289</span>        <span class="keywordflow">return</span> <span class="keyword">dynamic_cast&lt;</span>T *<span class="keyword">&gt;</span>(mod);</div>
-<div class="line"><a id="l00290" name="l00290"></a><span class="lineno">  290</span>      <span class="keywordflow">else</span></div>
-<div class="line"><a id="l00291" name="l00291"></a><span class="lineno">  291</span>        <span class="keywordflow">return</span> 0;</div>
+<div class="line"><a id="l00277" name="l00277"></a><span class="lineno">  277</span>    <span class="comment">// return the configuration of a specific module (by name), or a null</span></div>
+<div class="line"><a id="l00278" name="l00278"></a><span class="lineno">  278</span>    <span class="comment">//  pointer if no such module is present in this build/run</span></div>
+<div class="line"><a id="l00279" name="l00279"></a><span class="lineno"><a class="line" href="classRealm_1_1Runtime.html#afb76ef114ff792916bd81d40faae2137">  279</a></span>    <a class="code hl_class" href="classRealm_1_1ModuleConfig.html">ModuleConfig</a> *<a class="code hl_function" href="classRealm_1_1Runtime.html#afb76ef114ff792916bd81d40faae2137">get_module_config</a>(<span class="keyword">const</span> std::string &amp;name) <span class="keyword">const</span>;</div>
+<div class="line"><a id="l00280" name="l00280"></a><span class="lineno">  280</span> </div>
+<div class="line"><a id="l00281" name="l00281"></a><span class="lineno">  281</span>    <span class="comment">// typed version of the above - T must be one of the module configuration</span></div>
+<div class="line"><a id="l00282" name="l00282"></a><span class="lineno">  282</span>    <span class="comment">//  classes (e.g. Realm::Cuda::CudaModuleConfig), each of which declares a</span></div>
+<div class="line"><a id="l00283" name="l00283"></a><span class="lineno">  283</span>    <span class="comment">//  static MODULE_NAME - the headers declaring these classes contain only</span></div>
+<div class="line"><a id="l00284" name="l00284"></a><span class="lineno">  284</span>    <span class="comment">//  plain data types and are installed with every Realm build, whether or</span></div>
+<div class="line"><a id="l00285" name="l00285"></a><span class="lineno">  285</span>    <span class="comment">//  not the corresponding module is compiled in, so applications can use</span></div>
+<div class="line"><a id="l00286" name="l00286"></a><span class="lineno">  286</span>    <span class="comment">//  this unconditionally and test the result for null to detect a missing</span></div>
+<div class="line"><a id="l00287" name="l00287"></a><span class="lineno">  287</span>    <span class="comment">//  module (no RTTI is used, so this links even when the module is absent)</span></div>
+<div class="line"><a id="l00288" name="l00288"></a><span class="lineno">  288</span>    <span class="keyword">template</span> &lt;<span class="keyword">typename</span> T&gt;</div>
+<div class="foldopen" id="foldopen00289" data-start="{" data-end="}">
+<div class="line"><a id="l00289" name="l00289"></a><span class="lineno"><a class="line" href="classRealm_1_1Runtime.html#aba305b56546b6a956fcd487ff7b07c59">  289</a></span>    T *<a class="code hl_function" href="classRealm_1_1Runtime.html#aba305b56546b6a956fcd487ff7b07c59">get_module_config</a>(<span class="keywordtype">void</span>)<span class="keyword"> const</span></div>
+<div class="line"><a id="l00290" name="l00290"></a><span class="lineno">  290</span><span class="keyword">    </span>{</div>
+<div class="line"><a id="l00291" name="l00291"></a><span class="lineno">  291</span>      <span class="keywordflow">return</span> <span class="keyword">static_cast&lt;</span>T *<span class="keyword">&gt;</span>(<a class="code hl_function" href="classRealm_1_1Runtime.html#afb76ef114ff792916bd81d40faae2137">get_module_config</a>(T::MODULE_NAME));</div>
 <div class="line"><a id="l00292" name="l00292"></a><span class="lineno">  292</span>    }</div>
 </div>
-<div class="line"><a id="l00293" name="l00293"></a><span class="lineno">  293</span> </div>
-<div class="line"><a id="l00294" name="l00294"></a><span class="lineno">  294</span>  <span class="keyword">protected</span>:</div>
-<div class="line"><a id="l00295" name="l00295"></a><span class="lineno"><a class="line" href="classRealm_1_1Runtime.html#a3468137fac5906fab7466c7192e907d3">  295</a></span>    <a class="code hl_class" href="classRealm_1_1Module.html">Module</a> *<a class="code hl_function" href="classRealm_1_1Runtime.html#a3468137fac5906fab7466c7192e907d3">get_module_untyped</a>(<span class="keyword">const</span> <span class="keywordtype">char</span> *name);</div>
-<div class="line"><a id="l00296" name="l00296"></a><span class="lineno">  296</span>  };</div>
+<div class="line"><a id="l00293" name="l00293"></a><span class="lineno">  293</span>    <span class="comment">// modules in Realm may offer extra capabilities specific to certain kinds</span></div>
+<div class="line"><a id="l00294" name="l00294"></a><span class="lineno">  294</span>    <span class="comment">//  of hardware or software - to get access, you&#39;ll want to know the name</span></div>
+<div class="line"><a id="l00295" name="l00295"></a><span class="lineno">  295</span>    <span class="comment">//  of the module and it&#39;s C++ type (both should be found in the module&#39;s</span></div>
+<div class="line"><a id="l00296" name="l00296"></a><span class="lineno">  296</span>    <span class="comment">//  header file - this function will return a null pointer if the module</span></div>
+<div class="line"><a id="l00297" name="l00297"></a><span class="lineno">  297</span>    <span class="comment">//  isn&#39;t present or if the expected and actual types mismatch</span></div>
+<div class="line"><a id="l00298" name="l00298"></a><span class="lineno">  298</span>    <span class="keyword">template</span> &lt;<span class="keyword">typename</span> T&gt;</div>
+<div class="foldopen" id="foldopen00299" data-start="{" data-end="}">
+<div class="line"><a id="l00299" name="l00299"></a><span class="lineno"><a class="line" href="classRealm_1_1Runtime.html#a9c4c4c721809d0e73966ab9118884b36">  299</a></span>    T *<a class="code hl_function" href="classRealm_1_1Runtime.html#a9c4c4c721809d0e73966ab9118884b36">get_module</a>(<span class="keyword">const</span> <span class="keywordtype">char</span> *name)</div>
+<div class="line"><a id="l00300" name="l00300"></a><span class="lineno">  300</span>    {</div>
+<div class="line"><a id="l00301" name="l00301"></a><span class="lineno">  301</span>      <a class="code hl_class" href="classRealm_1_1Module.html">Module</a> *mod = <a class="code hl_function" href="classRealm_1_1Runtime.html#a3468137fac5906fab7466c7192e907d3">get_module_untyped</a>(name);</div>
+<div class="line"><a id="l00302" name="l00302"></a><span class="lineno">  302</span>      <span class="keywordflow">if</span>(mod)</div>
+<div class="line"><a id="l00303" name="l00303"></a><span class="lineno">  303</span>        <span class="keywordflow">return</span> <span class="keyword">dynamic_cast&lt;</span>T *<span class="keyword">&gt;</span>(mod);</div>
+<div class="line"><a id="l00304" name="l00304"></a><span class="lineno">  304</span>      <span class="keywordflow">else</span></div>
+<div class="line"><a id="l00305" name="l00305"></a><span class="lineno">  305</span>        <span class="keywordflow">return</span> 0;</div>
+<div class="line"><a id="l00306" name="l00306"></a><span class="lineno">  306</span>    }</div>
 </div>
-<div class="line"><a id="l00297" name="l00297"></a><span class="lineno">  297</span> </div>
-<div class="line"><a id="l00298" name="l00298"></a><span class="lineno">  298</span>}; <span class="comment">// namespace Realm</span></div>
-<div class="line"><a id="l00299" name="l00299"></a><span class="lineno">  299</span> </div>
-<div class="line"><a id="l00300" name="l00300"></a><span class="lineno">  300</span>  <span class="comment">// include &quot;runtime.inl&quot;</span></div>
-<div class="line"><a id="l00301" name="l00301"></a><span class="lineno">  301</span> </div>
-<div class="line"><a id="l00302" name="l00302"></a><span class="lineno">  302</span><span class="preprocessor">#endif </span><span class="comment">// ifndef REALM_RUNTIME_H</span></div>
+<div class="line"><a id="l00307" name="l00307"></a><span class="lineno">  307</span> </div>
+<div class="line"><a id="l00308" name="l00308"></a><span class="lineno">  308</span>  <span class="keyword">protected</span>:</div>
+<div class="line"><a id="l00309" name="l00309"></a><span class="lineno"><a class="line" href="classRealm_1_1Runtime.html#a3468137fac5906fab7466c7192e907d3">  309</a></span>    <a class="code hl_class" href="classRealm_1_1Module.html">Module</a> *<a class="code hl_function" href="classRealm_1_1Runtime.html#a3468137fac5906fab7466c7192e907d3">get_module_untyped</a>(<span class="keyword">const</span> <span class="keywordtype">char</span> *name);</div>
+<div class="line"><a id="l00310" name="l00310"></a><span class="lineno">  310</span>  };</div>
+</div>
+<div class="line"><a id="l00311" name="l00311"></a><span class="lineno">  311</span> </div>
+<div class="line"><a id="l00312" name="l00312"></a><span class="lineno">  312</span>}; <span class="comment">// namespace Realm</span></div>
+<div class="line"><a id="l00313" name="l00313"></a><span class="lineno">  313</span> </div>
+<div class="line"><a id="l00314" name="l00314"></a><span class="lineno">  314</span>  <span class="comment">// include &quot;runtime.inl&quot;</span></div>
+<div class="line"><a id="l00315" name="l00315"></a><span class="lineno">  315</span> </div>
+<div class="line"><a id="l00316" name="l00316"></a><span class="lineno">  316</span><span class="preprocessor">#endif </span><span class="comment">// ifndef REALM_RUNTIME_H</span></div>
 <div class="ttc" id="aclassRealm_1_1CustomSerdezUntyped_html"><div class="ttname"><a href="classRealm_1_1CustomSerdezUntyped.html">Realm::CustomSerdezUntyped</a></div><div class="ttdef"><b>Definition</b> custom_serdez.h:150</div></div>
 <div class="ttc" id="aclassRealm_1_1CustomSerdezWrapper_html"><div class="ttname"><a href="classRealm_1_1CustomSerdezWrapper.html">Realm::CustomSerdezWrapper</a></div><div class="ttdef"><b>Definition</b> custom_serdez.h:192</div></div>
 <div class="ttc" id="aclassRealm_1_1Event_html"><div class="ttname"><a href="classRealm_1_1Event.html">Realm::Event</a></div><div class="ttdef"><b>Definition</b> event.h:50</div></div>
 <div class="ttc" id="aclassRealm_1_1Event_html_a0cd35d57f33d9091939e831e9c71dece"><div class="ttname"><a href="classRealm_1_1Event.html#a0cd35d57f33d9091939e831e9c71dece">Realm::Event::NO_EVENT</a></div><div class="ttdeci">static const Event NO_EVENT</div><div class="ttdoc">The value should be usued to initialize an event handle. NO_EVENT is always in has triggered state .</div><div class="ttdef"><b>Definition</b> event.h:71</div></div>
-<div class="ttc" id="aclassRealm_1_1ModuleConfig_html"><div class="ttname"><a href="classRealm_1_1ModuleConfig.html">Realm::ModuleConfig</a></div><div class="ttdef"><b>Definition</b> module_config.h:32</div></div>
+<div class="ttc" id="aclassRealm_1_1ModuleConfig_html"><div class="ttname"><a href="classRealm_1_1ModuleConfig.html">Realm::ModuleConfig</a></div><div class="ttdef"><b>Definition</b> module_config.h:75</div></div>
 <div class="ttc" id="aclassRealm_1_1Module_html"><div class="ttname"><a href="classRealm_1_1Module.html">Realm::Module</a></div><div class="ttdef"><b>Definition</b> module.h:42</div></div>
 <div class="ttc" id="aclassRealm_1_1Processor_html"><div class="ttname"><a href="classRealm_1_1Processor.html">Realm::Processor</a></div><div class="ttdef"><b>Definition</b> processor.h:37</div></div>
 <div class="ttc" id="aclassRealm_1_1Processor_html_a66f8f65566762da8bddc6c6c5b48e810"><div class="ttname"><a href="classRealm_1_1Processor.html#a66f8f65566762da8bddc6c6c5b48e810">Realm::Processor::Kind</a></div><div class="ttdeci">Kind</div><div class="ttdef"><b>Definition</b> processor.h:65</div></div>
@@ -389,10 +405,11 @@ $(function(){initNavTree('runtime_8h_source.html','',''); });
 <div class="ttc" id="aclassRealm_1_1Runtime_html_a5af602b42fffc1fdc8ef401be93398f2"><div class="ttname"><a href="classRealm_1_1Runtime.html#a5af602b42fffc1fdc8ef401be93398f2">Realm::Runtime::wait_for_shutdown</a></div><div class="ttdeci">int wait_for_shutdown(void)</div></div>
 <div class="ttc" id="aclassRealm_1_1Runtime_html_a78214e1908e9cd18dcad4311e28798e9"><div class="ttname"><a href="classRealm_1_1Runtime.html#a78214e1908e9cd18dcad4311e28798e9">Realm::Runtime::register_reduction</a></div><div class="ttdeci">bool register_reduction(ReductionOpID redop_id)</div><div class="ttdef"><b>Definition</b> runtime.h:224</div></div>
 <div class="ttc" id="aclassRealm_1_1Runtime_html_a8e8e5994b7b33f1c1a670ddf49308ff2"><div class="ttname"><a href="classRealm_1_1Runtime.html#a8e8e5994b7b33f1c1a670ddf49308ff2">Realm::Runtime::create_configs</a></div><div class="ttdeci">bool create_configs(int argc, char **argv)</div></div>
-<div class="ttc" id="aclassRealm_1_1Runtime_html_a9c4c4c721809d0e73966ab9118884b36"><div class="ttname"><a href="classRealm_1_1Runtime.html#a9c4c4c721809d0e73966ab9118884b36">Realm::Runtime::get_module</a></div><div class="ttdeci">T * get_module(const char *name)</div><div class="ttdef"><b>Definition</b> runtime.h:285</div></div>
+<div class="ttc" id="aclassRealm_1_1Runtime_html_a9c4c4c721809d0e73966ab9118884b36"><div class="ttname"><a href="classRealm_1_1Runtime.html#a9c4c4c721809d0e73966ab9118884b36">Realm::Runtime::get_module</a></div><div class="ttdeci">T * get_module(const char *name)</div><div class="ttdef"><b>Definition</b> runtime.h:299</div></div>
 <div class="ttc" id="aclassRealm_1_1Runtime_html_a9d65a7be3108c346c4852d6b20d993e7"><div class="ttname"><a href="classRealm_1_1Runtime.html#a9d65a7be3108c346c4852d6b20d993e7">Realm::Runtime::operator=</a></div><div class="ttdeci">Runtime &amp; operator=(const Runtime &amp;r)</div><div class="ttdef"><b>Definition</b> runtime.h:41</div></div>
 <div class="ttc" id="aclassRealm_1_1Runtime_html_aa9f127c336b40d1535c0bed8bae6e7e0"><div class="ttname"><a href="classRealm_1_1Runtime.html#aa9f127c336b40d1535c0bed8bae6e7e0">Realm::Runtime::configure_from_command_line</a></div><div class="ttdeci">bool configure_from_command_line(int argc, char **argv)</div></div>
 <div class="ttc" id="aclassRealm_1_1Runtime_html_ab9ad89506ecbe75742903a6946f15014"><div class="ttname"><a href="classRealm_1_1Runtime.html#ab9ad89506ecbe75742903a6946f15014">Realm::Runtime::network_init</a></div><div class="ttdeci">bool network_init(const KeyValueStoreVtable &amp;vtable)</div></div>
+<div class="ttc" id="aclassRealm_1_1Runtime_html_aba305b56546b6a956fcd487ff7b07c59"><div class="ttname"><a href="classRealm_1_1Runtime.html#aba305b56546b6a956fcd487ff7b07c59">Realm::Runtime::get_module_config</a></div><div class="ttdeci">T * get_module_config(void) const</div><div class="ttdef"><b>Definition</b> runtime.h:289</div></div>
 <div class="ttc" id="aclassRealm_1_1Runtime_html_ac1befca2772707c7e0bef90d7ba92c2d"><div class="ttname"><a href="classRealm_1_1Runtime.html#ac1befca2772707c7e0bef90d7ba92c2d">Realm::Runtime::collective_spawn_by_kind</a></div><div class="ttdeci">Event collective_spawn_by_kind(Processor::Kind target_kind, Processor::TaskFuncID task_id, const void *args, size_t arglen, bool one_per_node=false, Event wait_on=Event::NO_EVENT, int priority=0)</div></div>
 <div class="ttc" id="aclassRealm_1_1Runtime_html_ad07597a64cbe6aae91948243fddda44f"><div class="ttname"><a href="classRealm_1_1Runtime.html#ad07597a64cbe6aae91948243fddda44f">Realm::Runtime::REALM_ATTR_DEPRECATED</a></div><div class="ttdeci">REALM_ATTR_DEPRECATED(&quot;use collective_spawn calls instead&quot;, void run(Processor::TaskFuncID task_id=0, RunStyle style=ONE_TASK_ONLY, const void *args=0, size_t arglen=0, bool background=false))</div></div>
 <div class="ttc" id="aclassRealm_1_1Runtime_html_ad0b95e2cd25e4a9273b2758d9efaca6f"><div class="ttname"><a href="classRealm_1_1Runtime.html#ad0b95e2cd25e4a9273b2758d9efaca6f">Realm::Runtime::Runtime</a></div><div class="ttdeci">Runtime(void)</div></div>

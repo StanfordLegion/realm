@@ -27,6 +27,7 @@ var dir_06cde62235d8b7ed0bac91e2b7ac07d2 =
     [ "codedesc.h", "codedesc_8h.html", "codedesc_8h" ],
     [ "comp_queue_impl.h", "comp__queue__impl_8h.html", "comp__queue__impl_8h" ],
     [ "compiler_support.h", "compiler__support_8h.html", "compiler__support_8h" ],
+    [ "core_module_config.h", "core__module__config_8h.html", "core__module__config_8h" ],
     [ "custom_serdez.h", "custom__serdez_8h.html", "custom__serdez_8h" ],
     [ "dynamic_table.h", "dynamic__table_8h.html", "dynamic__table_8h" ],
     [ "dynamic_templates.h", "dynamic__templates_8h.html", "dynamic__templates_8h" ],

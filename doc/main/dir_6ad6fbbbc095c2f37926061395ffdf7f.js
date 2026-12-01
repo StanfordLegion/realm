@@ -9,5 +9,6 @@ var dir_6ad6fbbbc095c2f37926061395ffdf7f =
     [ "ucp_dyn_load.h", "ucp__dyn__load_8h.html", "ucp__dyn__load_8h" ],
     [ "ucp_internal.h", "ucp__internal_8h.html", "ucp__internal_8h" ],
     [ "ucp_module.h", "ucp__module_8h.html", "ucp__module_8h" ],
+    [ "ucp_module_config.h", "ucp__module__config_8h.html", "ucp__module__config_8h" ],
     [ "ucp_utils.h", "ucp__utils_8h.html", "ucp__utils_8h" ]
 ];

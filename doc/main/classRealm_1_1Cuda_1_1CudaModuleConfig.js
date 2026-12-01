@@ -1,8 +1,8 @@
 var classRealm_1_1Cuda_1_1CudaModuleConfig =
 [
     [ "CudaModuleConfig", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#a01707c89af948009761e0ca2ef9d4267", null ],
-    [ "configure_from_cmdline", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#a6205cc8eff0c3c73c39aa61f8d1d7a05", null ],
     [ "discover_resource", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#a2d86b031afbdf9e82ae7744adfa1c555", null ],
+    [ "parse_cmdline", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#a80f0b180b5b90a19c533de709e920793", null ],
     [ "CudaModule", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#a30d0071fcb0841e922f69cba4216ac63", null ],
     [ "cfg_d2d_stream_priority", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#a57f9d8094148f25da55eca1345bfa66f", null ],
     [ "cfg_d2d_streams", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#a54477b93e421d134c4e8bc773cfaf875", null ],
@@ -13,6 +13,7 @@ var classRealm_1_1Cuda_1_1CudaModuleConfig =
     [ "cfg_fb_mem_size", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#a1bcce758674263f9b99632d59ba954b1", null ],
     [ "cfg_fences_use_callbacks", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#a0f66a35e8dc5ba4c3ad7120a0d69824c", null ],
     [ "cfg_gpu_idxs", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#a5c8d0402e509dfea287d2d2a4afeba2b", null ],
+    [ "cfg_hijack_nongpu_sync", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#ace22793ec9010f638cb387230a7eb30e", null ],
     [ "cfg_hostreg_limit", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#ac5e23d277f668d03603a434528ad09c7", null ],
     [ "cfg_lmem_resize_to_max", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#ae6282feb696aa7b04e40b93377b8dfcf", null ],
     [ "cfg_max_ctxsync_threads", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#ae6b4dfce9469b3d9583686bdeeeaf936", null ],
@@ -33,9 +34,5 @@ var classRealm_1_1Cuda_1_1CudaModuleConfig =
     [ "cfg_use_worker_threads", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#a465ff6725ad7b685f0b030ac02aa9c73", null ],
     [ "cfg_uvm_mem_size", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#af181408cb14d54c3ffbe8db325487fcc", null ],
     [ "cfg_zc_ib_size", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#a91bc7b180a4b3d8dafa9f20b3ab12eb6", null ],
-    [ "cfg_zc_mem_size", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#a1ad54b788d0d43043b190fab08c24255", null ],
-    [ "res_fbmem_sizes", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#a04f99935c3bd84a9abe78437e97bb1f7", null ],
-    [ "res_min_fbmem_size", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#a50485a05592d4186b8bbf0f38d297890", null ],
-    [ "res_num_gpus", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#a96e554d27156163cb565f74c8ff94d2c", null ],
-    [ "resource_discovered", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#adf4d355494078bb83e10925d6c869f84", null ]
+    [ "cfg_zc_mem_size", "classRealm_1_1Cuda_1_1CudaModuleConfig.html#a1ad54b788d0d43043b190fab08c24255", null ]
 ];

@@ -5,5 +5,6 @@ var searchData=
   ['memoryqueryimpl_2',['MemoryQueryImpl',['../classRealm_1_1MachineImpl.html#a077a99a9c8ac1d794fd7aebff261d79b',1,'Realm::MachineImpl']]],
   ['mergeeventprecondition_3',['MergeEventPrecondition',['../classRealm_1_1EventMerger.html#af60b19f099be7bba3c2629ea446926ca',1,'Realm::EventMerger']]],
   ['metadataresponsemessage_4',['MetadataResponseMessage',['../classRealm_1_1MetadataBase.html#abbc108119915cc6c3451b658f4eb4ca2',1,'Realm::MetadataBase']]],
-  ['mutexchecker_5',['MutexChecker',['../classRealm_1_1MutexChecker_1_1CheckedScope.html#a39698d3f96068ea542e8063e37cead0a',1,'Realm::MutexChecker::CheckedScope']]]
+  ['mpimodule_5',['MPIModule',['../classRealm_1_1MPIModuleConfig.html#a42ee8298a3ab77419aa5d31c2a70d0c9',1,'Realm::MPIModuleConfig::MPIModule()'],['../classPRealm_1_1MPIModuleConfig.html#a42ee8298a3ab77419aa5d31c2a70d0c9',1,'PRealm::MPIModuleConfig::MPIModule()']]],
+  ['mutexchecker_6',['MutexChecker',['../classRealm_1_1MutexChecker_1_1CheckedScope.html#a39698d3f96068ea542e8063e37cead0a',1,'Realm::MutexChecker::CheckedScope']]]
 ];

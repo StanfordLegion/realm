@@ -1,7 +1,7 @@
 var classRealm_1_1OpenMP_1_1OpenMPModuleConfig =
 [
     [ "OpenMPModuleConfig", "classRealm_1_1OpenMP_1_1OpenMPModuleConfig.html#af83cbe81b0df3aa50764e48f93c5990f", null ],
-    [ "configure_from_cmdline", "classRealm_1_1OpenMP_1_1OpenMPModuleConfig.html#a0dbeca121059c051e9c1d42ad6f872da", null ],
+    [ "parse_cmdline", "classRealm_1_1OpenMP_1_1OpenMPModuleConfig.html#a39655f8183661edcd71af05da9a8c7ee", null ],
     [ "OpenMPModule", "classRealm_1_1OpenMP_1_1OpenMPModuleConfig.html#a82129176d700f636265dc66d11ca5cf8", null ],
     [ "cfg_fake_cpukind", "classRealm_1_1OpenMP_1_1OpenMPModuleConfig.html#a98b72d3b590e79c287bb27e3bb95c253", null ],
     [ "cfg_num_openmp_cpus", "classRealm_1_1OpenMP_1_1OpenMPModuleConfig.html#a114c88ded78dbd90e61df3d4f9d8d4d8", null ],

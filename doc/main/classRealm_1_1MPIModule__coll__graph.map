@@ -1,7 +1,11 @@
 <map id="Realm::MPIModule" name="Realm::MPIModule">
-<area shape="rect" id="Node000001" title=" " alt="" coords="21,157,164,184"/>
-<area shape="rect" id="Node000002" href="$classRealm_1_1NetworkModule.html" title=" " alt="" coords="5,81,180,109"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="94,123,95,157,90,155,91,126"/>
+<area shape="rect" id="Node000001" title=" " alt="" coords="122,183,266,211"/>
+<area shape="rect" id="Node000002" href="$classRealm_1_1NetworkModule.html" title=" " alt="" coords="5,82,180,110"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="118,118,183,182,178,183,115,123"/>
 <area shape="rect" id="Node000003" href="$classRealm_1_1Module.html" title=" " alt="" coords="33,5,152,33"/>
-<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="94,46,95,81,90,80,91,51"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="93,46,95,83,90,81,92,51"/>
+<area shape="rect" id="Node000004" href="$classRealm_1_1MPIModuleConfig.html" title=" " alt="" coords="204,82,389,110"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="275,120,209,185,206,180,270,121"/>
+<area shape="rect" id="Node000005" href="$classRealm_1_1ModuleConfig.html" title=" " alt="" coords="216,5,377,33"/>
+<area shape="poly" id="edge4_Node000004_Node000005" title=" " alt="" coords="298,46,299,83,294,81,295,51"/>
 </map>

@@ -11,13 +11,14 @@ var classRealm_1_1UCPModule =
     [ "create_active_message_impl", "classRealm_1_1UCPModule.html#a809801cbe53104a0e142969d4caf5248", null ],
     [ "create_active_message_impl", "classRealm_1_1UCPModule.html#aa3569f74c2f5bec08dff38c82e5675b3", null ],
     [ "create_memories", "classRealm_1_1UCPModule.html#a5f7c6e06828a80ed23cb8f0303d8fc84", null ],
+    [ "create_module_config", "classRealm_1_1UCPModule.html#aa0f5531ef548f23074fd2fbe7c2635da", null ],
     [ "create_remote_ib_memory", "classRealm_1_1UCPModule.html#a757812fd64cf908ad9f77a8324b3592b", null ],
     [ "create_remote_memory", "classRealm_1_1UCPModule.html#a5e605ab1cccc3f0508dc8b681de34d08", null ],
     [ "detach", "classRealm_1_1UCPModule.html#a97468af046c7b57ebc1fd99f188a127f", null ],
+    [ "finish_configure", "classRealm_1_1UCPModule.html#a04c2f98601076ac00905d030effd9985", null ],
     [ "gather", "classRealm_1_1UCPModule.html#af7ceadc4aaa086d189ddb3169c71a39b", null ],
     [ "get_shared_peers", "classRealm_1_1UCPModule.html#ac4159f205dbd9b0b1ad0f79279a2688d", null ],
     [ "max_payload_size", "classRealm_1_1UCPModule.html#af1b8fd7a1b2753635a8947189eb3072c", null ],
-    [ "parse_command_line", "classRealm_1_1UCPModule.html#a585d8774de3244e3b7acbb06dc032425", null ],
     [ "quiescence_allreduce_sum", "classRealm_1_1UCPModule.html#a98ff0c09945ca682b277f7d9cb2cfd1b", null ],
     [ "recommended_max_payload", "classRealm_1_1UCPModule.html#affa34ec4c5d0300a1bc7a93a425d984c", null ],
     [ "recommended_max_payload", "classRealm_1_1UCPModule.html#a7c5cd39e6d14765805b942e4f412ee81", null ],
@@ -26,5 +27,6 @@ var classRealm_1_1UCPModule =
     [ "recommended_max_payload", "classRealm_1_1UCPModule.html#a68ad794ca20d2de576c66023fe8b9c64", null ],
     [ "recommended_max_payload", "classRealm_1_1UCPModule.html#a8ad9145a2c2ac87b646fd6b41c9b1440", null ],
     [ "sample_quiescence_state", "classRealm_1_1UCPModule.html#ab4726d94550d79b28576b3384c42307b", null ],
+    [ "config", "classRealm_1_1UCPModule.html#afeafbb6d0101917ce72563c4d8008336", null ],
     [ "internal", "classRealm_1_1UCPModule.html#a14be37a90ae7ebb2c5d201790cf61d7d", null ]
 ];

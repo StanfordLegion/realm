@@ -10,13 +10,13 @@ var classRealm_1_1MPIModule =
     [ "create_active_message_impl", "classRealm_1_1MPIModule.html#a9a184e8bb75297b7233ca35001a9adfb", null ],
     [ "create_active_message_impl", "classRealm_1_1MPIModule.html#a65f92cd408b7a3e502dc3a842ae80a0a", null ],
     [ "create_memories", "classRealm_1_1MPIModule.html#a7fbe8ab13ad4ef6387e12fa2c153434f", null ],
+    [ "create_module_config", "classRealm_1_1MPIModule.html#ae59071d60bc2a826ef9fd2e556c52e23", null ],
     [ "create_remote_ib_memory", "classRealm_1_1MPIModule.html#a2b2c277bec2e755c73aa95311e75506e", null ],
     [ "create_remote_memory", "classRealm_1_1MPIModule.html#a292e172cafae7a26e896c74db4c8f4df", null ],
     [ "detach", "classRealm_1_1MPIModule.html#af18295215ebc3d91000cf92ed8d2daa1", null ],
     [ "gather", "classRealm_1_1MPIModule.html#a6243e775d472297e9140aaed425fd350", null ],
     [ "get_shared_peers", "classRealm_1_1MPIModule.html#a836efaf228c8552630f25af494708eae", null ],
     [ "max_payload_size", "classRealm_1_1MPIModule.html#a23261977b79773de88a446ca7ab22752", null ],
-    [ "parse_command_line", "classRealm_1_1MPIModule.html#ae899c9956f89240df2eaf80a39e18f34", null ],
     [ "quiescence_allreduce_sum", "classRealm_1_1MPIModule.html#aa580c331f3486b32a97beadbe2736931", null ],
     [ "recommended_max_payload", "classRealm_1_1MPIModule.html#a6f7c84f1385e82a86dd2b9170536d3bf", null ],
     [ "recommended_max_payload", "classRealm_1_1MPIModule.html#aed0f39c60b706bf4f0e98ea4021a7ad7", null ],
@@ -25,7 +25,7 @@ var classRealm_1_1MPIModule =
     [ "recommended_max_payload", "classRealm_1_1MPIModule.html#a99299be5e5da9d272fc4d32460efbe83", null ],
     [ "recommended_max_payload", "classRealm_1_1MPIModule.html#a1561f57993eb90419bc11a743c14d7a6", null ],
     [ "sample_quiescence_state", "classRealm_1_1MPIModule.html#a0c6318a1a248444eddc4203d5cfed549", null ],
+    [ "config", "classRealm_1_1MPIModule.html#afadb972a6473d52266b4bd6ff6bb48f9", null ],
     [ "g_am_bases", "classRealm_1_1MPIModule.html#a11f02b6254cb32d2aa22556241cc527f", null ],
-    [ "g_am_win", "classRealm_1_1MPIModule.html#a46b989a5f5d3663c62c34df9f7e06062", null ],
-    [ "global_mem_size", "classRealm_1_1MPIModule.html#ad5e65433f2da216973364df83182a71e", null ]
+    [ "g_am_win", "classRealm_1_1MPIModule.html#a46b989a5f5d3663c62c34df9f7e06062", null ]
 ];

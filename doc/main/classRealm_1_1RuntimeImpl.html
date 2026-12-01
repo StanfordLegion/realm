@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.9.1+5bf3fe56</button>
+     <button class="dropbtn">Version 26.9.1+fa9d0249</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -165,6 +165,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a4f732d08399709046dce0ee8562e6377" id="r_a4f732d08399709046dce0ee8562e6377"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4f732d08399709046dce0ee8562e6377">parse_command_line</a> (std::vector&lt; std::string &gt; &amp;cmdline)</td></tr>
 <tr class="memitem:ac42e0d3aaa35913d099e9bb971425dc2" id="r_ac42e0d3aaa35913d099e9bb971425dc2"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac42e0d3aaa35913d099e9bb971425dc2">finish_configure</a> (void)</td></tr>
 <tr class="memitem:a3a16fb4e57b669d3012a5a9d775c782e" id="r_a3a16fb4e57b669d3012a5a9d775c782e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3a16fb4e57b669d3012a5a9d775c782e">configure_from_command_line</a> (std::vector&lt; std::string &gt; &amp;cmdline)</td></tr>
+<tr class="memitem:aa2195a6109cb6fba73a48ff65ce883d7" id="r_aa2195a6109cb6fba73a48ff65ce883d7"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa2195a6109cb6fba73a48ff65ce883d7">create_network_module_configs</a> (void)</td></tr>
 <tr class="memitem:ae010b4fd6e2b93d3effd39676271f453" id="r_ae010b4fd6e2b93d3effd39676271f453"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae010b4fd6e2b93d3effd39676271f453">start</a> (void)</td></tr>
 <tr class="memitem:ae54d5e34105af6c3e7f665822235fbf3" id="r_ae54d5e34105af6c3e7f665822235fbf3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae54d5e34105af6c3e7f665822235fbf3">register_task</a> (<a class="el" href="classRealm_1_1Processor.html#aa0ef24d71216576aa4b951273eab3035">Processor::TaskFuncID</a> taskid, <a class="el" href="classRealm_1_1Processor.html#af935fe09fccd73943452c76787f37cd1">Processor::TaskFuncPtr</a> taskptr)</td></tr>
 <tr class="memitem:a90a75847ba72b36082de66210ef8569c" id="r_a90a75847ba72b36082de66210ef8569c"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classRealm_1_1Event.html">Event</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a90a75847ba72b36082de66210ef8569c">notify_register_reduction</a> (<a class="el" href="namespaceRealm.html#ac4b330dde1ad1a2988e6241e3ad39d2d">ReductionOpID</a> redop_id)</td></tr>
@@ -179,6 +180,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a007fa48aca9936015b9fcdb1a56f5d0f" id="r_a007fa48aca9936015b9fcdb1a56f5d0f"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a007fa48aca9936015b9fcdb1a56f5d0f">wait_for_shutdown</a> (void)</td></tr>
 <tr class="memitem:a5b10fb0b4361f3837eea21c834a760a7" id="r_a5b10fb0b4361f3837eea21c834a760a7"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5b10fb0b4361f3837eea21c834a760a7">create_configs</a> (int argc, char **argv)</td></tr>
 <tr class="memitem:aa612ccdb5dd772663508f2982eb74c15" id="r_aa612ccdb5dd772663508f2982eb74c15"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classRealm_1_1ModuleConfig.html">ModuleConfig</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa612ccdb5dd772663508f2982eb74c15">get_module_config</a> (const std::string &amp;name) const</td></tr>
+<tr class="memitem:a6ef8bc76d11d02a3791e01f7308a508f" id="r_a6ef8bc76d11d02a3791e01f7308a508f"><td class="memTemplParams" colspan="2">template&lt;typename T&gt; </td></tr>
+<tr class="memitem:a6ef8bc76d11d02a3791e01f7308a508f template"><td class="memItemLeft" align="right" valign="top">T *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6ef8bc76d11d02a3791e01f7308a508f">get_module_config</a> (void) const</td></tr>
 <tr class="memitem:a111b0ff090c47b8a97d03ace6d90f7f9" id="r_a111b0ff090c47b8a97d03ace6d90f7f9"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classRealm_1_1EventImpl.html">EventImpl</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a111b0ff090c47b8a97d03ace6d90f7f9">get_event_impl</a> (<a class="el" href="classRealm_1_1Event.html">Event</a> e)</td></tr>
 <tr class="memitem:aed4f32d84cd672d7fbd9f710506a6b17" id="r_aed4f32d84cd672d7fbd9f710506a6b17"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classRealm_1_1GenEventImpl.html">GenEventImpl</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aed4f32d84cd672d7fbd9f710506a6b17">get_genevent_impl</a> (<a class="el" href="classRealm_1_1Event.html">Event</a> e)</td></tr>
 <tr class="memitem:af3afe45c838e7f64a161f9a73297bc71" id="r_af3afe45c838e7f64a161f9a73297bc71"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classRealm_1_1BarrierImpl.html">BarrierImpl</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af3afe45c838e7f64a161f9a73297bc71">get_barrier_impl</a> (<a class="el" href="classRealm_1_1Event.html">Event</a> e)</td></tr>
@@ -561,6 +564,23 @@ Friends</h2></td></tr>
 
 </div>
 </div>
+<a id="aa2195a6109cb6fba73a48ff65ce883d7" name="aa2195a6109cb6fba73a48ff65ce883d7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa2195a6109cb6fba73a48ff65ce883d7">&#9670;&#160;</a></span>create_network_module_configs()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void Realm::RuntimeImpl::create_network_module_configs </td>
+          <td>(</td>
+          <td class="paramtype">void</td>          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a2bebcf01e4652ec35966fd48aac0e541" name="a2bebcf01e4652ec35966fd48aac0e541"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a2bebcf01e4652ec35966fd48aac0e541">&#9670;&#160;</a></span>create_shared_peers()</h2>
 
@@ -820,7 +840,7 @@ template&lt;typename T&gt; </div>
 </div>
 </div>
 <a id="aa612ccdb5dd772663508f2982eb74c15" name="aa612ccdb5dd772663508f2982eb74c15"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa612ccdb5dd772663508f2982eb74c15">&#9670;&#160;</a></span>get_module_config()</h2>
+<h2 class="memtitle"><span class="permalink"><a href="#aa612ccdb5dd772663508f2982eb74c15">&#9670;&#160;</a></span>get_module_config() <span class="overload">[1/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -832,6 +852,33 @@ template&lt;typename T&gt; </div>
           <td> const</td>
         </tr>
       </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a6ef8bc76d11d02a3791e01f7308a508f" name="a6ef8bc76d11d02a3791e01f7308a508f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6ef8bc76d11d02a3791e01f7308a508f">&#9670;&#160;</a></span>get_module_config() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename T&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">T * Realm::RuntimeImpl::get_module_config </td>
+          <td>(</td>
+          <td class="paramtype">void</td>          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
 
 </div>
@@ -1787,8 +1834,8 @@ template&lt;typename T&gt; </div>
 </div><div class="memdoc">
 <b>Initial value:</b><div class="fragment"><div class="line">{</div>
 <div class="line">        <a class="code hl_struct" href="structRealm_1_1GenEventImpl_1_1GenEventImplAllocator.html">GenEventImpl::GenEventImplAllocator</a>(&amp;<a class="code hl_variable" href="#a70a6b0674f6a63e4d4f5384a6e836f9a">event_triggerer</a>, &amp;<a class="code hl_variable" href="#af8a7840fa7dc999c6919176fe5716f58">event_communicator</a>)}</div>
-<div class="ttc" id="aclassRealm_1_1RuntimeImpl_html_a70a6b0674f6a63e4d4f5384a6e836f9a"><div class="ttname"><a href="#a70a6b0674f6a63e4d4f5384a6e836f9a">Realm::RuntimeImpl::event_triggerer</a></div><div class="ttdeci">EventTriggerNotifier event_triggerer</div><div class="ttdef"><b>Definition</b> runtime_impl.h:416</div></div>
-<div class="ttc" id="aclassRealm_1_1RuntimeImpl_html_af8a7840fa7dc999c6919176fe5716f58"><div class="ttname"><a href="#af8a7840fa7dc999c6919176fe5716f58">Realm::RuntimeImpl::event_communicator</a></div><div class="ttdeci">EventCommunicator event_communicator</div><div class="ttdef"><b>Definition</b> runtime_impl.h:418</div></div>
+<div class="ttc" id="aclassRealm_1_1RuntimeImpl_html_a70a6b0674f6a63e4d4f5384a6e836f9a"><div class="ttname"><a href="#a70a6b0674f6a63e4d4f5384a6e836f9a">Realm::RuntimeImpl::event_triggerer</a></div><div class="ttdeci">EventTriggerNotifier event_triggerer</div><div class="ttdef"><b>Definition</b> runtime_impl.h:354</div></div>
+<div class="ttc" id="aclassRealm_1_1RuntimeImpl_html_af8a7840fa7dc999c6919176fe5716f58"><div class="ttname"><a href="#af8a7840fa7dc999c6919176fe5716f58">Realm::RuntimeImpl::event_communicator</a></div><div class="ttdeci">EventCommunicator event_communicator</div><div class="ttdef"><b>Definition</b> runtime_impl.h:356</div></div>
 <div class="ttc" id="astructRealm_1_1GenEventImpl_1_1GenEventImplAllocator_html"><div class="ttname"><a href="structRealm_1_1GenEventImpl_1_1GenEventImplAllocator.html">Realm::GenEventImpl::GenEventImplAllocator</a></div><div class="ttdef"><b>Definition</b> event_impl.h:292</div></div>
 </div><!-- fragment -->
 </div>

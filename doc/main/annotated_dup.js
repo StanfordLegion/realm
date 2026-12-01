@@ -11,6 +11,27 @@ var annotated_dup =
       [ "P2PComm", "classp2p_1_1P2PComm.html", "classp2p_1_1P2PComm" ]
     ] ],
     [ "PRealm", "namespacePRealm.html", [
+      [ "Cuda", "namespacePRealm_1_1Cuda.html", [
+        [ "CudaModuleConfig", "classPRealm_1_1Cuda_1_1CudaModuleConfig.html", "classPRealm_1_1Cuda_1_1CudaModuleConfig" ]
+      ] ],
+      [ "Hip", "namespacePRealm_1_1Hip.html", [
+        [ "HipModuleConfig", "classPRealm_1_1Hip_1_1HipModuleConfig.html", "classPRealm_1_1Hip_1_1HipModuleConfig" ]
+      ] ],
+      [ "HDF5", "namespacePRealm_1_1HDF5.html", [
+        [ "HDF5ModuleConfig", "classPRealm_1_1HDF5_1_1HDF5ModuleConfig.html", "classPRealm_1_1HDF5_1_1HDF5ModuleConfig" ]
+      ] ],
+      [ "Numa", "namespacePRealm_1_1Numa.html", [
+        [ "NumaModuleConfig", "classPRealm_1_1Numa_1_1NumaModuleConfig.html", "classPRealm_1_1Numa_1_1NumaModuleConfig" ]
+      ] ],
+      [ "OpenMP", "namespacePRealm_1_1OpenMP.html", [
+        [ "OpenMPModuleConfig", "classPRealm_1_1OpenMP_1_1OpenMPModuleConfig.html", "classPRealm_1_1OpenMP_1_1OpenMPModuleConfig" ]
+      ] ],
+      [ "ProcSet", "namespacePRealm_1_1ProcSet.html", [
+        [ "ProcSetModuleConfig", "classPRealm_1_1ProcSet_1_1ProcSetModuleConfig.html", "classPRealm_1_1ProcSet_1_1ProcSetModuleConfig" ]
+      ] ],
+      [ "Python", "namespacePRealm_1_1Python.html", [
+        [ "PythonModuleConfig", "classPRealm_1_1Python_1_1PythonModuleConfig.html", "classPRealm_1_1Python_1_1PythonModuleConfig" ]
+      ] ],
       [ "Rect", "structPRealm_1_1Rect.html", "structPRealm_1_1Rect" ],
       [ "IndexSpace", "classPRealm_1_1IndexSpace.html", "classPRealm_1_1IndexSpace" ],
       [ "Event", "classPRealm_1_1Event.html", "classPRealm_1_1Event" ],
@@ -64,7 +85,11 @@ var annotated_dup =
       [ "FunctionPointerImplementation", "classPRealm_1_1FunctionPointerImplementation.html", "classPRealm_1_1FunctionPointerImplementation" ],
       [ "Subgraph", "classPRealm_1_1Subgraph.html", "classPRealm_1_1Subgraph" ],
       [ "SubgraphDefinition", "structPRealm_1_1SubgraphDefinition.html", "structPRealm_1_1SubgraphDefinition" ],
-      [ "ModuleConfig", "classPRealm_1_1ModuleConfig.html", "classPRealm_1_1ModuleConfig" ]
+      [ "CoreModuleConfig", "classPRealm_1_1CoreModuleConfig.html", "classPRealm_1_1CoreModuleConfig" ],
+      [ "GASNetEXModuleConfig", "classPRealm_1_1GASNetEXModuleConfig.html", "classPRealm_1_1GASNetEXModuleConfig" ],
+      [ "ModuleConfig", "classPRealm_1_1ModuleConfig.html", "classPRealm_1_1ModuleConfig" ],
+      [ "MPIModuleConfig", "classPRealm_1_1MPIModuleConfig.html", "classPRealm_1_1MPIModuleConfig" ],
+      [ "UCPModuleConfig", "classPRealm_1_1UCPModuleConfig.html", "classPRealm_1_1UCPModuleConfig" ]
     ] ],
     [ "Realm", "namespaceRealm.html", [
       [ "PieceLookup", "namespaceRealm_1_1PieceLookup.html", [
@@ -125,9 +150,10 @@ var annotated_dup =
         [ "AffineCopyInfo", "structRealm_1_1Cuda_1_1AffineCopyInfo.html", "structRealm_1_1Cuda_1_1AffineCopyInfo" ],
         [ "MemcpyTransposeInfo", "structRealm_1_1Cuda_1_1MemcpyTransposeInfo.html", "structRealm_1_1Cuda_1_1MemcpyTransposeInfo" ],
         [ "MemcpyIndirectInfo", "structRealm_1_1Cuda_1_1MemcpyIndirectInfo.html", "structRealm_1_1Cuda_1_1MemcpyIndirectInfo" ],
-        [ "CudaModuleConfig", "classRealm_1_1Cuda_1_1CudaModuleConfig.html", "classRealm_1_1Cuda_1_1CudaModuleConfig" ],
         [ "CudaRedOpDesc", "structRealm_1_1Cuda_1_1CudaRedOpDesc.html", "structRealm_1_1Cuda_1_1CudaRedOpDesc" ],
         [ "CudaModule", "classRealm_1_1Cuda_1_1CudaModule.html", "classRealm_1_1Cuda_1_1CudaModule" ],
+        [ "CudaModuleResources", "structRealm_1_1Cuda_1_1CudaModuleResources.html", "structRealm_1_1Cuda_1_1CudaModuleResources" ],
+        [ "CudaModuleConfig", "classRealm_1_1Cuda_1_1CudaModuleConfig.html", "classRealm_1_1Cuda_1_1CudaModuleConfig" ],
         [ "MemReducInfo", "structRealm_1_1Cuda_1_1MemReducInfo.html", "structRealm_1_1Cuda_1_1MemReducInfo" ],
         [ "AffineReducSubRect", "structRealm_1_1Cuda_1_1AffineReducSubRect.html", "structRealm_1_1Cuda_1_1AffineReducSubRect" ],
         [ "AffineReducPair", "structRealm_1_1Cuda_1_1AffineReducPair.html", "structRealm_1_1Cuda_1_1AffineReducPair" ],
@@ -161,8 +187,8 @@ var annotated_dup =
         [ "AddressInfoHDF5", "classRealm_1_1HDF5_1_1AddressInfoHDF5.html", "classRealm_1_1HDF5_1_1AddressInfoHDF5" ],
         [ "HDF5XferDes", "classRealm_1_1HDF5_1_1HDF5XferDes.html", "classRealm_1_1HDF5_1_1HDF5XferDes" ],
         [ "HDF5Channel", "classRealm_1_1HDF5_1_1HDF5Channel.html", "classRealm_1_1HDF5_1_1HDF5Channel" ],
-        [ "HDF5ModuleConfig", "classRealm_1_1HDF5_1_1HDF5ModuleConfig.html", "classRealm_1_1HDF5_1_1HDF5ModuleConfig" ],
-        [ "HDF5Module", "classRealm_1_1HDF5_1_1HDF5Module.html", "classRealm_1_1HDF5_1_1HDF5Module" ]
+        [ "HDF5Module", "classRealm_1_1HDF5_1_1HDF5Module.html", "classRealm_1_1HDF5_1_1HDF5Module" ],
+        [ "HDF5ModuleConfig", "classRealm_1_1HDF5_1_1HDF5ModuleConfig.html", "classRealm_1_1HDF5_1_1HDF5ModuleConfig" ]
       ] ],
       [ "Hip", "namespaceRealm_1_1Hip.html", [
         [ "GPUInfo", "structRealm_1_1Hip_1_1GPUInfo.html", "structRealm_1_1Hip_1_1GPUInfo" ],
@@ -211,9 +237,10 @@ var annotated_dup =
         [ "AffineCopyInfo", "structRealm_1_1Hip_1_1AffineCopyInfo.html", "structRealm_1_1Hip_1_1AffineCopyInfo" ],
         [ "MemcpyTransposeInfo", "structRealm_1_1Hip_1_1MemcpyTransposeInfo.html", "structRealm_1_1Hip_1_1MemcpyTransposeInfo" ],
         [ "MemcpyIndirectInfo", "structRealm_1_1Hip_1_1MemcpyIndirectInfo.html", "structRealm_1_1Hip_1_1MemcpyIndirectInfo" ],
-        [ "HipModuleConfig", "classRealm_1_1Hip_1_1HipModuleConfig.html", "classRealm_1_1Hip_1_1HipModuleConfig" ],
         [ "HipRedOpDesc", "structRealm_1_1Hip_1_1HipRedOpDesc.html", "structRealm_1_1Hip_1_1HipRedOpDesc" ],
         [ "HipModule", "classRealm_1_1Hip_1_1HipModule.html", "classRealm_1_1Hip_1_1HipModule" ],
+        [ "HipModuleResources", "structRealm_1_1Hip_1_1HipModuleResources.html", "structRealm_1_1Hip_1_1HipModuleResources" ],
+        [ "HipModuleConfig", "classRealm_1_1Hip_1_1HipModuleConfig.html", "classRealm_1_1Hip_1_1HipModuleConfig" ],
         [ "MemReducInfo", "structRealm_1_1Hip_1_1MemReducInfo.html", "structRealm_1_1Hip_1_1MemReducInfo" ],
         [ "AffineReducSubRect", "structRealm_1_1Hip_1_1AffineReducSubRect.html", "structRealm_1_1Hip_1_1AffineReducSubRect" ],
         [ "AffineReducPair", "structRealm_1_1Hip_1_1AffineReducPair.html", "structRealm_1_1Hip_1_1AffineReducPair" ],
@@ -227,16 +254,17 @@ var annotated_dup =
         [ "AM_msg", "structRealm_1_1MPI_1_1AM__msg.html", "structRealm_1_1MPI_1_1AM__msg" ]
       ] ],
       [ "Numa", "namespaceRealm_1_1Numa.html", [
-        [ "NumaModuleConfig", "classRealm_1_1Numa_1_1NumaModuleConfig.html", "classRealm_1_1Numa_1_1NumaModuleConfig" ],
-        [ "NumaModule", "classRealm_1_1Numa_1_1NumaModule.html", "classRealm_1_1Numa_1_1NumaModule" ]
+        [ "NumaModule", "classRealm_1_1Numa_1_1NumaModule.html", "classRealm_1_1Numa_1_1NumaModule" ],
+        [ "NumaModuleResources", "structRealm_1_1Numa_1_1NumaModuleResources.html", "structRealm_1_1Numa_1_1NumaModuleResources" ],
+        [ "NumaModuleConfig", "classRealm_1_1Numa_1_1NumaModuleConfig.html", "classRealm_1_1Numa_1_1NumaModuleConfig" ]
       ] ],
       [ "OpenMP", "namespaceRealm_1_1OpenMP.html", [
-        [ "OpenMPModuleConfig", "classRealm_1_1OpenMP_1_1OpenMPModuleConfig.html", "classRealm_1_1OpenMP_1_1OpenMPModuleConfig" ],
-        [ "OpenMPModule", "classRealm_1_1OpenMP_1_1OpenMPModule.html", "classRealm_1_1OpenMP_1_1OpenMPModule" ]
+        [ "OpenMPModule", "classRealm_1_1OpenMP_1_1OpenMPModule.html", "classRealm_1_1OpenMP_1_1OpenMPModule" ],
+        [ "OpenMPModuleConfig", "classRealm_1_1OpenMP_1_1OpenMPModuleConfig.html", "classRealm_1_1OpenMP_1_1OpenMPModuleConfig" ]
       ] ],
       [ "ProcSet", "namespaceRealm_1_1ProcSet.html", [
-        [ "ProcSetModuleConfig", "classRealm_1_1ProcSet_1_1ProcSetModuleConfig.html", "classRealm_1_1ProcSet_1_1ProcSetModuleConfig" ],
-        [ "ProcSetModule", "classRealm_1_1ProcSet_1_1ProcSetModule.html", "classRealm_1_1ProcSet_1_1ProcSetModule" ]
+        [ "ProcSetModule", "classRealm_1_1ProcSet_1_1ProcSetModule.html", "classRealm_1_1ProcSet_1_1ProcSetModule" ],
+        [ "ProcSetModuleConfig", "classRealm_1_1ProcSet_1_1ProcSetModuleConfig.html", "classRealm_1_1ProcSet_1_1ProcSetModuleConfig" ]
       ] ],
       [ "ProfilingMeasurements", "namespaceRealm_1_1ProfilingMeasurements.html", [
         [ "OperationStatus", "structRealm_1_1ProfilingMeasurements_1_1OperationStatus.html", "structRealm_1_1ProfilingMeasurements_1_1OperationStatus" ],
@@ -261,8 +289,8 @@ var annotated_dup =
         [ "BranchPredictionPerfCounters", "structRealm_1_1ProfilingMeasurements_1_1BranchPredictionPerfCounters.html", "structRealm_1_1ProfilingMeasurements_1_1BranchPredictionPerfCounters" ]
       ] ],
       [ "Python", "namespaceRealm_1_1Python.html", [
-        [ "PythonModuleConfig", "classRealm_1_1Python_1_1PythonModuleConfig.html", "classRealm_1_1Python_1_1PythonModuleConfig" ],
-        [ "PythonModule", "classRealm_1_1Python_1_1PythonModule.html", "classRealm_1_1Python_1_1PythonModule" ]
+        [ "PythonModule", "classRealm_1_1Python_1_1PythonModule.html", "classRealm_1_1Python_1_1PythonModule" ],
+        [ "PythonModuleConfig", "classRealm_1_1Python_1_1PythonModuleConfig.html", "classRealm_1_1Python_1_1PythonModuleConfig" ]
       ] ],
       [ "ProfilingGauges", "namespaceRealm_1_1ProfilingGauges.html", [
         [ "Gauge", "classRealm_1_1ProfilingGauges_1_1Gauge.html", "classRealm_1_1ProfilingGauges_1_1Gauge" ],
@@ -358,6 +386,8 @@ var annotated_dup =
       [ "CodeTranslator", "classRealm_1_1CodeTranslator.html", "classRealm_1_1CodeTranslator" ],
       [ "FunctionPointerImplementation", "classRealm_1_1FunctionPointerImplementation.html", "classRealm_1_1FunctionPointerImplementation" ],
       [ "CompQueueImpl", "classRealm_1_1CompQueueImpl.html", "classRealm_1_1CompQueueImpl" ],
+      [ "CoreModuleResources", "structRealm_1_1CoreModuleResources.html", "structRealm_1_1CoreModuleResources" ],
+      [ "CoreModuleConfig", "classRealm_1_1CoreModuleConfig.html", "classRealm_1_1CoreModuleConfig" ],
       [ "CudaArrayPieceInfo", "structRealm_1_1CudaArrayPieceInfo.html", "structRealm_1_1CudaArrayPieceInfo" ],
       [ "CudaArrayLayoutPiece", "classRealm_1_1CudaArrayLayoutPiece.html", "classRealm_1_1CudaArrayLayoutPiece" ],
       [ "ExternalCudaMemoryResource", "classRealm_1_1ExternalCudaMemoryResource.html", "classRealm_1_1ExternalCudaMemoryResource" ],
@@ -446,6 +476,7 @@ var annotated_dup =
       [ "ReverseGetter", "classRealm_1_1ReverseGetter.html", "classRealm_1_1ReverseGetter" ],
       [ "GASNetEXInternal", "classRealm_1_1GASNetEXInternal.html", "classRealm_1_1GASNetEXInternal" ],
       [ "GASNetEXModule", "classRealm_1_1GASNetEXModule.html", "classRealm_1_1GASNetEXModule" ],
+      [ "GASNetEXModuleConfig", "classRealm_1_1GASNetEXModuleConfig.html", "classRealm_1_1GASNetEXModuleConfig" ],
       [ "HardwareTopology", "classRealm_1_1HardwareTopology.html", "classRealm_1_1HardwareTopology" ],
       [ "HDF5PieceInfo", "structRealm_1_1HDF5PieceInfo.html", "structRealm_1_1HDF5PieceInfo" ],
       [ "HDF5LayoutPiece", "classRealm_1_1HDF5LayoutPiece.html", "classRealm_1_1HDF5LayoutPiece" ],
@@ -541,6 +572,7 @@ var annotated_dup =
       [ "ModuleRegistrar", "classRealm_1_1ModuleRegistrar.html", "classRealm_1_1ModuleRegistrar" ],
       [ "ModuleConfig", "classRealm_1_1ModuleConfig.html", "classRealm_1_1ModuleConfig" ],
       [ "MPIModule", "classRealm_1_1MPIModule.html", "classRealm_1_1MPIModule" ],
+      [ "MPIModuleConfig", "classRealm_1_1MPIModuleConfig.html", "classRealm_1_1MPIModuleConfig" ],
       [ "MutexChecker", "classRealm_1_1MutexChecker.html", "classRealm_1_1MutexChecker" ],
       [ "Doorbell", "classRealm_1_1Doorbell.html", "classRealm_1_1Doorbell" ],
       [ "DoorbellList", "classRealm_1_1DoorbellList.html", "classRealm_1_1DoorbellList" ],
@@ -615,7 +647,6 @@ var annotated_dup =
       [ "DestroyLockMessage", "structRealm_1_1DestroyLockMessage.html", "structRealm_1_1DestroyLockMessage" ],
       [ "Runtime", "classRealm_1_1Runtime.html", "classRealm_1_1Runtime" ],
       [ "Node", "structRealm_1_1Node.html", "structRealm_1_1Node" ],
-      [ "CoreModuleConfig", "classRealm_1_1CoreModuleConfig.html", "classRealm_1_1CoreModuleConfig" ],
       [ "CoreModule", "classRealm_1_1CoreModule.html", "classRealm_1_1CoreModule" ],
       [ "LockedMap", "classRealm_1_1LockedMap.html", "classRealm_1_1LockedMap" ],
       [ "RuntimeImpl", "classRealm_1_1RuntimeImpl.html", "classRealm_1_1RuntimeImpl" ],
@@ -732,6 +763,7 @@ var annotated_dup =
       [ "TransferOperation", "classRealm_1_1TransferOperation.html", "classRealm_1_1TransferOperation" ],
       [ "CopyImplRouter", "structRealm_1_1CopyImplRouter.html", null ],
       [ "UCPModule", "classRealm_1_1UCPModule.html", "classRealm_1_1UCPModule" ],
+      [ "UCPModuleConfig", "classRealm_1_1UCPModuleConfig.html", "classRealm_1_1UCPModuleConfig" ],
       [ "span", "classRealm_1_1span.html", null ],
       [ "shortstringbuf", "classRealm_1_1shortstringbuf.html", "classRealm_1_1shortstringbuf" ],
       [ "stringbuilder", "classRealm_1_1stringbuilder.html", "classRealm_1_1stringbuilder" ],

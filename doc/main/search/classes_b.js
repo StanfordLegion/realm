@@ -64,7 +64,8 @@ var searchData=
   ['moduleregistrar_61',['ModuleRegistrar',['../classRealm_1_1ModuleRegistrar.html',1,'Realm']]],
   ['modulespecificinfo_62',['ModuleSpecificInfo',['../classRealm_1_1ModuleSpecificInfo.html',1,'Realm']]],
   ['mpimodule_63',['MPIModule',['../classRealm_1_1MPIModule.html',1,'Realm']]],
-  ['mpool_64',['MPool',['../classRealm_1_1UCP_1_1MPool.html',1,'Realm::UCP']]],
-  ['multiaffineaccessor_65',['MultiAffineAccessor',['../classPRealm_1_1MultiAffineAccessor.html',1,'PRealm::MultiAffineAccessor&lt; FT, N, T &gt;'],['../classRealm_1_1MultiAffineAccessor.html',1,'Realm::MultiAffineAccessor&lt; FT, N, T &gt;']]],
-  ['mutexchecker_66',['MutexChecker',['../classRealm_1_1MutexChecker.html',1,'Realm']]]
+  ['mpimoduleconfig_64',['MPIModuleConfig',['../classPRealm_1_1MPIModuleConfig.html',1,'PRealm::MPIModuleConfig'],['../classRealm_1_1MPIModuleConfig.html',1,'Realm::MPIModuleConfig']]],
+  ['mpool_65',['MPool',['../classRealm_1_1UCP_1_1MPool.html',1,'Realm::UCP']]],
+  ['multiaffineaccessor_66',['MultiAffineAccessor',['../classPRealm_1_1MultiAffineAccessor.html',1,'PRealm::MultiAffineAccessor&lt; FT, N, T &gt;'],['../classRealm_1_1MultiAffineAccessor.html',1,'Realm::MultiAffineAccessor&lt; FT, N, T &gt;']]],
+  ['mutexchecker_67',['MutexChecker',['../classRealm_1_1MutexChecker.html',1,'Realm']]]
 ];

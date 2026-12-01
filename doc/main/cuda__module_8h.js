@@ -1,6 +1,5 @@
 var cuda__module_8h =
 [
-    [ "Realm::Cuda::CudaModuleConfig", "classRealm_1_1Cuda_1_1CudaModuleConfig.html", "classRealm_1_1Cuda_1_1CudaModuleConfig" ],
     [ "Realm::Cuda::CudaRedOpDesc", "structRealm_1_1Cuda_1_1CudaRedOpDesc.html", "structRealm_1_1Cuda_1_1CudaRedOpDesc" ],
     [ "Realm::Cuda::CudaModule", "classRealm_1_1Cuda_1_1CudaModule.html", "classRealm_1_1Cuda_1_1CudaModule" ],
     [ "Realm::Cuda::StreamAwareTaskFuncPtr", "namespaceRealm_1_1Cuda.html#ad4bb01303881a0d71c52a260ab71395c", null ],

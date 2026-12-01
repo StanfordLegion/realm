@@ -10,5 +10,5 @@ var searchData=
   ['remotemicroopmessage_3c_20unionmicroop_3c_20n_2c_20t_20_3e_20_3e_7',['RemoteMicroOpMessage&lt; UnionMicroOp&lt; N, T &gt; &gt;',['../classRealm_1_1UnionMicroOp.html#aec5e7c0cf43a9f643687e10fe68bc447',1,'Realm::UnionMicroOp']]],
   ['reversegetter_8',['ReverseGetter',['../classRealm_1_1GASNetEXInternal.html#a9bf0897c5a8da86e702fe5fe51efc6e2',1,'Realm::GASNetEXInternal']]],
   ['runtime_9',['Runtime',['../classRealm_1_1Machine.html#af3d14e26ba8af9e6cc5a32aad8446de7',1,'Realm::Machine::Runtime()'],['../classRealm_1_1RuntimeImpl.html#af3d14e26ba8af9e6cc5a32aad8446de7',1,'Realm::RuntimeImpl::Runtime()']]],
-  ['runtimeimpl_10',['RuntimeImpl',['../classRealm_1_1CoreModuleConfig.html#a9ea5d34f10a2755e122ac7cfcd62ca90',1,'Realm::CoreModuleConfig']]]
+  ['runtimeimpl_10',['RuntimeImpl',['../classRealm_1_1CoreModuleConfig.html#a9ea5d34f10a2755e122ac7cfcd62ca90',1,'Realm::CoreModuleConfig::RuntimeImpl()'],['../classPRealm_1_1CoreModuleConfig.html#a9ea5d34f10a2755e122ac7cfcd62ca90',1,'PRealm::CoreModuleConfig::RuntimeImpl()']]]
 ];

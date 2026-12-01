@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.9.1+5bf3fe56</button>
+     <button class="dropbtn">Version 26.9.1+fa9d0249</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -190,28 +190,56 @@ $(function(){initNavTree('realm_8h_source.html','',''); });
 <div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span><span class="preprocessor">#include &quot;<a class="code" href="subgraph_8h.html">realm/subgraph.h</a>&quot;</span></div>
 <div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span><span class="preprocessor">#include &quot;<a class="code" href="module__config_8h.html">realm/module_config.h</a>&quot;</span></div>
 <div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span> </div>
-<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span><span class="preprocessor">#ifdef REALM_USE_HDF5</span></div>
-<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span><span class="preprocessor">#include &quot;<a class="code" href="hdf5__access_8h.html">realm/hdf5/hdf5_access.h</a>&quot;</span></div>
-<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span><span class="preprocessor">#endif</span></div>
-<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span> </div>
-<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span><span class="preprocessor">#endif </span><span class="comment">// ifndef REALM_H</span></div>
-<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span><span class="preprocessor">#endif </span><span class="comment">// ifdef REALM_ENABLE_CXX_BINDINGS</span></div>
+<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span><span class="comment">// module configuration structures - these headers contain only plain data</span></div>
+<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span><span class="comment">//  types and are always available, even when the corresponding module is not</span></div>
+<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span><span class="comment">//  compiled into this build of Realm, so that applications can be written</span></div>
+<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span><span class="comment">//  against them unconditionally and use Runtime::get_module_config&lt;T&gt;() to</span></div>
+<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span><span class="comment">//  detect (via a null return) which modules are actually present</span></div>
+<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span><span class="preprocessor">#include &quot;<a class="code" href="core__module__config_8h.html">realm/core_module_config.h</a>&quot;</span></div>
+<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span><span class="preprocessor">#include &quot;<a class="code" href="cuda__module__config_8h.html">realm/cuda/cuda_module_config.h</a>&quot;</span></div>
+<div class="line"><a id="l00066" name="l00066"></a><span class="lineno">   66</span><span class="preprocessor">#include &quot;<a class="code" href="hip__module__config_8h.html">realm/hip/hip_module_config.h</a>&quot;</span></div>
+<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span><span class="preprocessor">#include &quot;<a class="code" href="hdf5__module__config_8h.html">realm/hdf5/hdf5_module_config.h</a>&quot;</span></div>
+<div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span><span class="preprocessor">#include &quot;<a class="code" href="numa__module__config_8h.html">realm/numa/numa_module_config.h</a>&quot;</span></div>
+<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span><span class="preprocessor">#include &quot;<a class="code" href="openmp__module__config_8h.html">realm/openmp/openmp_module_config.h</a>&quot;</span></div>
+<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span><span class="preprocessor">#include &quot;<a class="code" href="procset__module__config_8h.html">realm/procset/procset_module_config.h</a>&quot;</span></div>
+<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span><span class="preprocessor">#include &quot;<a class="code" href="python__module__config_8h.html">realm/python/python_module_config.h</a>&quot;</span></div>
+<div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span><span class="preprocessor">#include &quot;<a class="code" href="gasnetex__module__config_8h.html">realm/gasnetex/gasnetex_module_config.h</a>&quot;</span></div>
+<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span><span class="preprocessor">#include &quot;<a class="code" href="ucp__module__config_8h.html">realm/ucx/ucp_module_config.h</a>&quot;</span></div>
+<div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span><span class="preprocessor">#include &quot;<a class="code" href="mpi__module__config_8h.html">realm/mpi/mpi_module_config.h</a>&quot;</span></div>
+<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span> </div>
+<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span><span class="preprocessor">#ifdef REALM_USE_HDF5</span></div>
+<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span><span class="preprocessor">#include &quot;<a class="code" href="hdf5__access_8h.html">realm/hdf5/hdf5_access.h</a>&quot;</span></div>
+<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span><span class="preprocessor">#endif</span></div>
+<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span> </div>
+<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span><span class="preprocessor">#endif </span><span class="comment">// ifndef REALM_H</span></div>
+<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span><span class="preprocessor">#endif </span><span class="comment">// ifdef REALM_ENABLE_CXX_BINDINGS</span></div>
 <div class="ttc" id="acodedesc_8h_html"><div class="ttname"><a href="codedesc_8h.html">codedesc.h</a></div></div>
+<div class="ttc" id="acore__module__config_8h_html"><div class="ttname"><a href="core__module__config_8h.html">core_module_config.h</a></div></div>
+<div class="ttc" id="acuda__module__config_8h_html"><div class="ttname"><a href="cuda__module__config_8h.html">cuda_module_config.h</a></div></div>
 <div class="ttc" id="aevent_8h_html"><div class="ttname"><a href="event_8h.html">event.h</a></div></div>
+<div class="ttc" id="agasnetex__module__config_8h_html"><div class="ttname"><a href="gasnetex__module__config_8h.html">gasnetex_module_config.h</a></div></div>
 <div class="ttc" id="ahdf5__access_8h_html"><div class="ttname"><a href="hdf5__access_8h.html">hdf5_access.h</a></div></div>
+<div class="ttc" id="ahdf5__module__config_8h_html"><div class="ttname"><a href="hdf5__module__config_8h.html">hdf5_module_config.h</a></div></div>
+<div class="ttc" id="ahip__module__config_8h_html"><div class="ttname"><a href="hip__module__config_8h.html">hip_module_config.h</a></div></div>
 <div class="ttc" id="aindexspace_8h_html"><div class="ttname"><a href="indexspace_8h.html">indexspace.h</a></div></div>
 <div class="ttc" id="ainstance_8h_html"><div class="ttname"><a href="instance_8h.html">instance.h</a></div></div>
 <div class="ttc" id="amachine_8h_html"><div class="ttname"><a href="machine_8h.html">machine.h</a></div></div>
 <div class="ttc" id="amemory_8h_html"><div class="ttname"><a href="memory_8h.html">memory.h</a></div></div>
 <div class="ttc" id="amodule__config_8h_html"><div class="ttname"><a href="module__config_8h.html">module_config.h</a></div></div>
+<div class="ttc" id="ampi__module__config_8h_html"><div class="ttname"><a href="mpi__module__config_8h.html">mpi_module_config.h</a></div></div>
+<div class="ttc" id="anuma__module__config_8h_html"><div class="ttname"><a href="numa__module__config_8h.html">numa_module_config.h</a></div></div>
+<div class="ttc" id="aopenmp__module__config_8h_html"><div class="ttname"><a href="openmp__module__config_8h.html">openmp_module_config.h</a></div></div>
 <div class="ttc" id="aprocessor_8h_html"><div class="ttname"><a href="processor_8h.html">processor.h</a></div></div>
+<div class="ttc" id="aprocset__module__config_8h_html"><div class="ttname"><a href="procset__module__config_8h.html">procset_module_config.h</a></div></div>
 <div class="ttc" id="aprofiling_8h_html"><div class="ttname"><a href="profiling_8h.html">profiling.h</a></div></div>
+<div class="ttc" id="apython__module__config_8h_html"><div class="ttname"><a href="python__module__config_8h.html">python_module_config.h</a></div></div>
 <div class="ttc" id="arealm__c_8h_html"><div class="ttname"><a href="realm__c_8h.html">realm_c.h</a></div></div>
 <div class="ttc" id="arealm__config_8h_html"><div class="ttname"><a href="realm__config_8h.html">realm_config.h</a></div></div>
 <div class="ttc" id="aredop_8h_html"><div class="ttname"><a href="redop_8h.html">redop.h</a></div></div>
 <div class="ttc" id="areservation_8h_html"><div class="ttname"><a href="reservation_8h.html">reservation.h</a></div></div>
 <div class="ttc" id="aruntime_8h_html"><div class="ttname"><a href="runtime_8h.html">runtime.h</a></div></div>
 <div class="ttc" id="asubgraph_8h_html"><div class="ttname"><a href="subgraph_8h.html">subgraph.h</a></div></div>
+<div class="ttc" id="aucp__module__config_8h_html"><div class="ttname"><a href="ucp__module__config_8h.html">ucp_module_config.h</a></div></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 </div><!-- container -->

@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.9.1+5bf3fe56</button>
+     <button class="dropbtn">Version 26.9.1+fa9d0249</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -155,7 +155,7 @@ Public Types</h2></td></tr>
 Public Member Functions</h2></td></tr>
 <tr class="memitem:a0a3c4e98de65837fc6a03727ca59cbf4" id="r_a0a3c4e98de65837fc6a03727ca59cbf4"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0a3c4e98de65837fc6a03727ca59cbf4">BackgroundWorkManager</a> (void)</td></tr>
 <tr class="memitem:a4db4ff42eafe16db08ff3339ab55d071" id="r_a4db4ff42eafe16db08ff3339ab55d071"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4db4ff42eafe16db08ff3339ab55d071">~BackgroundWorkManager</a> (void)</td></tr>
-<tr class="memitem:aaab83e2b552fdf521d393197e6a0f631" id="r_aaab83e2b552fdf521d393197e6a0f631"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aaab83e2b552fdf521d393197e6a0f631">configure_from_cmdline</a> (std::vector&lt; std::string &gt; &amp;cmdline)</td></tr>
+<tr class="memitem:a2075a31454a3ed18ce3115ac34ae33d5" id="r_a2075a31454a3ed18ce3115ac34ae33d5"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2075a31454a3ed18ce3115ac34ae33d5">configure</a> (const <a class="el" href="structRealm_1_1BackgroundWorkManager_1_1Config.html">Config</a> &amp;_cfg)</td></tr>
 <tr class="memitem:a9504e6080c2fe7c7363ab97a67111079" id="r_a9504e6080c2fe7c7363ab97a67111079"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9504e6080c2fe7c7363ab97a67111079">start_dedicated_workers</a> (<a class="el" href="classRealm_1_1CoreReservationSet.html">Realm::CoreReservationSet</a> &amp;crs)</td></tr>
 <tr class="memitem:a1f6f8cf030b7fc726ac6f310298b3f7f" id="r_a1f6f8cf030b7fc726ac6f310298b3f7f"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1f6f8cf030b7fc726ac6f310298b3f7f">stop_dedicated_workers</a> (void)</td></tr>
 </table><table class="memberdecls">
@@ -299,16 +299,16 @@ Friends</h2></td></tr>
 
 </div>
 </div>
-<a id="aaab83e2b552fdf521d393197e6a0f631" name="aaab83e2b552fdf521d393197e6a0f631"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aaab83e2b552fdf521d393197e6a0f631">&#9670;&#160;</a></span>configure_from_cmdline()</h2>
+<a id="a2075a31454a3ed18ce3115ac34ae33d5" name="a2075a31454a3ed18ce3115ac34ae33d5"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2075a31454a3ed18ce3115ac34ae33d5">&#9670;&#160;</a></span>configure()</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">void Realm::BackgroundWorkManager::configure_from_cmdline </td>
+          <td class="memname">void Realm::BackgroundWorkManager::configure </td>
           <td>(</td>
-          <td class="paramtype">std::vector&lt; std::string &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>cmdline</em></span></td><td>)</td>
+          <td class="paramtype">const <a class="el" href="structRealm_1_1BackgroundWorkManager_1_1Config.html">Config</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>_cfg</em></span></td><td>)</td>
           <td></td>
         </tr>
       </table>
@@ -486,8 +486,8 @@ Friends</h2></td></tr>
 </div><div class="memdoc">
 <b>Initial value:</b><div class="fragment"><div class="line">=</div>
 <div class="line">        (<a class="code hl_variable" href="#aff33cdb8c2121710d296d603a99bd5e4">MAX_WORK_ITEMS</a> + <a class="code hl_variable" href="#a1fafdfc15d1ce51c6d2f614f7a46f895">BITMASK_BITS</a> - 1) / <a class="code hl_variable" href="#a1fafdfc15d1ce51c6d2f614f7a46f895">BITMASK_BITS</a></div>
-<div class="ttc" id="aclassRealm_1_1BackgroundWorkManager_html_a1fafdfc15d1ce51c6d2f614f7a46f895"><div class="ttname"><a href="#a1fafdfc15d1ce51c6d2f614f7a46f895">Realm::BackgroundWorkManager::BITMASK_BITS</a></div><div class="ttdeci">static const size_t BITMASK_BITS</div><div class="ttdef"><b>Definition</b> bgwork.h:59</div></div>
-<div class="ttc" id="aclassRealm_1_1BackgroundWorkManager_html_aff33cdb8c2121710d296d603a99bd5e4"><div class="ttname"><a href="#aff33cdb8c2121710d296d603a99bd5e4">Realm::BackgroundWorkManager::MAX_WORK_ITEMS</a></div><div class="ttdeci">static const size_t MAX_WORK_ITEMS</div><div class="ttdef"><b>Definition</b> bgwork.h:58</div></div>
+<div class="ttc" id="aclassRealm_1_1BackgroundWorkManager_html_a1fafdfc15d1ce51c6d2f614f7a46f895"><div class="ttname"><a href="#a1fafdfc15d1ce51c6d2f614f7a46f895">Realm::BackgroundWorkManager::BITMASK_BITS</a></div><div class="ttdeci">static const size_t BITMASK_BITS</div><div class="ttdef"><b>Definition</b> bgwork.h:60</div></div>
+<div class="ttc" id="aclassRealm_1_1BackgroundWorkManager_html_aff33cdb8c2121710d296d603a99bd5e4"><div class="ttname"><a href="#aff33cdb8c2121710d296d603a99bd5e4">Realm::BackgroundWorkManager::MAX_WORK_ITEMS</a></div><div class="ttdeci">static const size_t MAX_WORK_ITEMS</div><div class="ttdef"><b>Definition</b> bgwork.h:59</div></div>
 </div><!-- fragment -->
 </div>
 </div>
