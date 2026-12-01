@@ -47,6 +47,63 @@ namespace Realm {
     extern thread_local int scheduler_lock;
   }; // namespace ThreadLocal
 
+  // Tracks asynchronous in-flight work items whose completion happens
+  //  outside a processor's scheduler worker thread (e.g. GPUWorkFence).
+  //  The MSB encodes whether a waiter is sleeping so normal increment /
+  //  decrement traffic is lock-free.
+  class REALM_INTERNAL_API_EXTERNAL_LINKAGE AsyncWorkCounter {
+  public:
+    AsyncWorkCounter(void)
+      : state(0)
+      , completed(0)
+      , condvar(mutex)
+    {}
+
+    void increment(void) { state.fetch_add(1); }
+
+    void decrement(void)
+    {
+      completed.fetch_add(1);
+      size_t prev = state.fetch_sub_acqrel(1);
+      assert((prev & ~WAITER_BIT) > 0);
+      if(prev == (WAITER_BIT | 1)) {
+        AutoLock<> al(mutex);
+        size_t expected = WAITER_BIT;
+        if(state.compare_exchange(expected, 0))
+          condvar.broadcast();
+      }
+    }
+
+    void wait_for_zero(void)
+    {
+      if(state.load_acquire() == 0)
+        return;
+
+      AutoLock<> al(mutex);
+      size_t cur = state.fetch_or_acqrel(WAITER_BIT);
+      if((cur & ~WAITER_BIT) == 0) {
+        size_t expected = WAITER_BIT;
+        if(state.compare_exchange(expected, 0)) {
+          if((cur & WAITER_BIT) != 0)
+            condvar.broadcast();
+          return;
+        }
+      }
+      while(state.load_acquire() != 0)
+        condvar.wait();
+    }
+
+    uint64_t get_completed_count(void) const { return completed.load_acquire(); }
+    size_t get_pending_count(void) const { return state.load_acquire() & ~WAITER_BIT; }
+
+  private:
+    static constexpr size_t WAITER_BIT = size_t(1) << (sizeof(size_t) * 8 - 1);
+    atomic<size_t> state;
+    atomic<uint64_t> completed;
+    Mutex mutex;
+    Mutex::CondVar condvar;
+  };
+
   class REALM_INTERNAL_API_EXTERNAL_LINKAGE
       ProcessorImpl { // needed by librealm_kokkos.so
   public:
@@ -68,6 +125,16 @@ namespace Realm {
 
     // blocks until things are cleaned up
     virtual void shutdown(void);
+
+    // blocks until any tasks actively executing or completing asynchronously
+    //  on this processor have finished (used during shutdown flush)
+    virtual void wait_for_pending_tasks(void);
+
+    // monotonic count of completed task/async-work units on this processor
+    virtual uint64_t get_completed_work_count(void) const;
+
+    // number of work units contributed by a single flush NOP task
+    virtual uint64_t get_nop_work_count(void) const;
 
     virtual void add_to_group(ProcessorGroupImpl *group) = 0;
 
@@ -160,6 +227,10 @@ namespace Realm {
 
     // blocks until things are cleaned up
     virtual void shutdown(void);
+
+    virtual void wait_for_pending_tasks(void);
+    virtual uint64_t get_completed_work_count(void) const;
+    virtual uint64_t get_nop_work_count(void) const;
 
     virtual void add_to_group(ProcessorGroupImpl *group);
 

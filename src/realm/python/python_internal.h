@@ -159,6 +159,10 @@ namespace Realm {
 
     virtual void shutdown(void);
 
+    virtual void wait_for_pending_tasks(void);
+    virtual uint64_t get_completed_work_count(void) const;
+    virtual uint64_t get_nop_work_count(void) const;
+
     virtual void add_to_group(ProcessorGroupImpl *group);
 
     virtual void remove_from_group(ProcessorGroupImpl *group);

@@ -820,6 +820,19 @@ namespace Realm {
     deferred_spawn_cache.flush();
   }
 
+  void LocalPythonProcessor::wait_for_pending_tasks(void)
+  {
+    if(sched != nullptr)
+      sched->wait_for_idle_workers();
+  }
+
+  uint64_t LocalPythonProcessor::get_completed_work_count(void) const
+  {
+    return (sched != nullptr) ? sched->get_tasks_completed() : 0;
+  }
+
+  uint64_t LocalPythonProcessor::get_nop_work_count(void) const { return 1; }
+
   void LocalPythonProcessor::create_interpreter(void)
   {
     assert(interpreter == 0);

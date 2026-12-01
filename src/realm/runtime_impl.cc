@@ -3010,11 +3010,45 @@ namespace Realm {
       Event e = spawn_on_all(local_procs, flush_task_id, 0, 0, Event::NO_EVENT,
                              INT_MIN); // runs with lowest priority
       e.external_wait();
+      for(ProcessorImpl *proc : local_procs)
+        proc->wait_for_pending_tasks();
+
+      // Draining asynchronous task completions (e.g. GPUWorkFence on other
+      //  streams or ctxsync threads) or concurrent workers (e.g. multi-worker
+      //  IO processors) may have spawned follow-up local tasks such as
+      //  profiling responses.  If untriggered local operations remain, keep
+      //  flushing local processors with NOPs as long as additional non-flush
+      //  work completes.
+      uint64_t expected_nop_work = 0;
+      for(ProcessorImpl *proc : local_procs)
+        expected_nop_work += proc->get_nop_work_count();
+
+      while(num_untriggered_events.load_acquire() != 0) {
+        uint64_t work_before = 0;
+        for(ProcessorImpl *proc : local_procs)
+          work_before += proc->get_completed_work_count();
+
+        Event e2 = spawn_on_all(local_procs, Processor::TASK_ID_PROCESSOR_NOP, 0, 0,
+                                Event::NO_EVENT, INT_MIN);
+        e2.external_wait();
+        for(ProcessorImpl *proc : local_procs)
+          proc->wait_for_pending_tasks();
+
+        if(num_untriggered_events.load_acquire() == 0)
+          break;
+
+        uint64_t work_after = 0;
+        for(ProcessorImpl *proc : local_procs)
+          work_after += proc->get_completed_work_count();
+
+        if((work_after - work_before) <= expected_nop_work)
+          break;
+      }
       log_runtime.info() << "local processor shutdown tasks complete";
     }
 
     {
-      size_t n = num_untriggered_events.load();
+      size_t n = num_untriggered_events.load_acquire();
       if(n != 0) {
         log_runtime.fatal() << n << " pending operations during shutdown!";
         abort();

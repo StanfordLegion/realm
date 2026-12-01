@@ -1,0 +1,66 @@
+/*
+ * Copyright 2026 Stanford University, NVIDIA Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "realm.h"
+
+#ifdef REALM_USE_CUDA
+#include <cuda_runtime.h>
+#include <cuda.h>
+#include <cstdint>
+
+__global__ void shutdown_spin_kernel(uint64_t t_ns)
+{
+  uint64_t start = 0, current = 0;
+  asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(start));
+  do {
+    asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(current));
+  } while((current - start) < t_ns);
+}
+
+void launch_shutdown_spin_kernel(uint64_t t_ns, CUstream stream)
+{
+  void *args[] = {&t_ns};
+  cudaError_t err =
+      cudaLaunchKernel(reinterpret_cast<void *>(shutdown_spin_kernel), dim3(1), dim3(1),
+                       args, 0, static_cast<cudaStream_t>(stream));
+  assert(err == cudaSuccess);
+}
+#endif
+
+#ifdef REALM_USE_HIP
+#include <hip/hip_runtime.h>
+#include <cstdint>
+
+__global__ void shutdown_spin_kernel(uint64_t t_ns)
+{
+  uint64_t start = clock64();
+  uint64_t current = start;
+  const uint64_t clock_frequency = 1000000; // MHz -> ns
+  uint64_t target_cycles = (t_ns * clock_frequency) / 1000000000;
+  while((current - start) < target_cycles) {
+    current = clock64();
+  }
+}
+
+void launch_shutdown_spin_kernel(uint64_t t_ns, hipStream_t stream)
+{
+  void *args[] = {&t_ns};
+  hipError_t err = hipLaunchKernel(reinterpret_cast<void *>(shutdown_spin_kernel),
+                                   dim3(1), dim3(1), args, 0, stream);
+  assert(err == hipSuccess);
+}
+#endif

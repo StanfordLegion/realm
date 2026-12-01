@@ -754,6 +754,9 @@ namespace Realm {
     : shutdown_flag(false)
     , active_worker_count(0)
     , unassigned_worker_count(0)
+    , idle_condvar(lock)
+    , idle_waiters(0)
+    , tasks_completed(0)
     , wcu_task_queues(this)
     , wcu_resume_queue(this)
     , bgworker_interrupt(false)
@@ -853,6 +856,26 @@ namespace Realm {
       assert((unassigned_worker_count > 0) ||
              (active_worker_count == cfg_max_active_workers));
     }
+
+    if((idle_waiters > 0) && (active_worker_count == unassigned_worker_count) &&
+       resumable_workers.empty()) {
+      idle_condvar.broadcast();
+    }
+  }
+
+  void ThreadedTaskScheduler::wait_for_idle_workers(void)
+  {
+    AutoLock<FIFOMutex> al(lock);
+    idle_waiters++;
+    while((active_worker_count > unassigned_worker_count) || !resumable_workers.empty()) {
+      idle_condvar.wait();
+    }
+    idle_waiters--;
+  }
+
+  uint64_t ThreadedTaskScheduler::get_tasks_completed(void) const
+  {
+    return tasks_completed.load_acquire();
   }
 
   void ThreadedTaskScheduler::thread_blocking(Thread *thread)
@@ -1202,6 +1225,7 @@ namespace Realm {
           lock.lock();
 
           worker_priorities.erase(Thread::self());
+          tasks_completed.fetch_add(1);
 
           // and we're back to being unassigned
           update_worker_count(0, +1);
