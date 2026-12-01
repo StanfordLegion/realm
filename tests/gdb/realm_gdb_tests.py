@@ -4569,7 +4569,19 @@ def test_commands_after(t):
         t.continue_to_exit("signal 0")
         return
     else:
-        t.run(v)
+        # (The other threads held, as gdb's FreeBSD target loses a step that
+        # resumes them while another thread's event is pending: a thread of
+        # Realm's yet to run when the program stopped, which gdb didn't
+        # know of (it learns of one only from its birth), so didn't hold for
+        # the window's call, where it was born.  The stepping thread ran on,
+        # and the program into shutdown, about once in 15 runs of "step" on
+        # a loaded machine (gdb 15.1; master's code is the same).)
+        locking = gdb.parameter("scheduler-locking")
+        t.run("set scheduler-locking step")
+        try:
+            t.run(v)
+        finally:
+            t.run("set scheduler-locking " + locking)
         names = t.frame_names()
         t.check(names[0] in ("realm_gdb_test_stop", "realm_gdb_test_wait_for_debugger"),
                 "frame #0 after {}: {}".format(v, names[:3]))
