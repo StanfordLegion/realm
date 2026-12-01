@@ -1,4 +1,4 @@
-# Copyright 2025 Stanford University, NVIDIA Corporation
+# Copyright 2026 Stanford University, NVIDIA Corporation
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -140,6 +140,7 @@ list(
   key_value_store_test.cc
   deferred_alloc_test.cc
   logging_test.cc
+  timers_test.cc
 )
 if(REALM_USE_OPENMP AND NOT REALM_OPENMP_SYSTEM_RUNTIME)
   list(APPEND REALM_UNIT_TESTS openmp_threadpool_test.cc)

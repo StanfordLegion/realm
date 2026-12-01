@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -332,16 +332,29 @@ namespace Realm {
     b_zero = tb1;
 
 #ifdef DEBUG_REALM
-    // sanity-check
+    // sanity-check the conversions against the calibration points - with
+    //  slopes truncated to 32.32 fixed point, converting an interval of d
+    //  units is exact for d <= 2^31, but can be off by up to
+    //  round((d - 1) / 2^32) units beyond that (e.g. a fixed tsc frequency
+    //  above 2^31 Hz, or a calibration window stretched by a descheduled
+    //  thread)
     uint64_t tb3 = convert_forward_absolute(ta2);
     uint64_t ta3 = convert_reverse_absolute(tb2);
     int64_t db_plus = convert_forward_delta(a_delta);
     int64_t db_minus = convert_forward_delta(-((int64_t)a_delta));
     int64_t da_plus = convert_reverse_delta(b_delta);
     int64_t da_minus = convert_reverse_delta(-((int64_t)b_delta));
-    assert((ta2 == ta3) && (tb2 == tb3) && (db_plus == (int64_t)b_delta) &&
-           (-db_minus == (int64_t)b_delta) && (da_plus == (int64_t)a_delta) &&
-           (-da_minus == (int64_t)a_delta));
+    auto max_error = [](uint64_t d) -> uint64_t { return (((d - 1) >> 31) + 1) >> 1; };
+    auto within = [](uint64_t x, uint64_t expected, uint64_t tolerance) {
+      return ((x > expected) ? (x - expected) : (expected - x)) <= tolerance;
+    };
+    uint64_t a_tol = max_error(b_delta); // b_delta converted to a
+    uint64_t b_tol = max_error(a_delta); // a_delta converted to b
+    assert(within(ta3, ta2, a_tol) && within(tb3, tb2, b_tol) &&
+           within(uint64_t(db_plus), b_delta, b_tol) &&
+           within(uint64_t(-db_minus), b_delta, b_tol) &&
+           within(uint64_t(da_plus), a_delta, a_tol) &&
+           within(uint64_t(-da_minus), a_delta, a_tol));
 #endif
 
     return true;
