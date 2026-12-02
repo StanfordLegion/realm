@@ -3991,9 +3991,15 @@ namespace Realm {
     //  produced poisoned=0 with the value still in the reduction - and the
     //  owner and its subscribers could disagree about the same generation.
     //  Base aborted on this; round 2 made it quiet, which is the wrong
-    //  direction.  Detectable locally two ways: a value-carrying arrival is a
-    //  reduction arrival on any node, and the owner knows 'redop_id'.
-    if(poisoned && ((reduce_value_size > 0) || (redop_id != 0))) {
+    //  direction.
+    // Caught in THREE places, because no one of them sees every case.  Here on
+    //  the sender, where a value-carrying arrival is a reduction arrival on any
+    //  node and needs no lock to recognise.  Under 'mutex' below, where this
+    //  node's 'redop_id' is stable - reading it here instead raced the write in
+    //  BarrierTriggerMessage (N-12).  And at the OWNER on both report paths,
+    //  because a remote rank that has not yet learned 'redop_id' passes both of
+    //  the local tests (R5-07).
+    if(poisoned && (reduce_value_size > 0)) {
       log_barrier.fatal() << "poisoned precondition on a reduction barrier: " << me << "/"
                           << barrier_gen
                           << " - decision Q4 is implemented on the scalable path only;"
@@ -4095,6 +4101,18 @@ namespace Realm {
       //  entry point) stay on the legacy eager path.  A TIMESTAMPED ARRIVAL no
       //  longer disqualifies the scalable path: rule 8.1 gives it its own
       //  bypass of the tree instead.
+      // N-12 / R5-07: the locked read of 'redop_id'.  On the owner this is the
+      //  authoritative value, so it is also where a poisoned arrival on a
+      //  reduction barrier is caught locally.
+      if(poisoned && (redop_id != 0)) {
+        log_barrier.fatal() << "poisoned precondition on a reduction barrier: " << me
+                            << "/" << barrier_gen
+                            << " - decision Q4 is implemented on the scalable path"
+                            << " only; the reduction path cannot carry poison to the"
+                            << " result or to subscribers";
+        abort();
+      }
+
       const bool scalable_route =
           (redop_id == 0) && (reduce_value_size == 0) && (delta < 0);
 
@@ -4507,6 +4525,20 @@ namespace Realm {
       //  It is monotone, so it cannot go backwards and a duplicate costs
       //  nothing; doing it after would let the sticky bit be thrown away with a
       //  report whose COUNT was stale but whose poison was news.
+      // R5-07 - THE OWNER IS THE ONE NODE THAT KNOWS.  A remote rank that has
+      //  not yet learned 'redop_id' passes the sender-side test and reports a
+      //  poisoned arrival on the scalable path; accepting it here recorded
+      //  poison the legacy trigger notification cannot carry, leaving the owner
+      //  and its subscribers disagreeing about the same generation with nothing
+      //  said.  Same rule as the sender's, applied where the fact is known.
+      if(poisoned && (redop_id != 0)) {
+        log_barrier.fatal() << "poisoned precondition on a reduction barrier: " << me
+                            << "/" << report_gen << " from=" << from
+                            << " - decision Q4 is implemented on the scalable path"
+                            << " only; the reduction path cannot carry poison to the"
+                            << " result or to subscribers";
+        abort();
+      }
       if(poisoned) {
         g->poisoned = true;
       }
@@ -5282,6 +5314,20 @@ namespace Realm {
         Generation *g = get_generation_locked(arrival_gen);
         // decision Q4 - as on the report path, OR-ed in before anything can
         //  discard the message as stale
+        // R5-07 - THE OWNER IS THE ONE NODE THAT KNOWS.  A remote rank that has
+        //  not yet learned 'redop_id' passes the sender-side test and reports a
+        //  poisoned arrival on the scalable path; accepting it here recorded
+        //  poison the legacy trigger notification cannot carry, leaving the owner
+        //  and its subscribers disagreeing about the same generation with nothing
+        //  said.  Same rule as the sender's, applied where the fact is known.
+        if(poisoned && (redop_id != 0)) {
+          log_barrier.fatal() << "poisoned precondition on a reduction barrier: " << me
+                              << "/" << arrival_gen << " from=" << from
+                              << " - decision Q4 is implemented on the scalable path"
+                              << " only; the reduction path cannot carry poison to the"
+                              << " result or to subscribers";
+          abort();
+        }
         if(poisoned) {
           g->poisoned = true;
         }

@@ -130,6 +130,7 @@ enum
   DA_R,
   DA_REL,
   RL_WAITER,
+  RP_ARRIVE,
 };
 
 enum
@@ -2033,6 +2034,59 @@ static void run_gatherwaitonly(void)
   printf("gatherwaitonly: PASS\n");
 }
 
+////////////////////////////////////////////////////////////////////////
+// redpoison (R5-07)
+
+struct RpArgs {
+  Barrier b;
+};
+
+// The arriving rank has never seen a trigger for this barrier, so its own
+//  'redop_id' is still 0 and neither sender-side test can recognise a reduction
+//  barrier.  It arrives COUNT-ONLY, so there is no value to give it away either.
+static void rp_arrive(const void *data, size_t, const void *, size_t, Processor)
+{
+  const RpArgs &a = *static_cast<const RpArgs *>(data);
+  UserEvent e = UserEvent::create_user_event();
+  e.cancel();
+  a.b.arrive(1, e);
+}
+
+// R5-07 - A POISONED PRECONDITION ON A REDUCTION BARRIER MUST ABORT, and the
+//  owner is the only node that always knows it is one.  Without the owner-side
+//  test this run completes with the owner holding poisoned=1 and the
+//  subscribers holding poisoned=0 for the same generation, silently.
+static void run_redpoison(void)
+{
+  const int N = num_ranks();
+  int init = 0;
+  Barrier b = Barrier::create_barrier(N, REDOP_SUM, &init, sizeof(init));
+  printf("redpoison: N=%d - a remote count-only poisoned arrival on a reduction"
+         " barrier must abort the job\n",
+         N);
+  fflush(stdout);
+  RpArgs a{b};
+  // rank 2 if there is one: a non-owner that is not the owner's only child
+  Event e = cpu((N > 2) ? 2 : 1).spawn(RP_ARRIVE, &a, sizeof(a));
+  int one = 1;
+  b.arrive(1, Event::NO_EVENT, &one, sizeof(one));
+  for(int r = 1; r < N; r++) {
+    if(r != ((N > 2) ? 2 : 1)) {
+      arrive_on(r, b, 1);
+    }
+  }
+  e.wait();
+  if(!watch(b, "redpoison", 20)) {
+    printf("redpoison: no abort and no trigger\n");
+    exit(3);
+  }
+  // reaching here at all is the failure: the arrival should have killed the job
+  printf("redpoison: FAIL - the job survived a poisoned precondition on a"
+         " reduction barrier\n");
+  fflush(stdout);
+  exit(5);
+}
+
 // Each mode's smallest rank count that still reaches what it probes.  Below it
 //  the probe degenerates into a steady-state pass, which is worse than not
 //  running: it reports success having exercised nothing.
@@ -2062,6 +2116,7 @@ static const ModeInfo MODES[] = {
     {"shrinklatch", 8, "R5-01 subscriber-shrink convergence after all waiters stop"},
     {"gathercoalesce", 4, "R5-04b complete evidence survives a coalesced drain"},
     {"gatherwaitonly", 4, "R5-04c a declaration that drains empty is still answered"},
+    {"redpoison", 3, "R5-07 poisoned precondition on a reduction barrier aborts"},
 };
 
 static const ModeInfo *find_mode(const std::string &m)
@@ -2110,6 +2165,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_gathercoalesce();
   } else if(mode == "gatherwaitonly") {
     run_gatherwaitonly();
+  } else if(mode == "redpoison") {
+    run_redpoison();
   } else {
     printf("unknown mode %s\n", mode.c_str());
     exit(2);
@@ -2163,7 +2220,8 @@ int main(int argc, char **argv)
                {LD_OP, ld_op},
                {DA_R, da_r},
                {DA_REL, da_rel},
-               {RL_WAITER, rl_waiter}};
+               {RL_WAITER, rl_waiter},
+               {RP_ARRIVE, rp_arrive}};
   for(auto &t : tasks) {
     Processor::register_task_by_kind(Processor::LOC_PROC, false, t.id,
                                      CodeDescriptor(t.fn), ProfilingRequestSet())
