@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -825,13 +825,6 @@ namespace Realm {
     if(sched != nullptr)
       sched->wait_for_idle_workers();
   }
-
-  uint64_t LocalPythonProcessor::get_completed_work_count(void) const
-  {
-    return (sched != nullptr) ? sched->get_tasks_completed() : 0;
-  }
-
-  uint64_t LocalPythonProcessor::get_nop_work_count(void) const { return 1; }
 
   void LocalPythonProcessor::create_interpreter(void)
   {

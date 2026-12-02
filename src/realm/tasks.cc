@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -756,7 +756,7 @@ namespace Realm {
     , unassigned_worker_count(0)
     , idle_condvar(lock)
     , idle_waiters(0)
-    , tasks_completed(0)
+    , idle_epoch(0)
     , wcu_task_queues(this)
     , wcu_resume_queue(this)
     , bgworker_interrupt(false)
@@ -857,25 +857,30 @@ namespace Realm {
              (active_worker_count == cfg_max_active_workers));
     }
 
-    if((idle_waiters > 0) && (active_worker_count == unassigned_worker_count) &&
-       resumable_workers.empty()) {
+    if((idle_waiters > 0) && all_workers_idle_locked()) {
+      idle_epoch++;
       idle_condvar.broadcast();
     }
+  }
+
+  bool ThreadedTaskScheduler::all_workers_idle_locked(void) const
+  {
+    return (active_worker_count ==
+            unassigned_worker_count + static_cast<int>(spinning_workers.size())) &&
+           resumable_workers.empty();
   }
 
   void ThreadedTaskScheduler::wait_for_idle_workers(void)
   {
     AutoLock<FIFOMutex> al(lock);
+    if(all_workers_idle_locked())
+      return;
+    uint64_t start_epoch = idle_epoch;
     idle_waiters++;
-    while((active_worker_count > unassigned_worker_count) || !resumable_workers.empty()) {
+    while(!all_workers_idle_locked() && (idle_epoch == start_epoch)) {
       idle_condvar.wait();
     }
     idle_waiters--;
-  }
-
-  uint64_t ThreadedTaskScheduler::get_tasks_completed(void) const
-  {
-    return tasks_completed.load_acquire();
   }
 
   void ThreadedTaskScheduler::thread_blocking(Thread *thread)
@@ -897,13 +902,13 @@ namespace Realm {
     //  again
     if(ThreadLocal::scheduler_lock > 0) {
       log_sched.debug() << "thread w/ scheduler lock spinning: " << thread;
-      spinning_workers.insert(thread);
       while(true) {
         uint64_t old_work_counter = work_counter.read_counter();
         switch(thread->get_state()) {
         case Thread::STATE_READY:
         {
           log_sched.debug() << "thread w/ scheduler lock ready: " << thread;
+          spinning_workers.erase(thread);
           return;
         }
 
@@ -915,6 +920,7 @@ namespace Realm {
                                                      Thread::STATE_BLOCKED);
           if(!resuspended) {
             assert(thread->get_state() == Thread::STATE_READY);
+            spinning_workers.erase(thread);
             return;
           }
           break;
@@ -922,6 +928,11 @@ namespace Realm {
 
         case Thread::STATE_BLOCKED:
         {
+          if(spinning_workers.insert(thread).second && (idle_waiters > 0) &&
+             all_workers_idle_locked()) {
+            idle_epoch++;
+            idle_condvar.broadcast();
+          }
           // twiddle our thumbs until something happens
           wait_for_work(old_work_counter);
           break;
@@ -1225,7 +1236,6 @@ namespace Realm {
           lock.lock();
 
           worker_priorities.erase(Thread::self());
-          tasks_completed.fetch_add(1);
 
           // and we're back to being unassigned
           update_worker_count(0, +1);

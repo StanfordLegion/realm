@@ -1,4 +1,4 @@
-# Copyright 2025 Stanford University, NVIDIA Corporation
+# Copyright 2026 Stanford University, NVIDIA Corporation
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -539,6 +539,16 @@ add_integration_test(
 )
 target_link_libraries(shutdown_pending ${TEST_GPU_LIBS})
 set_tests_properties(shutdown_pending PROPERTIES TIMEOUT 60)
+add_test(
+  NAME shutdown_pending_copy_prof
+  COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:shutdown_pending> ${MPIEXEC_POSTFLAGS}
+          -ll:cpu 1 -ll:io 1 -ll:concurrent_io 2 -mode copy_prof_response
+)
+set_tests_properties(
+  shutdown_pending_copy_prof
+  PROPERTIES RESOURCE_LOCK "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>" TIMEOUT 60
+)
+list(APPEND _integ_extra_tests shutdown_pending_copy_prof)
 if(TEST_USE_GPU)
   if(REALM_USE_CUDA)
     set(_shutdown_gpu_ctxsync_flag -cuda:contextsync 0)
@@ -564,6 +574,12 @@ if(TEST_USE_GPU)
             -ll:cpu 1 -ll:gpu 1 -ll:bgwork 2 -mode gpu_followup_prof
   )
   add_test(
+    NAME shutdown_pending_gpu_chained_prof
+    COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:shutdown_pending> ${MPIEXEC_POSTFLAGS}
+            -ll:cpu 1 -ll:gpu 1 -ll:bgwork 2 ${_shutdown_gpu_ctxsync_flag}
+            -mode gpu_chained_prof -delay_ms 40
+  )
+  add_test(
     NAME shutdown_pending_gpu_callbacks
     COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:shutdown_pending> ${MPIEXEC_POSTFLAGS}
             -ll:cpu 1 -ll:gpu 1 -ll:bgwork 2 ${_shutdown_gpu_ctxsync_flag}
@@ -571,7 +587,8 @@ if(TEST_USE_GPU)
   )
   set_tests_properties(
     shutdown_pending_gpu_spin shutdown_pending_gpu_prof_response
-    shutdown_pending_gpu_followup_prof shutdown_pending_gpu_callbacks
+    shutdown_pending_gpu_followup_prof shutdown_pending_gpu_chained_prof
+    shutdown_pending_gpu_callbacks
     PROPERTIES RESOURCE_LOCK "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK};gpu>" TIMEOUT 60
   )
   list(
@@ -580,6 +597,7 @@ if(TEST_USE_GPU)
     shutdown_pending_gpu_spin
     shutdown_pending_gpu_prof_response
     shutdown_pending_gpu_followup_prof
+    shutdown_pending_gpu_chained_prof
     shutdown_pending_gpu_callbacks
   )
 endif()

@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -1668,7 +1668,7 @@ namespace Realm {
         current_trigger_op = op;
         current_trigger_op_gen = gen;
         if(Network::my_node_id == owner) {
-          get_runtime()->num_untriggered_events.fetch_add(1);
+          get_runtime()->record_untriggered_event();
         }
         return true;
       }
@@ -1876,7 +1876,7 @@ namespace Realm {
           assert(current_trigger_op_gen == gen_triggered);
           trigger_op_to_release = current_trigger_op;
           current_trigger_op = nullptr;
-          get_runtime()->num_untriggered_events.fetch_sub(1);
+          get_runtime()->record_triggered_event();
         }
 
         // update generation last, with a synchronization to make sure poisoned generation

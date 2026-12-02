@@ -26,14 +26,15 @@
 
 using namespace Realm;
 
+static_assert(alignof(AsyncWorkCounter) >= 64,
+              "AsyncWorkCounter should be cache-line aligned");
+
 TEST(AsyncWorkCounterTest, InitiallyZeroReturnsImmediately)
 {
   AsyncWorkCounter counter;
   EXPECT_EQ(counter.get_pending_count(), 0u);
-  EXPECT_EQ(counter.get_completed_count(), 0u);
   counter.wait_for_zero();
   EXPECT_EQ(counter.get_pending_count(), 0u);
-  EXPECT_EQ(counter.get_completed_count(), 0u);
 }
 
 TEST(AsyncWorkCounterTest, IncrementDecrementWithoutWaiter)
@@ -42,19 +43,15 @@ TEST(AsyncWorkCounterTest, IncrementDecrementWithoutWaiter)
   counter.increment();
   counter.increment();
   EXPECT_EQ(counter.get_pending_count(), 2u);
-  EXPECT_EQ(counter.get_completed_count(), 0u);
 
   counter.decrement();
   EXPECT_EQ(counter.get_pending_count(), 1u);
-  EXPECT_EQ(counter.get_completed_count(), 1u);
 
   counter.decrement();
   EXPECT_EQ(counter.get_pending_count(), 0u);
-  EXPECT_EQ(counter.get_completed_count(), 2u);
 
   counter.wait_for_zero();
   EXPECT_EQ(counter.get_pending_count(), 0u);
-  EXPECT_EQ(counter.get_completed_count(), 2u);
 }
 
 TEST(AsyncWorkCounterTest, WaiterBlocksUntilCompletionAndSeesWrites)
@@ -73,7 +70,6 @@ TEST(AsyncWorkCounterTest, WaiterBlocksUntilCompletionAndSeesWrites)
   // Happens-before from decrement() to wait_for_zero() must make payload visible.
   EXPECT_EQ(payload, 42);
   EXPECT_EQ(counter.get_pending_count(), 0u);
-  EXPECT_EQ(counter.get_completed_count(), 1u);
   worker.join();
 }
 
@@ -99,7 +95,6 @@ TEST(AsyncWorkCounterTest, IncrementWhileWaitingExtendsWait)
   counter.wait_for_zero();
   EXPECT_TRUE(second_done.load(std::memory_order_relaxed));
   EXPECT_EQ(counter.get_pending_count(), 0u);
-  EXPECT_EQ(counter.get_completed_count(), 2u);
   worker1.join();
 }
 
@@ -128,7 +123,75 @@ TEST(AsyncWorkCounterTest, MultipleConcurrentWaitersWakeCleanly)
 
   EXPECT_EQ(woken.load(std::memory_order_relaxed), NUM_WAITERS);
   EXPECT_EQ(counter.get_pending_count(), 0u);
-  EXPECT_EQ(counter.get_completed_count(), 1u);
+}
+
+TEST(AsyncWorkCounterTest, ReincrementAfterZeroDoesNotLoseWakeup)
+{
+  // Drives 1 -> 0 -> 1 -> 0 while a waiter is blocked so the reincrement
+  // lands after decrement() clears WAITER_BIT and broadcasts, before the
+  // woken waiter reacquires the mutex.  Without re-setting WAITER_BIT on
+  // every pass through the wait loop, the second decrement() never wakes
+  // the waiter and this test hangs.
+  AsyncWorkCounter counter;
+  constexpr int NUM_ROUNDS = 100;
+
+  for(int r = 0; r < NUM_ROUNDS; r++) {
+    counter.increment();
+    std::atomic<bool> waiter_started{false};
+    std::thread waiter([&] {
+      waiter_started.store(true, std::memory_order_release);
+      counter.wait_for_zero();
+    });
+
+    while(!waiter_started.load(std::memory_order_acquire))
+      std::this_thread::yield();
+    std::this_thread::sleep_for(std::chrono::microseconds(200));
+
+    // Back-to-back 1 -> 0 -> 1 so the reincrement wins the race against the
+    // woken waiter retaking the mutex.
+    counter.decrement();
+    counter.increment();
+
+    // Give the woken waiter time to observe 1 and go back to sleep.
+    std::this_thread::sleep_for(std::chrono::microseconds(200));
+
+    counter.decrement();
+    waiter.join();
+    EXPECT_EQ(counter.get_pending_count(), 0u);
+  }
+}
+
+TEST(AsyncWorkCounterTest, MultipleWaitersReincrementAfterZero)
+{
+  AsyncWorkCounter counter;
+  constexpr int NUM_ROUNDS = 25;
+  constexpr int NUM_WAITERS = 4;
+
+  for(int r = 0; r < NUM_ROUNDS; r++) {
+    counter.increment();
+    std::atomic<int> waiters_started{0};
+    std::vector<std::thread> waiters;
+    waiters.reserve(NUM_WAITERS);
+    for(int i = 0; i < NUM_WAITERS; i++) {
+      waiters.emplace_back([&] {
+        waiters_started.fetch_add(1, std::memory_order_release);
+        counter.wait_for_zero();
+      });
+    }
+
+    while(waiters_started.load(std::memory_order_acquire) < NUM_WAITERS)
+      std::this_thread::yield();
+    std::this_thread::sleep_for(std::chrono::microseconds(300));
+
+    counter.decrement();
+    counter.increment();
+    std::this_thread::sleep_for(std::chrono::microseconds(300));
+
+    counter.decrement();
+    for(std::thread &t : waiters)
+      t.join();
+    EXPECT_EQ(counter.get_pending_count(), 0u);
+  }
 }
 
 TEST(AsyncWorkCounterTest, HighContentionStress)
@@ -151,7 +214,46 @@ TEST(AsyncWorkCounterTest, HighContentionStress)
     for(std::thread &t : workers)
       t.join();
     EXPECT_EQ(counter.get_pending_count(), 0u);
-    EXPECT_EQ(counter.get_completed_count(),
-              static_cast<uint64_t>((r + 1) * WORKERS_PER_ROUND));
   }
+}
+
+TEST(LocalEventCountsTest, PackedPendingAndCompletedWraparound)
+{
+  // Verify the packed (completed << 32) | pending arithmetic used by
+  // RuntimeImpl::local_event_counts, including 32-bit completed wraparound.
+  constexpr uint64_t PENDING_MASK = RuntimeImpl::EVENT_COUNT_PENDING_MASK;
+  constexpr uint64_t COMPLETED_INC = RuntimeImpl::EVENT_COUNT_COMPLETED_INC;
+
+  atomic<uint64_t> counts(0);
+  counts.fetch_add(1);
+  counts.fetch_add(1);
+  uint64_t v = counts.load_acquire();
+  EXPECT_EQ(static_cast<uint32_t>(v & PENDING_MASK), 2u);
+  EXPECT_EQ(static_cast<uint32_t>(v >> 32), 0u);
+
+  counts.fetch_add_acqrel(COMPLETED_INC - 1);
+  v = counts.load_acquire();
+  EXPECT_EQ(static_cast<uint32_t>(v & PENDING_MASK), 1u);
+  EXPECT_EQ(static_cast<uint32_t>(v >> 32), 1u);
+
+  counts.fetch_add_acqrel(COMPLETED_INC - 1);
+  v = counts.load_acquire();
+  EXPECT_EQ(static_cast<uint32_t>(v & PENDING_MASK), 0u);
+  EXPECT_EQ(static_cast<uint32_t>(v >> 32), 2u);
+
+  // Start near UINT32_MAX in the upper 32 bits with pending = 2 and verify
+  // that wrapping completed across 2^32 does not corrupt pending.
+  counts.store((uint64_t(0xffffffffu) << 32) | 2u);
+  uint32_t before = static_cast<uint32_t>(counts.load_acquire() >> 32);
+  counts.fetch_add_acqrel(COMPLETED_INC - 1);
+  v = counts.load_acquire();
+  EXPECT_EQ(static_cast<uint32_t>(v & PENDING_MASK), 1u);
+  EXPECT_EQ(static_cast<uint32_t>(v >> 32), 0u);
+  EXPECT_EQ(static_cast<uint32_t>(v >> 32) - before, 1u);
+
+  counts.fetch_add_acqrel(COMPLETED_INC - 1);
+  v = counts.load_acquire();
+  EXPECT_EQ(static_cast<uint32_t>(v & PENDING_MASK), 0u);
+  EXPECT_EQ(static_cast<uint32_t>(v >> 32), 1u);
+  EXPECT_EQ(static_cast<uint32_t>(v >> 32) - before, 2u);
 }

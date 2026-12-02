@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -1013,17 +1013,6 @@ namespace Realm {
     {
       LocalTaskProcessor::wait_for_pending_tasks();
       gpu->pending_task_work.wait_for_zero();
-    }
-
-    uint64_t GPUProcessor::get_completed_work_count(void) const
-    {
-      return LocalTaskProcessor::get_completed_work_count() +
-             gpu->pending_task_work.get_completed_count();
-    }
-
-    uint64_t GPUProcessor::get_nop_work_count(void) const
-    {
-      return LocalTaskProcessor::get_nop_work_count() + 1;
     }
 
     GPUWorker::GPUWorker(void)
