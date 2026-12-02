@@ -311,7 +311,27 @@ namespace Realm {
     LockedMap<ReductionOpID, ReductionOpUntyped *> reduce_op_table;
     LockedMap<CustomSerdezID, CustomSerdezUntyped *> custom_serdez_table;
 
-    atomic<size_t> num_untriggered_events;
+    // Packed as (completed << 32) | pending:
+    //  - low 32 bits: locally-owned untriggered operation finish events
+    //    (bounded by ID::FMT_Event::gen_event_idx, <= 2^27 < 2^32)
+    //  - high 32 bits: monotonic mod-2^32 count of triggered operation finish events
+    static constexpr uint64_t EVENT_COUNT_PENDING_MASK = 0xffffffffULL;
+    static constexpr uint64_t EVENT_COUNT_COMPLETED_INC = uint64_t(1) << 32;
+    atomic<uint64_t> local_event_counts;
+
+    void record_untriggered_event(void)
+    {
+      uint64_t prev = local_event_counts.fetch_add(1);
+      assert((prev & EVENT_COUNT_PENDING_MASK) < EVENT_COUNT_PENDING_MASK);
+      (void)prev;
+    }
+
+    void record_triggered_event(void)
+    {
+      uint64_t prev = local_event_counts.fetch_add_acqrel(EVENT_COUNT_COMPLETED_INC - 1);
+      assert((prev & EVENT_COUNT_PENDING_MASK) > 0);
+      (void)prev;
+    }
     Node *nodes; // TODO: replace with std::vector<Node>
     size_t num_nodes;
 

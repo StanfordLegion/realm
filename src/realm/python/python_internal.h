@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -158,6 +158,8 @@ namespace Realm {
     virtual void start_threads(void);
 
     virtual void shutdown(void);
+
+    virtual void wait_for_pending_tasks(void);
 
     virtual void add_to_group(ProcessorGroupImpl *group);
 

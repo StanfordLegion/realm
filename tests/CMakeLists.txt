@@ -140,6 +140,7 @@ list(
   key_value_store_test.cc
   deferred_alloc_test.cc
   logging_test.cc
+  shutdown_flush_test.cc
 )
 if(REALM_USE_OPENMP AND NOT REALM_OPENMP_SYSTEM_RUNTIME)
   list(APPEND REALM_UNIT_TESTS openmp_threadpool_test.cc)
@@ -572,6 +573,75 @@ add_integration_test(
   test_profiling "${REALM_TEST_DIR}/test_profiling.cc"
   "$<$<BOOL:TEST_USE_GPU>:${REALM_TEST_DIR}/test_profiling_gpu.cu>"
 )
+set(shutdown_pending_ARGS -ll:cpu 1 -ll:io 1 -ll:concurrent_io 2 -mode io)
+add_integration_test(
+  shutdown_pending "${REALM_TEST_DIR}/shutdown_pending.cc"
+  "$<$<BOOL:TEST_USE_GPU>:${REALM_TEST_DIR}/shutdown_pending_gpu.cu>"
+)
+target_link_libraries(shutdown_pending ${TEST_GPU_LIBS})
+set_tests_properties(shutdown_pending PROPERTIES TIMEOUT 60)
+add_test(
+  NAME shutdown_pending_copy_prof
+  COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:shutdown_pending> ${MPIEXEC_POSTFLAGS}
+          -ll:cpu 1 -ll:io 1 -ll:concurrent_io 2 -mode copy_prof_response
+)
+set_tests_properties(
+  shutdown_pending_copy_prof
+  PROPERTIES RESOURCE_LOCK "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>" TIMEOUT 60
+)
+list(APPEND _integ_extra_tests shutdown_pending_copy_prof)
+if(TEST_USE_GPU)
+  if(REALM_USE_CUDA)
+    set(_shutdown_gpu_ctxsync_flag -cuda:contextsync 0)
+    set(_shutdown_gpu_cb_flag -cuda:callbacks 1)
+  else()
+    set(_shutdown_gpu_ctxsync_flag -hip:contextsync 0)
+    set(_shutdown_gpu_cb_flag -hip:callbacks 1)
+  endif()
+  add_test(
+    NAME shutdown_pending_gpu_spin
+    COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:shutdown_pending> ${MPIEXEC_POSTFLAGS}
+            -ll:cpu 1 -ll:gpu 1 -ll:bgwork 2 ${_shutdown_gpu_ctxsync_flag} -mode gpu_spin
+  )
+  add_test(
+    NAME shutdown_pending_gpu_prof_response
+    COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:shutdown_pending> ${MPIEXEC_POSTFLAGS}
+            -ll:cpu 1 -ll:gpu 1 -ll:bgwork 2 ${_shutdown_gpu_ctxsync_flag}
+            -mode gpu_prof_response
+  )
+  add_test(
+    NAME shutdown_pending_gpu_followup_prof
+    COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:shutdown_pending> ${MPIEXEC_POSTFLAGS}
+            -ll:cpu 1 -ll:gpu 1 -ll:bgwork 2 -mode gpu_followup_prof
+  )
+  add_test(
+    NAME shutdown_pending_gpu_chained_prof
+    COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:shutdown_pending> ${MPIEXEC_POSTFLAGS}
+            -ll:cpu 1 -ll:gpu 1 -ll:bgwork 2 ${_shutdown_gpu_ctxsync_flag}
+            -mode gpu_chained_prof -delay_ms 40
+  )
+  add_test(
+    NAME shutdown_pending_gpu_callbacks
+    COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:shutdown_pending> ${MPIEXEC_POSTFLAGS}
+            -ll:cpu 1 -ll:gpu 1 -ll:bgwork 2 ${_shutdown_gpu_ctxsync_flag}
+            ${_shutdown_gpu_cb_flag} -mode gpu_spin
+  )
+  set_tests_properties(
+    shutdown_pending_gpu_spin shutdown_pending_gpu_prof_response
+    shutdown_pending_gpu_followup_prof shutdown_pending_gpu_chained_prof
+    shutdown_pending_gpu_callbacks
+    PROPERTIES RESOURCE_LOCK "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK};gpu>" TIMEOUT 60
+  )
+  list(
+    APPEND
+    _integ_extra_tests
+    shutdown_pending_gpu_spin
+    shutdown_pending_gpu_prof_response
+    shutdown_pending_gpu_followup_prof
+    shutdown_pending_gpu_chained_prof
+    shutdown_pending_gpu_callbacks
+  )
+endif()
 add_integration_test(
   memspeed "${REALM_TEST_DIR}/memspeed.cc"
   "$<$<BOOL:TEST_USE_GPU>:${REALM_TEST_DIR}/memspeed_gpu.cu>"

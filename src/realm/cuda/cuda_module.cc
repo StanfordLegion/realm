@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -670,6 +670,7 @@ namespace Realm {
 
     void GPUWorkFence::mark_finished(bool successful)
     {
+      GPU *my_gpu = gpu;
       if(op->wants_gpu_work_start()) {
         if(cupti_api_initialized && CUPTI_HAS_FNPTR(cuptiActivityFlushAll)) {
           // Flush all the activities for this so we can retrieve them now
@@ -679,6 +680,7 @@ namespace Realm {
         }
       }
       AsyncWorkItem::mark_finished(successful);
+      my_gpu->pending_task_work.decrement();
     }
 
     void GPUWorkFence::request_cancellation(void)
@@ -709,8 +711,9 @@ namespace Realm {
     ////////////////////////////////////////////////////////////////////////
     //
     // class GPUWorkStart
-    GPUWorkStart::GPUWorkStart(Realm::Operation *op)
+    GPUWorkStart::GPUWorkStart(GPU *_gpu, Realm::Operation *op)
       : Realm::Operation::AsyncWorkItem(op)
+      , gpu(_gpu)
     {}
 
     void GPUWorkStart::print(std::ostream &os) const { os << "GPUWorkStart"; }
@@ -727,8 +730,10 @@ namespace Realm {
 
     void GPUWorkStart::mark_gpu_work_start()
     {
+      GPU *my_gpu = gpu;
       op->mark_gpu_work_start();
       mark_finished(true);
+      my_gpu->pending_task_work.decrement();
     }
 
     /*static*/ void GPUWorkStart::cuda_start_callback(CUstream stream, CUresult res,
@@ -1055,8 +1060,9 @@ namespace Realm {
             CUPTI_EXTERNAL_CORRELATION_KIND_CUSTOM2, finish_event.id));
       } else if(task->wants_gpu_work_start()) {
         // event to record the GPU start time for the task, if requested
-        GPUWorkStart *start = new GPUWorkStart(task);
+        GPUWorkStart *start = new GPUWorkStart(gpu, task);
         task->add_async_work_item(start);
+        gpu->pending_task_work.increment();
         start->enqueue_on_stream(s);
       }
       return fence;
@@ -1112,6 +1118,7 @@ namespace Realm {
         gpu->event_pool.return_event(e);
       }
 
+      gpu->pending_task_work.increment();
       if((ThreadLocal::context_sync_required > 0) ||
          ((ThreadLocal::context_sync_required < 0) &&
           gpu->module->config->cfg_task_context_sync)) {
@@ -1558,6 +1565,12 @@ namespace Realm {
 
       // shut down threads/scheduler
       LocalTaskProcessor::shutdown();
+    }
+
+    void GPUProcessor::wait_for_pending_tasks(void)
+    {
+      LocalTaskProcessor::wait_for_pending_tasks();
+      gpu->pending_task_work.wait_for_zero();
     }
 
     GPUWorker::GPUWorker(void)
@@ -2421,6 +2434,7 @@ namespace Realm {
 
     GPU::~GPU(void)
     {
+      assert(pending_task_work.get_pending_count() == 0);
       push_context();
 
       // Free up all the allocations for this GPU

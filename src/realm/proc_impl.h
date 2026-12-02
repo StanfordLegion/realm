@@ -47,6 +47,63 @@ namespace Realm {
     extern thread_local int scheduler_lock;
   }; // namespace ThreadLocal
 
+  // Tracks asynchronous in-flight work items whose completion happens
+  //  outside a processor's scheduler worker thread (e.g. GPUWorkFence).
+  //  The MSB encodes whether a waiter is sleeping so normal increment /
+  //  decrement traffic is lock-free.
+  class REALM_INTERNAL_API_EXTERNAL_LINKAGE AsyncWorkCounter {
+  public:
+    AsyncWorkCounter(void)
+      : state(0)
+      , condvar(mutex)
+    {}
+
+    void increment(void) { state.fetch_add(1); }
+
+    void decrement(void)
+    {
+      size_t prev = state.fetch_sub_acqrel(1);
+      assert((prev & ~WAITER_BIT) > 0);
+      if(prev == (WAITER_BIT | 1)) {
+        AutoLock<> al(mutex);
+        size_t expected = WAITER_BIT;
+        if(state.compare_exchange(expected, 0))
+          condvar.broadcast();
+      }
+    }
+
+    void wait_for_zero(void)
+    {
+      if(state.load_acquire() == 0)
+        return;
+
+      AutoLock<> al(mutex);
+      while(true) {
+        size_t cur = state.fetch_or_acqrel(WAITER_BIT);
+        if((cur & ~WAITER_BIT) == 0) {
+          size_t expected = WAITER_BIT;
+          if(state.compare_exchange(expected, 0)) {
+            condvar.broadcast();
+            return;
+          }
+          continue;
+        }
+        condvar.wait();
+      }
+    }
+
+    size_t get_pending_count(void) const { return state.load_acquire() & ~WAITER_BIT; }
+
+  private:
+    static constexpr size_t WAITER_BIT = size_t(1) << (sizeof(size_t) * 8 - 1);
+    static constexpr size_t CACHE_LINE_SIZE = 64;
+    // Isolate state on its own cache line to avoid false sharing with
+    //  adjacent hot atomics (e.g. GPU::next_task_stream / next_d2d_stream).
+    alignas(CACHE_LINE_SIZE) atomic<size_t> state;
+    alignas(CACHE_LINE_SIZE) Mutex mutex;
+    Mutex::CondVar condvar;
+  };
+
   class REALM_INTERNAL_API_EXTERNAL_LINKAGE
       ProcessorImpl { // needed by librealm_kokkos.so
   public:
@@ -68,6 +125,10 @@ namespace Realm {
 
     // blocks until things are cleaned up
     virtual void shutdown(void);
+
+    // blocks until any tasks actively executing or completing asynchronously
+    //  on this processor have finished (used during shutdown flush)
+    virtual void wait_for_pending_tasks(void);
 
     virtual void add_to_group(ProcessorGroupImpl *group) = 0;
 
@@ -160,6 +221,8 @@ namespace Realm {
 
     // blocks until things are cleaned up
     virtual void shutdown(void);
+
+    virtual void wait_for_pending_tasks(void);
 
     virtual void add_to_group(ProcessorGroupImpl *group);
 

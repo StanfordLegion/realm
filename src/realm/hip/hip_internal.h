@@ -124,7 +124,7 @@ namespace Realm {
 
     class GPUWorkFence : public Realm::Operation::AsyncWorkItem {
     public:
-      GPUWorkFence(Realm::Operation *op);
+      GPUWorkFence(GPU *_gpu, Realm::Operation *op);
 
       virtual void mark_finished(bool successful);
 
@@ -142,11 +142,12 @@ namespace Realm {
 
     protected:
       static void cuda_callback(hipStream_t stream, hipError_t res, void *data);
+      GPU *gpu = nullptr;
     };
 
     class GPUWorkStart : public Realm::Operation::AsyncWorkItem {
     public:
-      GPUWorkStart(Realm::Operation *op);
+      GPUWorkStart(GPU *_gpu, Realm::Operation *op);
 
       virtual void request_cancellation(void) { return; };
 
@@ -158,6 +159,7 @@ namespace Realm {
 
     protected:
       static void cuda_start_callback(hipStream_t stream, hipError_t res, void *data);
+      GPU *gpu = nullptr;
     };
 
     // a class that represents a HIP stream and work associated with
@@ -408,6 +410,9 @@ namespace Realm {
       atomic<unsigned> next_task_stream = atomic<unsigned>(0);
       atomic<unsigned> next_d2d_stream = atomic<unsigned>(0);
 
+      // tracks in-flight GPUWorkFence/GPUWorkStart items for tasks executed on this GPU
+      AsyncWorkCounter pending_task_work;
+
       GPUEventPool event_pool;
 
       // this can technically be different in each context (but probably isn't
@@ -449,6 +454,8 @@ namespace Realm {
                                  const ByteArrayRef &user_data);
 
       virtual void shutdown(void);
+
+      virtual void wait_for_pending_tasks(void);
 
     protected:
       virtual void execute_task(Processor::TaskFuncID func_id,
