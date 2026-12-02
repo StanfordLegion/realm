@@ -2319,8 +2319,10 @@ namespace Realm {
       host_to_device_streams.resize(hd_streams_per_dir, nullptr);
       device_to_host_streams.resize(hd_streams_per_dir, nullptr);
       for(unsigned k = 0; k < hd_streams_per_dir; k++) {
-        host_to_device_streams[k] = new GPUStream(this, worker);
-        device_to_host_streams[k] = new GPUStream(this, worker);
+        host_to_device_streams[k] =
+            new GPUStream(this, worker, module->config->cfg_dma_stream_priority);
+        device_to_host_streams[k] =
+            new GPUStream(this, worker, module->config->cfg_dma_stream_priority);
       }
 
       CUdevice dev;
@@ -2418,7 +2420,7 @@ namespace Realm {
       device_to_device_streams.resize(module->config->cfg_d2d_streams, 0);
       for(unsigned i = 0; i < module->config->cfg_d2d_streams; i++) {
         device_to_device_streams[i] =
-            new GPUStream(this, worker, module->config->cfg_d2d_stream_priority);
+            new GPUStream(this, worker, module->config->cfg_dma_stream_priority);
       }
 
       // Create peer_to_peer streams for all our known devices.  This isolates the DMA
@@ -2434,7 +2436,7 @@ namespace Realm {
         if(gpu_info->index != info->index) {
           for(unsigned k = 0; k < p2p_streams_per_peer; k++) {
             peer_to_peer_streams[(gpu_info->index * p2p_streams_per_peer) + k] =
-                new GPUStream(this, worker);
+                new GPUStream(this, worker, module->config->cfg_dma_stream_priority);
           }
         }
       }
@@ -2842,7 +2844,7 @@ namespace Realm {
           .add_option_int("-ll:d2d_streams", cfg_d2d_streams)
           .add_option_int("-ll:p2p_streams", cfg_p2p_streams)
           .add_option_int("-ll:hd_streams", cfg_hd_streams)
-          .add_option_int("-ll:d2d_priority", cfg_d2d_stream_priority)
+          .add_option_int("-ll:dma_stream_priority", cfg_dma_stream_priority)
           .add_option_int("-ll:gpuworkthread", cfg_use_worker_threads)
           .add_option_int("-ll:gpuworker", cfg_use_shared_worker)
           .add_option_int("-ll:pin", cfg_pin_sysmem)
@@ -3101,8 +3103,8 @@ namespace Realm {
           ModuleConfig::property<&CudaModuleConfig::cfg_d2d_streams>("d2d_streams"),
           ModuleConfig::property<&CudaModuleConfig::cfg_p2p_streams>("p2p_streams"),
           ModuleConfig::property<&CudaModuleConfig::cfg_hd_streams>("hd_streams"),
-          ModuleConfig::property<&CudaModuleConfig::cfg_d2d_stream_priority>(
-              "d2d_stream_priority"),
+          ModuleConfig::property<&CudaModuleConfig::cfg_dma_stream_priority>(
+              "dma_stream_priority"),
           ModuleConfig::property<&CudaModuleConfig::cfg_use_worker_threads>(
               "use_worker_threads"),
           ModuleConfig::property<&CudaModuleConfig::cfg_use_shared_worker>(
@@ -4616,7 +4618,8 @@ namespace Realm {
             // do we have a stream for this target?
             if(gpu->cudaipc_streams.count(sender) == 0) {
               AutoGPUContext ag(gpu);
-              gpu->cudaipc_streams[sender] = new GPUStream(gpu, gpu->worker);
+              gpu->cudaipc_streams[sender] = new GPUStream(
+                  gpu, gpu->worker, gpu->module->config->cfg_dma_stream_priority);
             }
           } else {
             log_cudaipc.info("Unable to import given memory from sender %u",
