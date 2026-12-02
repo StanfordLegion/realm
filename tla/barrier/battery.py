@@ -111,10 +111,12 @@ ARRIVAL = [
   #  guard, which is what it tests.
   [("                      live == (dk > m.epoch) /\\ (myEpoch[m.to] <= m.epoch)",
     "                      live == (dk > 0) /\\ (myEpoch[m.to] <= m.epoch)")]),
- ("R3-06: stale invalidation unparks newer deferred plan", "Plan4Tiny.cfg", "MCPlan4Tiny", "CATCH",
-  [("                      live == (dk > m.epoch) /\\ (myEpoch[m.to] <= m.epoch)",
-    "                      live == (dk > m.epoch)")],
-  {"ReachableWhileHolding"}),
+ # R5-13: a row that applied the SAME edit as "unparks a newer plan" above,
+ #  under a name claiming it covered the DEFERRED guard as well.  It did not -
+ #  identical mutations cannot test different guards - and the dk conjunct it
+ #  was supposed to reach is already covered by the "dk > 0" row above it.
+ #  Removed rather than renamed: two names for one mutation inflate what the
+ #  battery looks like it checks.
  ("R2-09: stale invalidation clears live newer curPlan", "Plan4Tiny.cfg", "MCPlan4Tiny", "CATCH",
   [("                                     ELSE IF myEpoch[m.to] > m.epoch THEN curPlan\n", "")],
   {"ReachableWhileHolding"}),
@@ -378,6 +380,15 @@ VALVE = [
   "ValveSlack.cfg", "MCValveSlack", "CATCH",
   [("                        /\\ (newTsTot + SubQ(myEpoch[Owner], Owner) > expected[m.gen])",
     "                        /\\ FALSE")]),
+ # R5-05 - the fork's ONLY scenario handed no handle to anybody, so
+ #  ArriveOnGivenHandle was unreachable and its missing frame variable could not
+ #  bite.  MCGivenValve reaches it.  The mutation drops the handle's causal
+ #  timestamp, which is what the gate is made of: without this row the scenario
+ #  would prove only that the fork still parses.
+ ("given handle arrives without its causal timestamp",
+  "GivenValve.cfg", "MCGivenValve", "CATCH",
+  [("                      ts |-> a.ts, local_ts |-> 0,",
+    "                      ts |-> 0, local_ts |-> 0,")]),
  # T4-03b - the OTHER half of the same valve: the switch-time over_slack test
  #  in Trigger's deviant audit.  The receipt row above only covers the case
  #  where the bypassed arrival lands AFTER the plan installs; this one covers
@@ -433,9 +444,15 @@ def depth_of(out):
     return d
 
 
+# A run that did not finish.  It is NOT a catcher - nothing was found - but it
+#  is also NOT clean, and conflating it with clean is what let an ERRORed
+#  control pass the gate below and report as OK (R5-13).
+ERRORED = "ERROR"
+
+
 def classify(out, rc, err):
     """Return (verdict, catcher).  'catcher' is the invariant name, "deadlock",
-    or None."""
+    ERRORED for a run that did not finish, or None for a clean run."""
     # NOTE the 'Error:' prefix: grepping for the bare 'Invariant ... is
     #  violated' misses it, which once degraded every verdict to a fallback.
     if "Error: Invariant" in out:
@@ -452,7 +469,7 @@ def classify(out, rc, err):
     #  and it used to fall through to a bare string that a startswith("caught")
     #  test read as a pass.  The exit status and stderr say which.
     tail = (err or "").strip().splitlines()
-    return ("ERROR rc=%s %s" % (rc, tail[-1][:80] if tail else "no stderr"), None)
+    return ("ERROR rc=%s %s" % (rc, tail[-1][:80] if tail else "no stderr"), ERRORED)
 
 
 def run_tlc(specfile, spec, cfg, module, timeout):
@@ -476,7 +493,7 @@ def run_tlc(specfile, spec, cfg, module, timeout):
             if isinstance(out, bytes):
                 out = out.decode("utf-8", "replace")
             v, catcher = classify(out, "timeout", "")
-            if catcher is not None:
+            if (catcher is not None) and (catcher != ERRORED):
                 return (v, catcher)   # it found something before it ran out
             return ("bounded clean to depth %d (%ds)" % (depth_of(out), timeout),
                     None)
@@ -507,6 +524,8 @@ def control(specfile, cfg, module):
 def run_row(specfile, name, cfg, module, expect, edits, allowed=None):
     cv, ccatch = control(specfile, cfg, module)
     if ccatch is not None:
+        # includes ERRORED: a control that did not finish has not shown the
+        #  scenario healthy, so nothing a mutation of it reports means anything
         return ("CTRL", "control run is not clean: " + cv)
     spec = open(os.path.join(HERE, specfile)).read()
     for old, new in edits:
@@ -528,9 +547,32 @@ def run_row(specfile, name, cfg, module, expect, edits, allowed=None):
     return ("OK" if v == "not caught" else "XX", v + " (expected benign)")
 
 
+def check_no_duplicate_rows():
+    """R5-13: two rows applying the SAME edit to the same scenario cannot be
+    testing two different guards, however they are named - they just make the
+    battery look like it checks more than it does.  Refuse to run instead."""
+    seen = {}
+    bad = 0
+    for suite, (specfile, rows) in SUITES.items():
+        for row in rows:
+            key = (specfile, row[1], row[2], repr(row[4]))
+            if key in seen:
+                print("  DUPLICATE MUTATION on %s / %s:" % (row[2], row[1]))
+                print("      %s" % seen[key])
+                print("      %s" % row[0])
+                bad += 1
+            else:
+                seen[key] = row[0]
+    return bad
+
+
 def main():
     which = sys.argv[1] if len(sys.argv) > 1 else "all"
     names = list(SUITES) if which == "all" else [which]
+    dups = check_no_duplicate_rows()
+    if dups:
+        print("battery: %d DUPLICATE ROW(S) - refusing to run" % dups)
+        return 1
     failures = 0
     for suite in names:
         specfile, rows = SUITES[suite]

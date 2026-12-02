@@ -1035,9 +1035,14 @@ ArriveOnGivenHandle(a, g) ==
                            \/ /\ gsub < SubQCur(gn)
                               /\ UNCHANGED << msgs, reportedUp >>
                         /\ UNCHANGED flushing
+    \* R5-05: 'alterVars' rather than spelling the alteration variables out.
+    \*  This action was copied from the production spec, whose variable set has
+    \*  no 'tsSeenBypassing' - so the copy left it unspecified and TLC rejected
+    \*  every successor state the moment a given-handle arrival was reachable.
+    \*  Naming the tuple is what stops the next added variable doing it again.
     /\ UNCHANGED << childAcc, curPlan, myEpoch, invalEpoch, deferEpoch,
-                    ownerAcc, watermark, triggered,
-                    expected, appliedTs, unaltered, myTs, tsAcc >>
+                    ownerAcc, watermark, triggered >>
+    /\ UNCHANGED alterVars
 
 (***************************************************************************)
 (* ACTION 8 - a timestamped arrival reaches the owner.  THE GATE: it cannot *)

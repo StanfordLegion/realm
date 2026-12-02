@@ -14,6 +14,7 @@
 # limitations under the License.
 
 # TLC working directories and downloaded tooling
+__pycache__/
 states/
 jtmp/
 tla2tools.jar
