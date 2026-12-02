@@ -240,8 +240,8 @@ void top_level_task(const void *args, size_t arglen, const void *userdata, size_
       ASSERT_REALM(gpu_config->get_property("uvmem", uvm_mem_size));
       assert(uvm_mem_size == TestConfig::uvm_mem_size);
       unsigned host_copy_blocks_per_sm = 0;
-      ASSERT_REALM(cuda_config->get_property("host_copy_blocks_per_sm",
-                                             host_copy_blocks_per_sm));
+      ASSERT_REALM(
+          cuda_config->get_property("host_copy_blocks_per_sm", host_copy_blocks_per_sm));
       assert(host_copy_blocks_per_sm == TestConfig::host_copy_blocks_per_sm);
     }
     ASSERT_REALM(gpu_config->get_property("use_dynamic_fb", use_dynamic_fb));
