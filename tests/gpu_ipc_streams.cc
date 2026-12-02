@@ -251,7 +251,10 @@ int main(int argc, char **argv)
   Machine::ProcessorQuery roots(Machine::get_machine());
   roots.only_kind(Processor::LOC_PROC);
   for(auto proc : roots) {
-    if(int(proc.address_space()) == root_rank) { root = proc; break; }
+    if(int(proc.address_space()) == root_rank) {
+      root = proc;
+      break;
+    }
   }
   assert(root.exists());
   rt.collective_spawn(root, TOP, nullptr, 0);

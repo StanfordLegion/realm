@@ -1418,12 +1418,12 @@ namespace Realm {
       assert(dim >= 1);
 
       GPUFuncInfo func_info = multifield_optimized
-                                 ? multi_batch_affine_kernels[dim - 1][log_elem_size]
-                                 : batch_affine_kernels[dim - 1][log_elem_size];
+                                  ? multi_batch_affine_kernels[dim - 1][log_elem_size]
+                                  : batch_affine_kernels[dim - 1][log_elem_size];
       // The kernel loops over the copy, so reducing the grid still covers every element.
       if(max_blocks != 0) {
-        func_info.occ_num_blocks = static_cast<int>(
-            std::min<uint64_t>(func_info.occ_num_blocks, max_blocks));
+        func_info.occ_num_blocks =
+            static_cast<int>(std::min<uint64_t>(func_info.occ_num_blocks, max_blocks));
       }
       launch_kernel(func_info, copy_info, volume, stream);
     }

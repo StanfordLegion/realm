@@ -121,7 +121,7 @@ namespace TestConfig {
   size_t load_spin = 1000;     // arithmetic iterations per thread
   size_t load_wave = 2;        // measured copies per wave of load tasks
   size_t load_delay_us = 1000; // delay between launching a wave and the first copy
-};                             // namespace TestConfig
+}; // namespace TestConfig
 
 // ---------------------------------------------------------------------------
 // copy shapes
