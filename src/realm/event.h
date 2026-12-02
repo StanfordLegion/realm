@@ -357,10 +357,14 @@ namespace Realm {
      * rather than lost. The arrival still counts; refusing to count it would
      * hang the barrier instead of poisoning it.
      *
-     * Two arrivals cannot carry poison and are the exceptions: one on a
-     * reduction barrier (see below, it aborts), and one with a count of zero,
-     * which takes an older internal path that has no room for the bit. Avoid
-     * arrive(0, poisoned_event) if you rely on poison propagating.
+     * A COUNT OF ZERO DOES NOTHING. It satisfies no arrival, so `wait_on` gates
+     * nothing, a poisoned `wait_on` poisons nothing, and any `reduce_value` is
+     * discarded. The call returns without contacting the barrier at all, and
+     * logs a warning: nothing in Realm needs a zero-count arrival, so one is
+     * much more likely to be a miscomputed count than a deliberate no-op.
+     *
+     * The one arrival that cannot carry poison is an arrival on a REDUCTION
+     * barrier, which aborts instead (see below).
      *
      * A barrier can retain a limited number of poisoned generations - 16 by
      * default. Poisoning one more aborts the process with a message naming the

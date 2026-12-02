@@ -126,6 +126,24 @@ namespace Realm {
                        const void *reduce_value /*= 0*/,
                        size_t reduce_value_size /*= 0*/) const
   {
+    // D3 - A ZERO COUNT DOES NOTHING, whatever else the call carries.  It
+    //  satisfies no arrival, so there is nothing for a precondition to gate and
+    //  nothing to report; returning here is what makes that uniform, rather than
+    //  depending on which of the three arrival paths the call would have taken.
+    //  A deferred zero-count arrival can therefore never land after its
+    //  generation has triggered, because it is never sent.
+    if(count == 0) {
+      // Nothing in Realm asks for a zero-count arrival, so one is far more
+      //  likely to be a miscomputed count than a deliberate no-op.  Say so:
+      //  silently doing nothing is how such a bug stays hidden.
+      if(log_barrier.want_warning()) {
+        log_barrier.warning() << "ignoring barrier arrive() with a count of zero: "
+                              << *this << " (it satisfies no arrival; any precondition"
+                              << " and reduction value are discarded)";
+      }
+      return;
+    }
+
     // arrival uses the timestamp stored in this barrier object
     BarrierImpl *impl = get_runtime()->get_barrier_impl(*this);
     // R4-02: 'delta' is a NEGATIVE int, so a count above INT_MAX would wrap to a
