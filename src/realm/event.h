@@ -379,6 +379,18 @@ namespace Realm {
      * not carried on that path, so the alternative would be a result that
      * silently includes a value from a producer that failed.
      *
+     * ONE NODE'S ARRIVALS FOR ONE GENERATION HAVE A CEILING, counting every
+     * arrival that node makes for that generation however many calls it takes.
+     * It is about 1.4e14 (2^47) on a standard build, which is roughly 39 hours
+     * of arrivals at a billion per second from a single rank. Exceeding it is a
+     * fatal error naming the limit.
+     *
+     * The number is derived, not chosen: the owner sums one count per node into
+     * a signed 64-bit total, and a job has at most 2^NODE_FIELD_WIDTH nodes
+     * (`ID::NODE_FIELD_WIDTH`, 16 by default, so ~65k ranks), so the ceiling is
+     * INT64_MAX >> NODE_FIELD_WIDTH. Building Realm with a wider node-id field
+     * to support more ranks lowers this ceiling by the same number of bits.
+     *
      * A COUNT ABOVE INT_MAX IS ONLY ALLOWED WITHOUT A VALUE. Any count is fine
      * on its own - it is sent in pieces. But `reduce_value` is applied once per
      * CALL, not once per arrival, so the pieces cannot each carry it and the

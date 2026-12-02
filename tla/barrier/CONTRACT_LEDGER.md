@@ -68,6 +68,7 @@ nobody agreed to.
 | D4 | At most 16 poisoned generations; beyond that, abort naming the limit | `poisoncap` (16 passes, 17 aborts), ctest `barrier_regression_poisoncap_overflow` | held |
 | D5 | `REALM_BARRIER_POISON_LIMIT` raises the cap, and requires rebuilding Realm | review's `poison32` run (32 passes, 33 aborts) | named - not in-tree |
 | D6 | A count above `INT_MAX` WITH a reduction value aborts | none in-tree | **GAP** - the reviewer's `redbig` covers it |
+| D7 | One node's arrivals for one generation stay below `INT64_MAX >> ID::NODE_FIELD_WIDTH` (~2^47 by default); the ceiling moves with the node-id width | none in-tree | **GAP** - reachable only by a program making ~1.4e14 arrivals |
 
 ## What this exposes
 

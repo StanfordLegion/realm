@@ -572,6 +572,14 @@ namespace Realm {
 #define REALM_BARRIER_POISON_LIMIT 16
 #endif
     static constexpr int POISONED_GENERATION_LIMIT = REALM_BARRIER_POISON_LIMIT;
+
+    // R5-03 - THE MOST ARRIVALS ONE NODE MAY MAKE FOR ONE GENERATION.  The
+    //  owner sums one count per node into a signed 64-bit total, and a job has
+    //  at most 2^NODE_FIELD_WIDTH nodes, so reserving that many bits leaves
+    //  this much each and the sum still fits.  DERIVED on purpose: widening the
+    //  node-id field narrows this in step, with no second place to update.
+    static constexpr uint64_t MAX_PER_NODE_ARRIVALS =
+        static_cast<uint64_t>(INT64_MAX) >> ID::NODE_FIELD_WIDTH;
     atomic<int> num_poisoned_generations = atomic<int>(0);
     gen_t *poisoned_generations = nullptr;
 

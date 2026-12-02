@@ -1270,8 +1270,13 @@ namespace Realm {
         //  per-entry overflow test, and skips that test entirely for a node in
         //  ts_bypass_nodes - so an unbounded entry there is an int64 overflow
         //  inside the function this decoder exists to protect (adversarial
-        //  review).  Node ids are below 2^16, so this leaves ample headroom.
-        if(count > (static_cast<uint64_t>(INT64_MAX) >> 16)) {
+        //  review).
+        // R5-03: the bound is DERIVED, not chosen.  A job has at most
+        //  2^NODE_FIELD_WIDTH nodes, so reserving that many bits of the int64
+        //  leaves this much per node and the sum still fits.  Widening
+        //  ID::NODE_FIELD_WIDTH narrows this automatically, which is the
+        //  relationship event.h documents.
+        if(count > BarrierImpl::MAX_PER_NODE_ARRIVALS) {
           out.clear();
           return false;
         }
@@ -4468,8 +4473,14 @@ namespace Realm {
     if(datalen > 0) {
       have_counts = decode_flush_map(data, datalen, counts);
       if(!have_counts) {
-        log_barrier.fatal() << "malformed barrier flush map: " << me << "/" << report_gen
-                            << " from=" << from << " bytes=" << datalen;
+        // R5-03: say WHICH of the two it is.  A count over the cap is a
+        //  well-formed message carrying more arrivals than a barrier supports,
+        //  and calling that "malformed" sends the reader hunting a wire bug.
+        log_barrier.fatal() << "unusable barrier flush map: " << me << "/" << report_gen
+                            << " from=" << from << " bytes=" << datalen
+                            << " - either corrupt, or a node's arrival count for"
+                            << " one generation exceeds the maximum of "
+                            << MAX_PER_NODE_ARRIVALS;
         abort();
       }
     }
