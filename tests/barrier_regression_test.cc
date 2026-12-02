@@ -311,6 +311,30 @@ struct CounterSnap {
   unsigned long long flush, rebuilds, declined, gathering, reports, valve;
 };
 
+// what the R4-03 gathering probes judge: the retirement count, the declaration
+//  still armed, and the backoff the identical-plan skip has reached.
+struct GatherSnap {
+  unsigned long long retires, reactivations, skipped, rebuilds, declined;
+  unsigned long long declared_for;
+  unsigned backoff;
+};
+
+static GatherSnap gsnap(Barrier b)
+{
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+  AutoLock<> lock(impl->mutex);
+  const BarrierImpl::BarrierCounters &c = impl->counters;
+  GatherSnap g;
+  g.retires = c.gathering_failed_retirements;
+  g.reactivations = c.plan_reactivations;
+  g.skipped = c.identical_plans_skipped;
+  g.rebuilds = c.plan_rebuilds;
+  g.declined = c.plan_rebuilds_declined;
+  g.declared_for = impl->gather_declared_for;
+  g.backoff = impl->gather_backoff;
+  return g;
+}
+
 static CounterSnap snap(Barrier b)
 {
   BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
@@ -1856,6 +1880,159 @@ static void run_shrinklatch(void)
          (unsigned long long)applied, set_sz);
 }
 
+////////////////////////////////////////////////////////////////////////
+// gathercoalesce (R5-04b) / gatherwaitonly (R5-04c)
+
+// R5-04(b) - TWO GENERATIONS DRAINING AT ONCE MUST NOT LOSE THE COMPLETE ONE.
+//  Gen 12 is declared and completes with full maps; gen 13 deviates mid-flight
+//  and completes with a partial one.  Holding the owner's gen-12 arrival makes
+//  both drain in one critical section, where the higher used to win outright
+//  and the rebuild then retired a live plan for "failing to gather".
+static void run_gathercoalesce(void)
+{
+  const int N = num_ranks();
+  Barrier b = Barrier::create_barrier(N);
+  for(int g = 1; g <= 10; g++) {
+    for(int r = 0; r < N; r++) {
+      arrive_on(r, at_gen(b, g), 1);
+    }
+    if(!watch(at_gen(b, g), "gathercoalesce")) {
+      exit(3);
+    }
+  }
+  usleep(100000);
+  // gen 11 declines on partial evidence, which declares gen 12
+  for(int r = 3; r < N; r++) {
+    arrive_on(r, at_gen(b, 11), 1);
+  }
+  usleep(50000);
+  arrive_on(1, at_gen(b, 11), 2);
+  at_gen(b, 11).arrive(1);
+  if(!watch(at_gen(b, 11), "gathercoalesce")) {
+    exit(3);
+  }
+  usleep(100000);
+
+  // gen 12: everyone else reports eagerly, so its maps are COMPLETE.  The
+  //  owner's own arrival waits on a user event, so gen 12 cannot trigger yet.
+  UserEvent ue = UserEvent::create_user_event();
+  at_gen(b, 12).arrive(1, ue);
+  arrive_on(1, at_gen(b, 12), 2);
+  for(int r = 3; r < N; r++) {
+    arrive_on(r, at_gen(b, 12), 1);
+  }
+  usleep(100000);
+
+  // THE CONTROL has to release gen 12 BEFORE gen 13 exists at all.  Issuing
+  //  13's arrivals first and only then triggering makes both variants coalesce,
+  //  which is a duplicate of v0 wearing a control's name.
+  if(variant == 1) {
+    ue.trigger();
+    if(!watch(at_gen(b, 12), "gathercoalesce")) {
+      exit(3);
+    }
+    usleep(100000);
+  }
+
+  // gen 13: bare counts first, then an over-arrival - a PARTIAL map
+  for(int r = 3; r < N; r++) {
+    arrive_on(r, at_gen(b, 13), 1);
+  }
+  usleep(50000);
+  arrive_on(1, at_gen(b, 13), 2);
+  at_gen(b, 13).arrive(1);
+  usleep(100000);
+
+  if(variant == 0) {
+    ue.trigger(); // 12 and 13 drain together
+  }
+  if(!watch(at_gen(b, 13), "gathercoalesce")) {
+    exit(3);
+  }
+  usleep(200000);
+
+  const GatherSnap g = gsnap(b);
+  printf("gathercoalesce: variant=%d retires=%llu rebuilds=%llu declined=%llu "
+         "declared_for=%llu\n",
+         variant, g.retires, g.rebuilds, g.declined, g.declared_for);
+  fflush(stdout);
+  // gen 12's evidence was complete, so the declaration SUCCEEDED and nothing
+  //  may retire the plan for it.
+  if(g.retires != 0) {
+    printf("gathercoalesce: FAIL - %llu retirement(s) despite complete evidence "
+           "at the declared generation\n",
+           g.retires);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("gathercoalesce: PASS\n");
+}
+
+// R5-04(c) - A DECLARATION THAT DRAINS WITH NO EVIDENCE MUST STILL BE ANSWERED.
+//  A wait-only owner merges an empty map when every arriving rank runs ahead, so
+//  the rebuild never runs at the declared generation and the declaration stayed
+//  armed until some later, unrelated generation retired a live plan.
+static void run_gatherwaitonly(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 26;
+  // the owner owes nothing: the other N-1 ranks carry the whole count
+  Barrier b = Barrier::create_barrier(N - 1);
+  std::vector<Event> prev(N, Event::NO_EVENT);
+  // RUN AHEAD IN TIME, not in generation: every generation still gets all of its
+  //  arrivals, they are just all issued before the owner waits on the first one.
+  //  Retargeting them to a later generation instead leaves the early ones short
+  //  for ever, which is a hung probe rather than a run-ahead one.
+  // A PLAN HAS TO EXIST BEFORE A DEVIATION CAN DECLINE.  Issuing every arrival
+  //  up front leaves every node planless and eager, so every report carries a
+  //  map, evidence is always complete, and nothing ever declines - the probe
+  //  then passes without reaching what it exists to test.  So: steady
+  //  generations first, in step with the owner, until a plan installs.
+  const int S = G / 3;
+  for(int g = 1; g < S; g++) {
+    for(int r = 1; r < N; r++) {
+      GcArgs a{at_gen(b, g), 1, 0};
+      prev[r] = cpu(r).spawn(GC_WAITARR, &a, sizeof(a), prev[r]);
+    }
+    if(!watch(at_gen(b, g), "gatherwaitonly", 30)) {
+      exit(3);
+    }
+  }
+  usleep(200000);
+  // NOW run ahead and deviate: rank 1 hands its arrival to rank 2, and every
+  //  remaining generation is issued at once so the arriving ranks are far ahead
+  //  of the wait-only owner when the flush for the declared generation lands.
+  for(int g = S; g <= G; g++) {
+    for(int r = 1; r < N; r++) {
+      const int cnt = (r == 1) ? 0 : ((r == 2) ? 2 : 1);
+      if(cnt > 0) {
+        GcArgs a{at_gen(b, g), cnt, 0};
+        prev[r] = cpu(r).spawn(GC_WAITARR, &a, sizeof(a), prev[r]);
+      }
+    }
+  }
+  for(int g = S; g <= G; g++) {
+    if(!watch(at_gen(b, g), "gatherwaitonly", 30)) {
+      exit(3);
+    }
+  }
+  Event::merge_events(prev).wait();
+  usleep(300000);
+  const GatherSnap g = gsnap(b);
+  printf("gatherwaitonly: N=%d gens=%d retires=%llu declined=%llu declared_for=%llu\n", N,
+         G, g.retires, g.declined, g.declared_for);
+  fflush(stdout);
+  // whatever happened, no declaration may still be armed once the generations
+  //  it was declared for have long since triggered
+  if((g.declared_for != 0) && (g.declared_for <= (unsigned long long)G)) {
+    printf("gatherwaitonly: FAIL - declaration for gen %llu still armed after gen %d\n",
+           g.declared_for, G);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("gatherwaitonly: PASS\n");
+}
+
 // Each mode's smallest rank count that still reaches what it probes.  Below it
 //  the probe degenerates into a steady-state pass, which is worse than not
 //  running: it reports success having exercised nothing.
@@ -1883,6 +2060,8 @@ static const ModeInfo MODES[] = {
     {"latedec", 3, "late detection of an over-decrementing client"},
     {"deferalter", 2, "deferred alterations released out of order"},
     {"shrinklatch", 8, "R5-01 subscriber-shrink convergence after all waiters stop"},
+    {"gathercoalesce", 4, "R5-04b complete evidence survives a coalesced drain"},
+    {"gatherwaitonly", 4, "R5-04c a declaration that drains empty is still answered"},
 };
 
 static const ModeInfo *find_mode(const std::string &m)
@@ -1927,6 +2106,10 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_deferalter();
   } else if(mode == "shrinklatch") {
     run_shrinklatch();
+  } else if(mode == "gathercoalesce") {
+    run_gathercoalesce();
+  } else if(mode == "gatherwaitonly") {
+    run_gatherwaitonly();
   } else {
     printf("unknown mode %s\n", mode.c_str());
     exit(2);

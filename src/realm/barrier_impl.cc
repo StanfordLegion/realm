@@ -21,6 +21,7 @@
 #include "realm/logging.h"
 
 #include <algorithm>
+#include <limits>
 #include <cstring>
 #include "realm/runtime_impl.h"
 #include "realm/logging.h"
@@ -953,6 +954,37 @@ namespace Realm {
   }
 
 #ifdef DEBUG_REALM
+  // THE PLAN-CONTROL COUPLINGS.  Each of these was violated by a real defect;
+  //  stating them is what makes the next fix check itself against the last one.
+  void BarrierImpl::check_plan_invariants_locked(const char *who) const
+  {
+    // R5-04(a): a declared gathering generation needs a rebuild armed to answer
+    //  it.  enter_flush_locked returns early when the generation is already
+    //  flushing, which used to leave the declaration with nothing to act on it.
+    if((gather_declared_for != 0) && !plan_rebuild_pending) {
+      log_barrier.fatal() << "barrier " << me << ": " << who
+                          << "(): gathering declared for gen " << gather_declared_for
+                          << " with no rebuild pending";
+      abort();
+    }
+    // R5-04(c)/(d): a declaration names a generation that has NOT triggered.
+    //  Once the watermark reaches it, it has either been answered and cleared or
+    //  it has leaked to a later, unrelated generation.
+    if((gather_declared_for != 0) && (gather_declared_for <= generation.load())) {
+      log_barrier.fatal() << "barrier " << me << ": " << who
+                          << "(): gathering declared for gen " << gather_declared_for
+                          << " but the watermark is already " << generation.load();
+      abort();
+    }
+    // the countdown is loaded from the backoff and only ever decremented
+    if(declines_until_gather > gather_backoff) {
+      log_barrier.fatal() << "barrier " << me << ": " << who
+                          << "(): declines_until_gather " << declines_until_gather
+                          << " exceeds gather_backoff " << gather_backoff;
+      abort();
+    }
+  }
+
   // DEBUG ONLY.  See the declaration: taking 'mutex' here proves NOBODY held
   //  it, and therefore that this caller did not.  Failing to take it proves
   //  nothing (another thread may hold it), so this never fires falsely.
@@ -1031,6 +1063,13 @@ namespace Realm {
     //  new epochs against a stale, higher 'my_epoch' and drop them all
     next_epoch = 1;
     plan_rebuild_pending = false;
+    // per-lifetime too: a reused slot inheriting the previous user's backoff
+    //  starts out refusing to gather, and its plan hashes describe a barrier
+    //  that no longer exists
+    last_plan_hash = 0;
+    prev_plan_hash = 0;
+    gather_backoff = 0;
+    declines_until_gather = 0;
     // the alteration state is per-lifetime too: a stale arrival floor would
     //  make the new barrier's arrivals bypass the tree waiting on an
     //  alteration that belonged to the previous one, and a stale applied-set
@@ -2532,10 +2571,6 @@ namespace Realm {
       }
     }
 
-    if(total <= 0) {
-      return;
-    }
-
     // COMPLETENESS (section 11.2, "from that it has both the participant set
     //  and the expected count per node, which is exactly a plan").  The merged
     //  maps are the participant set only when EVERY participant was eager when
@@ -2632,6 +2667,13 @@ namespace Realm {
         }
         gather_declared_for = gather_gen;
         enter_flush_locked(*ng, gather_gen, sends);
+        // R5-04(a): enter_flush_locked returns early when the generation is
+        //  ALREADY flushing, skipping the 'plan_rebuild_pending = true' that
+        //  makes the trigger answer this declaration - so the declaration was
+        //  never answered and 'gather_declared_for' leaked to a later generation.
+        if(owner == Network::my_node_id) {
+          plan_rebuild_pending = true;
+        }
       }
       return;
     }
@@ -2644,7 +2686,20 @@ namespace Realm {
     //  with a retirement at the next decline and the exponential backoff could
     //  never exceed 1 - re-creating the broadcast storm the backoff exists to
     //  stop (adversarial review).
+    //
+    // R5-15: remember whether this rebuild ANSWERED a declaration.  The backoff
+    //  means "gathering keeps reproducing the plan I have"; a planless startup
+    //  generation reproduces it too, and letting those count saturated the
+    //  backoff at 32 before any deviation had happened.
+    const bool answered_declaration = (gather_declared_for != 0);
     gather_declared_for = 0;
+
+    // R5-04(d): moved below the partial-evidence branch.  A flush map holding
+    //  only a bypassing node yields gathered > 0 with total == 0, and returning
+    //  above skipped the decline, the declaration, and this clear.
+    if(total <= 0) {
+      return;
+    }
 
     // THE INVARIANT, measured against the count this plan's FIRST generation
     //  will actually be waiting for - not against 'base_arrival_count', which a
@@ -2694,25 +2749,48 @@ namespace Realm {
       // B03: the hash asks "same as the last plan I computed", but the question is
       // "is the plan the nodes hold still live".  After an alteration the rebuild
       // reproduces it exactly, and skipping leaves everyone invalidated for good.
-      if((my_epoch != 0) && (h == last_plan_hash) && plan_retired_locked()) {
+      // R5-02: TWO slots, not one.  An alternating pattern swaps between two
+      //  plans, so each rebuild differs from the immediately preceding one while
+      //  teaching nothing new; a single slot read every swap as a brand-new plan
+      //  and reset the backoff for the life of the barrier.
+      const bool plan_is_new =
+          (my_epoch == 0) || ((h != last_plan_hash) && (h != prev_plan_hash));
+      if(!plan_is_new) {
+        // R5-02/R5-15: the gathering reproduced a plan we already had, so it
+        //  taught us nothing - and that is true whether the install is skipped
+        //  or has to go out again.  Only a gathering we actually DECLARED may
+        //  advance the backoff.
+        if(answered_declaration) {
+          gather_backoff = (gather_backoff == 0)
+                               ? 1
+                               : ((gather_backoff < 32) ? (gather_backoff * 2) : 32);
+          declines_until_gather = gather_backoff;
+        }
+        if(!plan_retired_locked()) {
+          counters.identical_plans_skipped++;
+          log_barrier.info() << "skipping identical barrier plan: " << me
+                             << " gen=" << generation.load()
+                             << " backoff=" << gather_backoff;
+          return;
+        }
         // B03 - identical AND retired, so it has to go out again.  Counted separately
         // from plan_rebuilds because it is the proof this path ran: P_REALTER's
-        // acceptance check reads it.
+        // acceptance check reads it.  R5-02: re-installing is NOT evidence that the
+        // plan was new, so the backoff above stands.
         counters.plan_reactivations++;
-      } else if((my_epoch != 0) && (h == last_plan_hash)) {
-        counters.identical_plans_skipped++;
-        gather_backoff = (gather_backoff == 0)
-                             ? 1
-                             : ((gather_backoff < 32) ? (gather_backoff * 2) : 32);
-        declines_until_gather = gather_backoff;
-        log_barrier.info() << "skipping identical barrier plan: " << me
-                           << " gen=" << generation.load()
-                           << " backoff=" << gather_backoff;
-        return;
+      } else {
+        gather_backoff = 0;
+        declines_until_gather = 0;
       }
-      last_plan_hash = h;
-      gather_backoff = 0;
-      declines_until_gather = 0;
+      // EVERY path that reaches here INSTALLS h, including the reactivation of a
+      //  plan that is not the most recent one, so the record of what the nodes
+      //  hold has to move with it.  Shift only on a real change, or an identical
+      //  reactivation would overwrite the second slot with its own value and
+      //  forget the oscillation it exists to remember.
+      if(h != last_plan_hash) {
+        prev_plan_hash = last_plan_hash;
+        last_plan_hash = h;
+      }
       // gather_declared_for was already cleared when evidence came back complete
     }
 
@@ -3679,6 +3757,7 @@ namespace Realm {
     //  returns.  There is deliberately no member to forget (D9).
     std::map<NodeID, int64_t> agg;
     bool have_agg = false;
+    bool agg_complete = false;
     // the arrivals the gathered generation took THROUGH THE TREE, which is what
     //  a complete set of maps has to add up to (section 11.2).  Bypassed
     //  arrivals (rule 8.1) never touch a 'local_total' and so are in no map.
@@ -3701,12 +3780,26 @@ namespace Realm {
         std::map<NodeID, int64_t> merged;
         merge_counts_locked(*(it->second), merged);
         if(!merged.empty()) {
-          agg.swap(merged);
-          have_agg = true;
           // this generation completed, so its accounting is exact:
           //  local_total + child_sum + ts_acc == expected(gen).  Everything but
           //  'ts_acc' came up the tree and is therefore describable by the maps.
-          agg_tree_arrivals = expected_locked(it->first) - it->second->ts_acc;
+          const int64_t tree_arr = expected_locked(it->first) - it->second->ts_acc;
+          int64_t gathered = 0;
+          for(std::map<NodeID, int64_t>::const_iterator mit = merged.begin();
+              mit != merged.end(); ++mit) {
+            gathered += mit->second;
+          }
+          // R5-04(b): when several generations drain in one critical section the
+          //  HIGHEST used to win outright, so a deviation discovered mid-flight in
+          //  g+1 replaced g's complete evidence with a partial map - and the
+          //  rebuild then retired a live plan for failing to gather.
+          const bool complete = (gathered == tree_arr);
+          if(!have_agg || !agg_complete || complete) {
+            agg.swap(merged);
+            have_agg = true;
+            agg_complete = complete;
+            agg_tree_arrivals = tree_arr;
+          }
         }
       }
 
@@ -3761,6 +3854,21 @@ namespace Realm {
       //  sets the flag again
       plan_rebuild_pending = false;
       build_new_plan_locked(agg, agg_tree_arrivals, sends);
+    } else if((gather_declared_for != 0) && (gather_declared_for <= trigger_gen)) {
+      // R5-04(c): the declared generation drained yielding NOTHING - a wait-only
+      //  owner merges an empty map when every arriving rank ran ahead - so
+      //  build_new_plan_locked never ran and never saw the failure.  Answer the
+      //  declaration here instead of leaving it armed for a later, unrelated
+      //  generation to retire a live plan.
+      gather_declared_for = 0;
+      plan_rebuild_pending = false;
+      if((my_epoch != 0) && !plan_retired_locked()) {
+        counters.gathering_failed_retirements++;
+        log_barrier.info() << "retiring barrier plan after a gathering generation "
+                           << "drained with no evidence: " << me
+                           << " gen=" << trigger_gen;
+        retire_plan_locked(sends);
+      }
     }
 
     if(redop_id != 0) {
@@ -3814,6 +3922,7 @@ namespace Realm {
       external_waiter_condvar.broadcast();
     }
 
+    REALM_BARRIER_CHECK_PLAN();
     return trigger_gen;
   }
 

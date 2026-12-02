@@ -917,6 +917,12 @@ namespace Realm {
     //  (storing the plan itself is the O(N^2) blow-up D9 forbids); a false
     //  match merely skips one install and the continuing deviations retry.
     uint64_t last_plan_hash = 0;
+    // R5-02: the slot before it.  An ALTERNATING deviation swaps between two
+    //  plans, so with one slot every swap looked new and reset the backoff; two
+    //  slots recognise the oscillation.  Both start equal on the first install,
+    //  so the second slot only starts meaning anything once a second distinct
+    //  plan exists.
+    uint64_t prev_plan_hash = 0;
     uint32_t gather_backoff = 0;        // doubles on identical outcomes, cap 32
     uint32_t declines_until_gather = 0; // countdown while backing off
     // R4-03 - the generation a gathering declaration was last made for, 0 if
@@ -1338,8 +1344,18 @@ namespace Realm {
     //  INCONCLUSIVE (another thread may hold it), so this never fires falsely.
     void assert_locked(const char *who) const;
 #define REALM_BARRIER_ASSERT_LOCKED() this->assert_locked(__func__)
+
+    // DEBUG ONLY - the couplings BETWEEN the plan-control latches, written down
+    //  so a fix that satisfies one cannot quietly break another.  R5-04(a), (c)
+    //  and (d) were each a violation of one of these.  Call only where a
+    //  critical section ENDS: mid-section the state is legitimately in flux.
+    void check_plan_invariants_locked(const char *who) const;
+#define REALM_BARRIER_CHECK_PLAN() this->check_plan_invariants_locked(__func__)
 #else
 #define REALM_BARRIER_ASSERT_LOCKED()                                                    \
+  do {                                                                                   \
+  } while(0)
+#define REALM_BARRIER_CHECK_PLAN()                                                       \
   do {                                                                                   \
   } while(0)
 #endif
