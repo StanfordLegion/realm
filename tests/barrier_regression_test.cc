@@ -2220,6 +2220,7 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_gatherwaitonly();
   } else if(mode == "redpoison") {
     run_redpoison();
+
   } else {
     printf("unknown mode %s\n", mode.c_str());
     exit(2);

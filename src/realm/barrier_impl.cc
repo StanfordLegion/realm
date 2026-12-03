@@ -2554,10 +2554,15 @@ namespace Realm {
         continue;
       }
       if(it->second > static_cast<int64_t>(UINT32_MAX)) {
-        counters.plan_rebuilds_declined++;
-        log_barrier.info() << "declining barrier plan rebuild (count overflow): " << me
+        // R5-10(b): EXCLUDE THE NODE rather than decline the whole rebuild.  A
+        //  quota is a uint32, so this node cannot be given one - but that is a
+        //  fact about ONE node, and refusing the entire plan left every other
+        //  node eager too, for the life of the barrier.  Same treatment as a
+        //  bypassing node above: left out, so its arrivals stay on the eager
+        //  path, which is where they already are.
+        log_barrier.info() << "excluding oversized node from barrier plan: " << me
                            << " node=" << it->first << " count=" << it->second;
-        return;
+        continue;
       }
       total += it->second;
       if(it->first == me_node) {
@@ -2662,6 +2667,14 @@ namespace Realm {
         // backing off: the last gathering(s) reproduced the current plan, so
         //  this deviation pattern has no better plan to learn right now
         declines_until_gather--;
+      } else if(wm >= Barrier::MAX_PHASES) {
+        // R5-10(a): there is no generation after the last phase to declare.
+        //  Minting one anyway allocated a record no handle can ever name - and
+        //  the gather_gen rides the trigger notification, so every SUBSCRIBER
+        //  minted the same unreachable record.  advance_barrier already refuses
+        //  to go past MAX_PHASES; this is the same edge, reached from inside.
+        log_barrier.info() << "not declaring a gathering generation past the last"
+                           << " phase: " << me << " wm=" << wm;
       } else {
         const gen_t gather_gen = wm + 1;
         Generation *ng = get_generation_locked(gather_gen);
