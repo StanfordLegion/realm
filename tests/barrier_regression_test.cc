@@ -2093,30 +2093,38 @@ static void run_redpoison(void)
 struct ModeInfo {
   const char *name;
   int min_ranks;
+  // some modes PASS BY DYING: they assert that an illegal program is refused,
+  //  so a clean exit is the failure.  The harness has to be told which, or it
+  //  reads a correct abort as a broken test.
+  bool expect_abort;
   const char *covers;
 };
 
 static const ModeInfo MODES[] = {
-    {"gateswb", 4, "rule 8.1 handle gating, random owner delivery orders"},
-    {"ownerchain", 3, "owner alters on a handle whose alteration is still in flight"},
-    {"gatewin", 4, "gate window releases an arrival below its generation's count"},
-    {"gatephase", 2, "get_previous_phase and reverse-order alterations"},
-    {"bigcount", 2, "R4-01/R4-02 per-node and API counts above UINT32_MAX/INT_MAX"},
-    {"poisoncap", 2, "R4-05 poisoned-generation cap"},
-    {"selfchain", 2, "arrivals preconditioned on the same barrier's previous gen"},
+    {"gateswb", 4, false, "rule 8.1 handle gating, random owner delivery orders"},
+    {"ownerchain", 3, false,
+     "owner alters on a handle whose alteration is still in flight"},
+    {"gatewin", 4, false, "gate window releases an arrival below its generation's count"},
+    {"gatephase", 2, false, "get_previous_phase and reverse-order alterations"},
+    {"bigcount", 2, false,
+     "R4-01/R4-02 per-node and API counts above UINT32_MAX/INT_MAX"},
+    {"poisoncap", 2, false, "R4-05 poisoned-generation cap"},
+    {"selfchain", 2, false, "arrivals preconditioned on the same barrier's previous gen"},
     // the moved arrival goes to rank N/2+2, which must exist: N >= 6
-    {"gatherconv", 6, "R4-03 gathering convergence under run-ahead"},
-    {"reclaimlead", 2, "R4-04 reclaim pull, depart_K ratchet, rejoin accounting"},
+    {"gatherconv", 6, false, "R4-03 gathering convergence under run-ahead"},
+    {"reclaimlead", 2, false, "R4-04 reclaim pull, depart_K ratchet, rejoin accounting"},
     // giver/taker are taken mod (N-1), so they collapse onto one rank at N=2
-    {"poisonchurn", 3, "poisoned preconditions while arrivals move between ranks"},
-    {"shutdown", 2, "alteration and run-ahead racing runtime shutdown"},
-    {"installslack", 3, "R3-07 install-time half of the bypass slack valve"},
-    {"latedec", 3, "late detection of an over-decrementing client"},
-    {"deferalter", 2, "deferred alterations released out of order"},
-    {"shrinklatch", 8, "R5-01 subscriber-shrink convergence after all waiters stop"},
-    {"gathercoalesce", 4, "R5-04b complete evidence survives a coalesced drain"},
-    {"gatherwaitonly", 4, "R5-04c a declaration that drains empty is still answered"},
-    {"redpoison", 3, "R5-07 poisoned precondition on a reduction barrier aborts"},
+    {"poisonchurn", 3, false, "poisoned preconditions while arrivals move between ranks"},
+    {"shutdown", 2, false, "alteration and run-ahead racing runtime shutdown"},
+    {"installslack", 3, false, "R3-07 install-time half of the bypass slack valve"},
+    {"latedec", 3, false, "late detection of an over-decrementing client"},
+    {"deferalter", 2, false, "deferred alterations released out of order"},
+    {"shrinklatch", 8, false,
+     "R5-01 subscriber-shrink convergence after all waiters stop"},
+    {"gathercoalesce", 4, false, "R5-04b complete evidence survives a coalesced drain"},
+    {"gatherwaitonly", 4, false,
+     "R5-04c a declaration that drains empty is still answered"},
+    {"redpoison", 3, true, "R5-07 poisoned precondition on a reduction barrier aborts"},
 };
 
 static const ModeInfo *find_mode(const std::string &m)
@@ -2233,7 +2241,7 @@ int main(int argc, char **argv)
   //  minimums: a stale copy silently runs modes at the wrong size.
   if(mode == "list") {
     for(const ModeInfo &m : MODES) {
-      printf("%s %d\n", m.name, m.min_ranks);
+      printf("%s %d %s\n", m.name, m.min_ranks, m.expect_abort ? "abort" : "pass");
     }
     fflush(stdout);
     rt.shutdown(Event::NO_EVENT);
@@ -2244,7 +2252,8 @@ int main(int argc, char **argv)
   if(mi == nullptr) {
     printf("unknown mode %s; known modes:\n", mode.c_str());
     for(const ModeInfo &m : MODES) {
-      printf("  %-14s >=%d ranks  %s\n", m.name, m.min_ranks, m.covers);
+      printf("  %-14s >=%d ranks  %s%s\n", m.name, m.min_ranks,
+             m.expect_abort ? "[must abort] " : "", m.covers);
     }
     fflush(stdout);
     rt.shutdown(Event::NO_EVENT);
