@@ -141,6 +141,20 @@ set(REALM_BARRIER_POISON_LIMIT
     16
     CACHE STRING "Poisoned generations retained per barrier before aborting"
 )
+# R5-09: reject anything that is not a positive integer, at CONFIGURE time.
+#  '0' is especially worth catching: #cmakedefine treats it as falsy, so it
+#  emits '#undef' and barrier_impl.h's fallback silently restores 16 - the build
+#  would quietly disagree with what was asked for.  A negative value configures
+#  cleanly and then fails deep in the compile on a negative array size.
+if(NOT REALM_BARRIER_POISON_LIMIT MATCHES "^[1-9][0-9]*$")
+  message(
+    FATAL_ERROR
+      "REALM_BARRIER_POISON_LIMIT must be a positive integer, got "
+      "'${REALM_BARRIER_POISON_LIMIT}'. It is the number of poisoned generations "
+      "a barrier retains before aborting; the storage is allocated once at this "
+      "size per poisoned barrier."
+  )
+endif()
 set(REALM_LOG_LEVEL
     "WARNING"
     CACHE STRING "Compile-time logging level"

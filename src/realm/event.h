@@ -371,9 +371,14 @@ namespace Realm {
      * limit, because forgetting one would wake a later waiter with the wrong
      * status. Raise it by REBUILDING REALM with -DREALM_BARRIER_POISON_LIMIT=N
      * (it is a Realm build option; defining it in your own translation unit has
-     * no effect, because the limit is compiled into the library); the
-     * storage is allocated once per poisoned barrier at that size and lives as
-     * long as the barrier does.
+     * no effect, because the limit is compiled into the library). It must be a
+     * positive integer; the build rejects anything else.
+     *
+     * Raising it costs time as well as memory. The storage is allocated once
+     * per poisoned barrier at that size and lives as long as the barrier does,
+     * and the poison lookup is a linear scan of the recorded generations - so
+     * every query asking whether a poisoned barrier has triggered pays O(limit)
+     * in the worst case, not just the allocation.
      *
      * On a REDUCTION barrier a poisoned precondition aborts instead: poison is
      * not carried on that path, so the alternative would be a result that
