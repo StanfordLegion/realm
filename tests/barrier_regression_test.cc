@@ -131,6 +131,7 @@ enum
   DA_REL,
   RL_WAITER,
   RP_ARRIVE,
+  RL_FIRSTWAIT,
 };
 
 enum
@@ -1334,6 +1335,36 @@ static void rl_counters(const void *data, size_t, const void *, size_t, Processo
   fflush(stdout);
 }
 
+// R5-08 - A FIRST CONSULTATION IS NOT A REJOIN.  Judged on rank 1, which is the
+//  node that owns these counters.
+static void rl_firstwait(const void *data, size_t, const void *, size_t, Processor)
+{
+  const RlArgs &a = *static_cast<const RlArgs *>(data);
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(a.b);
+  uint64_t rejoins = 0, backoffs = 0;
+  unsigned k = 0;
+  {
+    AutoLock<> lock(impl->mutex);
+    rejoins = impl->counters.leave_rejoin_cycles;
+    backoffs = impl->counters.churn_backoffs;
+    k = impl->depart_K;
+  }
+  printf("reclaimlead: firstwait judgement rank %d leave_rejoin=%llu churn_backoffs=%llu "
+         "depart_K=%u\n",
+         Network::my_node_id, (unsigned long long)rejoins, (unsigned long long)backoffs,
+         k);
+  fflush(stdout);
+  if((rejoins != 0) || (backoffs != 0) || (k != BarrierImpl::DEPART_K_INITIAL)) {
+    printf("reclaimlead: FAIL - a first wait() after bookkeeping pulls was judged as "
+           "churn (leave_rejoin=%llu backoffs=%llu depart_K=%u)\n",
+           (unsigned long long)rejoins, (unsigned long long)backoffs, k);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("reclaimlead: PASS - first wait() not judged as churn\n");
+  fflush(stdout);
+}
+
 static void run_reclaimlead(void)
 {
   const int G = (opt_gens > 0) ? opt_gens : 2000;
@@ -1382,10 +1413,24 @@ static void run_reclaimlead(void)
   chain.wait();
   waiter.wait();
   consult.wait();
+  // R5-08 variant 4: rank 1 has been ARRIVAL-ONLY throughout, so every
+  //  departure it made was bookkeeping (B01's reclaim pull) and the application
+  //  has never consulted.  Its FIRST wait() is therefore a first consultation,
+  //  not a rejoin, and must not be judged as churn.
+  if(variant == 4) {
+    usleep(200000);
+    RlArgs w{b, G, 0};
+    cpu(1).spawn(RL_WAITER, &w, sizeof(w)).wait();
+  }
   usleep(300000);
   RlArgs a{b, 0, red};
   cpu(1).spawn(RL_COUNTERS, &a, sizeof(a)).wait();
   printf("reclaimlead: variant=%d lead=%d all %d generations triggered\n", variant, L, G);
+  if(variant == 4) {
+    // the counters were just printed by RL_COUNTERS on rank 1; judge them there
+    RlArgs j{b, 0, red};
+    cpu(1).spawn(RL_FIRSTWAIT, &j, sizeof(j)).wait();
+  }
 }
 
 ////////////////////////////////////////////////////////////////////////
@@ -2229,7 +2274,8 @@ int main(int argc, char **argv)
                {DA_R, da_r},
                {DA_REL, da_rel},
                {RL_WAITER, rl_waiter},
-               {RP_ARRIVE, rp_arrive}};
+               {RP_ARRIVE, rp_arrive},
+               {RL_FIRSTWAIT, rl_firstwait}};
   for(auto &t : tasks) {
     Processor::register_task_by_kind(Processor::LOC_PROC, false, t.id,
                                      CodeDescriptor(t.fn), ProfilingRequestSet())

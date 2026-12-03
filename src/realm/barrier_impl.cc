@@ -3278,6 +3278,14 @@ namespace Realm {
       return;
     }
     if(member != MEMBER_NO) {
+      // R5-08: a bookkeeping pull may already be in flight (MEMBER_PENDING).
+      //  The application consulting now IS the rejoin; returning without
+      //  recording it left the reply with nothing to judge, so a real churn
+      //  episode went uncounted and a stale 'last_depart_wm' survived.
+      //  note_rejoin_deferred_locked self-guards on both.
+      if(member == MEMBER_PENDING) {
+        note_rejoin_deferred_locked();
+      }
       return;
     }
     // rule 8 - coming back after having asked to leave is a rejoin, but its
@@ -3497,7 +3505,14 @@ namespace Realm {
     //  (BarrierNotify.tla Trigger) and re-weighs the batch as it grows.
 
     depart_outstanding = true;
-    last_depart_wm = wm;
+    // R5-08: arm the churn judgment only if this node has ever CONSULTED.  A
+    //  rank that has never waited is leaving a set it joined for bookkeeping
+    //  alone (B01's reclaim pull), so its FIRST wait() is a first consultation
+    //  and not a rejoin.  Judging it as churn doubled depart_K on a rank that
+    //  had asked the application for nothing.
+    if(last_consult_wm != 0) {
+      last_depart_wm = wm;
+    }
     counters.departs_sent++;
     sends.has_depart = true;
   }
