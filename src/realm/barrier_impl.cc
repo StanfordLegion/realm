@@ -4949,8 +4949,12 @@ namespace Realm {
           //  threw away a live newer plan - leaving this node and the subtree
           //  below it eager until a DIFFERENT plan was built, because the
           //  owner's newer plan is not retired and an identical rebuild is
-          //  skipped.  The invalidation's other effects (the retroactive
-          //  flush, 'inval_epoch') still apply; only the plan record is kept.
+          //  skipped.
+          //  R5-12: this is SAFETY, not merely convergence, and it is this
+          //  guard rather than the parked-plan one below that carries it.
+          //  Mutating it violates ReachableWhileHolding on MCPlan4Tiny.  The
+          //  invalidation's other effects (the retroactive flush, 'inval_epoch') still
+          //  apply; only the plan record is kept.
           if(!stale_for_plan) {
             cur_plan = ArrivalPlan();
           } else {
@@ -5031,13 +5035,15 @@ namespace Realm {
         //  built.  It matches the drop guard just above, which already refuses
         //  a plan no newer than what this node holds.
         //
-        // T4-02: this is SAFETY, not convergence.  An earlier version of this
-        //  comment said the opposite, and it was both wrong and untested -
-        //  every scenario in tla/barrier had at most THREE plans, and reaching
-        //  this branch needs four, so nothing exercised it.  MCPlan4Tiny does,
-        //  and mutating this guard violates ReachableWhileHolding: the node is
-        //  left holding a plan that no live plan's child list names, so no
-        //  flush can reach it again.
+        // R5-12: this one is CONVERGENCE, not safety - round 4 put the safety
+        //  claim on this guard, and it belongs on the invalidation guards
+        //  above.  The install guard just above already drops a newplan no
+        //  newer than what this node holds, so an older one arriving late
+        //  cannot install; all it can do is overwrite a newer PARK, costing a
+        //  plan switch rather than stranding anybody.  Measured: mutating this
+        //  guard on MCPlan4Tiny is NOT caught (battery row 'older newplan
+        //  displaces a newer parked plan'), while mutating any of the three
+        //  invalidation guards violates ReachableWhileHolding.
         if(epoch <= defer_epoch) {
           log_barrier.info() << "keeping newer parked barrier plan: " << me
                              << " parked=" << defer_epoch << " offered=" << epoch;

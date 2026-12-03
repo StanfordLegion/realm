@@ -761,10 +761,12 @@ RecvNewPlan(m) ==
                 \* invalidation would then install the older plan and the next
                 \* invalidation would clear it, leaving this node and the
                 \* subtree below it eager until a DIFFERENT plan is built.
-                \* SAFETY, not convergence (T4-02): mutating this violates
-                \* ReachableWhileHolding on MCPlan4Tiny.  Reaching it needs
-                \* FOUR plans, which no other scenario here has, so it went
-                \* unexercised until that scenario was added.
+                \* R5-12: CONVERGENCE, not safety.  The install guard above
+                \* already drops a newplan no newer than what this node holds,
+                \* so a late older one cannot install - it can only overwrite a
+                \* newer PARK, costing a plan switch rather than stranding
+                \* anybody.  Measured: mutating this is NOT caught on
+                \* MCPlan4Tiny, while the invalidation guards above are.
                 THEN /\ msgs' = msgs \ {m}
                      /\ deferEpoch' = [deferEpoch EXCEPT ![m.to] =
                                          IF m.epoch > deferEpoch[m.to]

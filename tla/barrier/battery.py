@@ -111,6 +111,19 @@ ARRIVAL = [
   #  guard, which is what it tests.
   [("                      live == (dk > m.epoch) /\\ (myEpoch[m.to] <= m.epoch)",
     "                      live == (dk > 0) /\\ (myEpoch[m.to] <= m.epoch)")]),
+ # R5-12 - IS GUARD #3 SAFETY OR CONVERGENCE?  Round 4 put "this is SAFETY, not
+ #  convergence" on the RecvNewPlan guard that keeps the NEWER parked epoch.
+ #  Review round 5 says that is the wrong guard: the install guard above already
+ #  drops a newplan no newer than what this node holds, so letting an older one
+ #  displace a newer PARK costs convergence, not safety.  Recorded as BENIGN so
+ #  the battery states the answer rather than the claim - if it is ever caught,
+ #  this row fails and the comment goes back.
+ ("older newplan displaces a newer parked plan (convergence, not safety)",
+  "Plan4Tiny.cfg", "MCPlan4Tiny", "BENIGN",
+  [("""                     /\\ deferEpoch' = [deferEpoch EXCEPT ![m.to] =
+                                         IF m.epoch > deferEpoch[m.to]
+                                           THEN m.epoch ELSE deferEpoch[m.to]]""",
+    """                     /\\ deferEpoch' = [deferEpoch EXCEPT ![m.to] = m.epoch]""")]),
  # R5-13: a row that applied the SAME edit as "unparks a newer plan" above,
  #  under a name claiming it covered the DEFERRED guard as well.  It did not -
  #  identical mutations cannot test different guards - and the dk conjunct it
