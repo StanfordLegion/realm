@@ -363,23 +363,31 @@ add_test(
   COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:barrier_regression_test>
           ${MPIEXEC_POSTFLAGS} -mode poisoncap -gens 17 -ll:cpu 2
 )
+# SKIP_RETURN_CODE matters here: this mode needs 2 ranks, and WITHOUT it a
+#  1-rank build exits 77, WILL_FAIL inverts that, and the test reports a pass
+#  having never started Realm.  It did exactly that until it was measured.
 set_tests_properties(
   barrier_regression_poisoncap_overflow
-  PROPERTIES WILL_FAIL TRUE TIMEOUT 300 RESOURCE_LOCK
+  PROPERTIES WILL_FAIL TRUE SKIP_RETURN_CODE 77 TIMEOUT 300 RESOURCE_LOCK
              "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
 )
 list(APPEND _integ_list barrier_regression_poisoncap_overflow)
 
-# Contract rule D6: an arrival count above INT_MAX carrying a reduction value
-#  is REFUSED, not split - so this test too passes only when the run fails.
+# Rules that are enforced by REFUSING an illegal program.  These run through
+#  expect_fatal.cmake rather than WILL_FAIL: the process dies by abort(), and
+#  WILL_FAIL does not invert a signal death unless a launcher happens to
+#  convert it first.  expect_fatal also requires the EXPECTED fatal, so a
+#  death for an unrelated reason fails the test - see its header.
 add_test(
   NAME barrier_regression_redbig
-  COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:barrier_regression_test>
-          ${MPIEXEC_POSTFLAGS} -mode redbig -ll:cpu 2
+  COMMAND ${CMAKE_COMMAND}
+          "-DEXPECT=arrive(count > INT_MAX) with a reduction value"
+          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;redbig;-ll:cpu;2"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
 )
 set_tests_properties(
   barrier_regression_redbig
-  PROPERTIES WILL_FAIL TRUE TIMEOUT 300 RESOURCE_LOCK
+  PROPERTIES TIMEOUT 300 RESOURCE_LOCK
              "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
 )
 list(APPEND _integ_list barrier_regression_redbig)
@@ -389,12 +397,14 @@ list(APPEND _integ_list barrier_regression_redbig)
 #  fails.
 add_test(
   NAME barrier_regression_zerocount
-  COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:barrier_regression_test>
-          ${MPIEXEC_POSTFLAGS} -mode zerocount -ll:cpu 2
+  COMMAND ${CMAKE_COMMAND}
+          "-DEXPECT=arrival count driven to zero or below"
+          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;zerocount;-ll:cpu;2"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
 )
 set_tests_properties(
   barrier_regression_zerocount
-  PROPERTIES WILL_FAIL TRUE TIMEOUT 300 RESOURCE_LOCK
+  PROPERTIES TIMEOUT 300 RESOURCE_LOCK
              "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
 )
 list(APPEND _integ_list barrier_regression_zerocount)
