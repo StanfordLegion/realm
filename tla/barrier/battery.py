@@ -212,22 +212,22 @@ GATE = [
                                                 /\\ s \\notin Plans[k][Owner].kids }""",
     """                                             }""")]),
  ("re-fan: newplan install does not re-announce flush", "GateDemote.cfg", "MCGateDemote", "CATCH",
-  [("""                                        \\cup UNION { { [ kind |-> "flush", from |-> m.to,
-                                                         to |-> c, gen |-> h ] :
-                                                         c \\in Plans[m.epoch][m.to].kids } :
-                                                       h \\in { x \\in Gens :
-                                                                 ~triggered[x]
-                                                                 /\\ flushing[m.to][x] } }
+  [("""                                        \\cup (UNION { { [ kind |-> "flush", from |-> m.to,
+                                                          to |-> c, gen |-> h ] :
+                                                          c \\in Plans[m.epoch][m.to].kids } :
+                                                        h \\in { x \\in Gens :
+                                                                  ~triggered[x]
+                                                                  /\\ flushing[m.to][x] } })
 """, "")]),
  ("re-fan: parked install does not re-announce flush", "GatePark.cfg", "MCGatePark", "CATCH",
   [("""                                              \\cup
-                                              UNION { { [ kind |-> "flush", from |-> m.to,
-                                                          to |-> c, gen |-> x ] :
-                                                          c \\in Plans[dk][m.to].kids } :
-                                                        x \\in { h \\in Gens :
-                                                                  ~triggered[h]
-                                                                  /\\ (flushing[m.to][h]
-                                                                       \\/ SubtreeKnown(m.to, h) > 0) } }
+                                              (UNION { { [ kind |-> "flush", from |-> m.to,
+                                                           to |-> c, gen |-> x ] :
+                                                           c \\in Plans[dk][m.to].kids } :
+                                                         x \\in { h \\in Gens :
+                                                                   ~triggered[h]
+                                                                   /\\ (flushing[m.to][h]
+                                                                        \\/ SubtreeKnown(m.to, h) > 0) } })
 """, "")]),
  ("stale-edge receipt sends no owner flush signal", "GatePark.cfg", "MCGatePark", "CATCH",
   [("""                      \\cup (IF (m.from \\notin KidsOf(m.to)) /\\ (m.to # Owner)
@@ -323,7 +323,7 @@ ALTER = [
  #  AlterOps is empty, and on one whose altering node is a leaf - check the
  #  distinct-state count moved before believing a pass.
  ("altering node never announces to its children (control)", "Alter.cfg", "MCAlter", "BENIGN",
-  [("                      \\cup UNION { FlushFan(a.node, g) : g \\in aff }\n", "")]),
+  [("                      \\cup (UNION { FlushFan(a.node, g) : g \\in aff })\n", "")]),
  # NEGATIVE CONTROL for the prev-hold row: the same mutation, the same rule,
  #  the other sign order - and it must NOT be caught.  Recorded so that a future
  #  change which makes it fire is visible as a change in meaning.
@@ -611,6 +611,29 @@ def run_liveness(name, specfile, cfg, module):
     return ("XX", v)
 
 
+def check_patterns_match():
+    """FAIL FAST on a mutation pattern that no longer matches its spec.  Every
+    row is already checked when it runs, but a row late in the battery reports
+    its EDIT-FAIL half an hour in, and the usual cause is an edit to the spec
+    that moved text out from under several patterns at once (the UNION
+    parenthesization did exactly that to two of them).  This needs no TLC, so
+    there is no reason to learn it the slow way."""
+    bad = 0
+    for suite, (specfile, rows) in SUITES.items():
+        spec = open(os.path.join(HERE, specfile)).read()
+        for row in rows:
+            cur = spec
+            for old, new in row[4]:
+                n = cur.count(old)
+                if n != 1:
+                    print("  EDIT-FAIL [%s] %s - pattern matches %d sites"
+                          % (suite, row[0], n))
+                    bad += 1
+                    break
+                cur = cur.replace(old, new, 1)
+    return bad
+
+
 def check_no_duplicate_rows():
     """R5-13: two rows applying the SAME edit to the same scenario cannot be
     testing two different guards, however they are named - they just make the
@@ -636,10 +659,22 @@ def main():
     # 'liveness' is not a mutation suite, so it is not in SUITES; 'all' still
     #  has to run it, or 'all' does not mean all.
     do_live = which in ("all", "liveness")
+    # A MISTYPED SUITE NAME MUST NOT LOOK LIKE A CLEAN RUN.  Filtering the
+    #  name away silently left an empty battery reporting PASS, which is the
+    #  worst possible answer to "did the battery pass".
+    if (which != "all") and (which not in SUITES) and not do_live:
+        print("battery: unknown suite %r - choose from %s, liveness, all"
+              % (which, ", ".join(sorted(SUITES))))
+        return 2
     names = [n for n in names if n in SUITES]
     dups = check_no_duplicate_rows()
     if dups:
         print("battery: %d DUPLICATE ROW(S) - refusing to run" % dups)
+        return 1
+    broken = check_patterns_match()
+    if broken:
+        print("battery: %d PATTERN(S) NO LONGER MATCH - refusing to run"
+              % broken)
         return 1
     failures = 0
     for suite in names:
