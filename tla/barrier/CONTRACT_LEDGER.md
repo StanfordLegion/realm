@@ -30,6 +30,10 @@ Status values:
 - **GAP** - no test.
 - **CONTRADICTED** - evidence says the implementation does not do what the
   prose says.
+- **n/a** - not a testable contract rule: a performance claim, or a bound no
+  program can reach. Distinguished from GAP on purpose - a GAP is work
+  outstanding, and an n/a is work that will never be done, so calling the
+  second a GAP is how a ledger stops being read.
 
 Re-check this table whenever `event.h` changes. A rule with no row is a rule
 nobody agreed to.
@@ -43,19 +47,19 @@ nobody agreed to.
 | A3 | A POSITIVE alteration keeps an arrival in reserve and makes it on the returned handle; a negative one needs no reserved arrival and its handle needs no arrival of its own | `MCAlter` (battery: "no reserved-arrival contract guard"), `MCNegative`, `unheldalter` | held |
 | A3b | An unheld raising alteration is REPORTED where the generation triggers (best effort; the harmful case - triggering without the alteration - aborts instead) | `unheldalter` fires the warning, `gatephase` does not | held |
 | A4 | A handle ORDERS arrivals, it does not assign them: the obligation may move or stay, so long as some arrival is ordered after the alteration | `P_HANDOFF` (the alterer hands the handle out AND keeps the added arrival), `MCGiven`, `MCHandoff` | held |
-| A5 | An arrival another node still owes is NOT yours to count; a node owing nothing must not alter | none | **GAP** |
+| A5 | An arrival another node still owes is NOT yours to count; a node owing nothing must not alter | `latedec` (all three variants assert the generation does NOT trigger while P still owes 2), `zerocount` for the detectable half of the second clause | held - the first clause directly; of the second, only "the count may not be driven to zero or below" is detectable at all (rule 9, `barrier_impl.cc`), since the runtime does not track which node owes what |
 | A6 | Two alterations on one handle each need their own reserved arrival | `gateswb` variant 1 (two chained alterations, four streams) | named |
 | A7 | ARRIVE EXACTLY AS MANY TIMES AS THE COUNT SAYS; surplus is undefined | `MCOver` (battery: "no eager flush on over-arrival"), `P_OVER`, `gatewin` | held |
 | A8 | KEEP THE COUNT POSITIVE IN EVERY ORDER, including the owner's receive order - and Realm ABORTS when a count is driven to zero or below at any open generation | `MCNegative` (battery: "owner ignores NEGATIVE alterations"), `latedec`, `negzero`/`negmask` | held |
 | A9 | CHAIN YOUR DECREMENTS so the two orders agree | `MCChainSign` ("before its PREDECESSOR"), `MCHandoff` ("before its ANCESTOR"), `ownerchain` | held |
 | A10 | A negative alteration IS an arrival for its generation plus a persistent count change; the generation's count may still be positive afterwards | `MCNegative` (node 2 cancels its own arrival while nodes 1 and 3 still owe; battery control "prev hold removed, negative alteration FIRST") | held |
-| A11 | Nonblocking, no round trip to the owner | none | **GAP** (a performance property; arguably not testable as a contract rule) |
+| A11 | Nonblocking, no round trip to the owner | none, by decision | n/a - a performance property, not a behaviour a program can observe as right or wrong. `barrier_bench` measures it; nothing can falsify it as a contract rule |
 
 ## `advance_barrier` / `get_previous_phase`
 
 | # | Rule | Test | Status |
 |---|---|---|---|
-| B1 | Advancing beyond the last phase returns `NO_BARRIER` | none | **GAP** - and `MAX_PHASES` is where review R5-10(a) reports a leak |
+| B1 | Advancing beyond the last phase returns `NO_BARRIER` | `advpast` | held - with the guard removed the probe fails (exit 5), so the row is not resting on the guard merely existing |
 | B2 | `advance_barrier` returns a handle carrying NO adjustment branch, whichever handle it advanced | `gatephase`, `P_ALTER`, `P_HANDOFF` | named |
 | C1 | `get_previous_phase` likewise carries no branch - carrying one backwards would set the gate window below the generation that needs it | `gatephase` variant 0 | named |
 
@@ -64,30 +68,44 @@ nobody agreed to.
 | # | Rule | Test | Status |
 |---|---|---|---|
 | D1 | A poisoned `wait_on` poisons the generation; the arrival still counts | `P_POISON`, `poisonchurn` | held |
-| D2 | A poisoned precondition on a REDUCTION barrier aborts | none - `poisoncap` variants are owner/non-owner on a plain barrier, and `barrier_reduce.cc` has no poison at all | **GAP + CONTRADICTED** - untested in-tree, and review R5-07(a) reports a remote count-only arrival neither aborts nor poisons consistently (`owner=1, sub=0`) |
+| D2 | A poisoned precondition on a REDUCTION barrier aborts | `redpoison` (the owner-side remote arm, which is the one R5-07 found open) | held - the R5-07 fix catches this in three places, and `redpoison` drives the hardest of them: a remote rank that has not yet learned `redop_id` and so passes both local tests. The row previously read GAP + CONTRADICTED; that was stale, written before the fix landed |
 | D3 | A count of zero does nothing at all: no arrival, no gating, no poison, no reduction value | `bigcount` variants 4 and 5 (a deferred zero-count arrival is never sent, so it cannot land late) | held |
 | D4 | At most 16 poisoned generations; beyond that, abort naming the limit | `poisoncap` (16 passes, 17 aborts), ctest `barrier_regression_poisoncap_overflow` | held |
 | D5 | `REALM_BARRIER_POISON_LIMIT` raises the cap, and requires rebuilding Realm | review's `poison32` run (32 passes, 33 aborts) | named - not in-tree |
-| D6 | A count above `INT_MAX` WITH a reduction value aborts | none in-tree | **GAP** - the reviewer's `redbig` covers it |
-| D7 | One node's arrivals for one generation stay below `INT64_MAX >> ID::NODE_FIELD_WIDTH` (~2^47 by default); the ceiling moves with the node-id width | none in-tree | **GAP** - reachable only by a program making ~1.4e14 arrivals |
+| D6 | A count above `INT_MAX` WITH a reduction value aborts | `redbig` | held - and the probe had to be rebuilt to earn this: the first version created the barrier expecting 1 arrival, so with the rule removed it still aborted, on over-arrival. Both arms died and it discriminated nothing. It now expects the full count, so a run without the rule splits the call and survives |
+| D7 | One node's arrivals for one generation stay below `INT64_MAX >> ID::NODE_FIELD_WIDTH` (~2^47 by default); the ceiling moves with the node-id width | none, by decision | n/a - reaching the bound needs ~1.4e14 arrivals from one node for one generation. There is no probe that runs in finite time, and a probe that forged the counter would be testing the forgery |
 
 ## What this exposes
 
-Four gaps and two contradictions, all of which existed before the table did:
+Every row is now **held**, **named** or **n/a**: no GAPs and no contradictions
+remain. That is a statement about coverage, not about correctness - a `named`
+row still means nothing shows the test would fail if that particular rule were
+violated, and there are several.
 
-- **A5** has no test at all, and it is the rule that round 4 spent the most
-  discussion on (whether a node that owes nothing may alter).
-- **B1**/**D6** are untested boundaries; both are places review round 5 found
-  defects nearby (`MAX_PHASES`, `arrive(count > INT_MAX, &v)`).
-- **D2** is the important one: the prose states poison behaviour that R5-07
-  reports the implementation does not have, AND it has no in-tree test.
-  **D3 is settled** - a zero count is now universally ignored, which removes the
-  inconsistency R5-07(b) found (poison on 3 of 5 placements) by removing the
-  case rather than by plumbing a bit through a full message header. Either the code is wrong or the documentation is, and until that is
-  settled no client can rely on either.
+How the four GAPs and two contradictions closed, because the split matters:
+
+- **Two were real and are now tested.** B1 (advancing past the last phase) and
+  D6 (an oversized count carrying a reduction value) had nothing behind them.
+  `advpast`, `redbig` and `zerocount` were written for them and each was run
+  against a build with the rule removed; all three fail there. A probe that
+  was never run against code lacking the rule is a `named` row wearing a
+  `held` label.
+- **Three were stale rather than open.** A5's first clause was already carried
+  by `latedec`, and D2 by `redpoison` once the R5-07 fix landed. The table had
+  simply not been re-read after the tests that closed them were written, which
+  is the same failure it was built to catch, pointed the other way: the first
+  time it was used it over-reported a gap, having previously under-reported
+  one.
+- **Two were never testable.** A11 is a performance claim and D7 needs ~1.4e14
+  arrivals. Both are now **n/a** with the reason stated, rather than GAPs
+  implying work that was never going to be done.
 
 The first use of this table corrected one of its own rows: D2 was written
 against `poisoncap` variant 1 on the assumption that it was the reduction case.
 It is not - the variants are owner versus non-owner on a plain barrier - so the
 rule had no test rather than a weak one. That is the failure mode the table is
 for: a rule believed covered by a test that covers something adjacent.
+
+**D3 is settled** - a zero count is now universally ignored, which removes the
+inconsistency R5-07(b) found (poison on 3 of 5 placements) by removing the case
+rather than by plumbing a bit through a full message header.

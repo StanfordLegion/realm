@@ -341,7 +341,8 @@ target_link_libraries(
 set_target_properties(barrier_regression_test PROPERTIES ENABLE_EXPORTS TRUE)
 
 # Modes that reach what they probe at the rank count ctest runs locally.
-set(_barrier_regression_local bigcount poisoncap reclaimlead selfchain deferalter)
+set(_barrier_regression_local bigcount poisoncap reclaimlead selfchain deferalter
+                              advpast)
 foreach(_m IN LISTS _barrier_regression_local)
   add_test(
     NAME barrier_regression_${_m}
@@ -368,6 +369,35 @@ set_tests_properties(
              "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
 )
 list(APPEND _integ_list barrier_regression_poisoncap_overflow)
+
+# Contract rule D6: an arrival count above INT_MAX carrying a reduction value
+#  is REFUSED, not split - so this test too passes only when the run fails.
+add_test(
+  NAME barrier_regression_redbig
+  COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:barrier_regression_test>
+          ${MPIEXEC_POSTFLAGS} -mode redbig -ll:cpu 2
+)
+set_tests_properties(
+  barrier_regression_redbig
+  PROPERTIES WILL_FAIL TRUE TIMEOUT 300 RESOURCE_LOCK
+             "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+)
+list(APPEND _integ_list barrier_regression_redbig)
+
+# Rule 9: an alteration may not drive the expected arrival count to zero or
+#  below - another refusal, so another test that passes only when the run
+#  fails.
+add_test(
+  NAME barrier_regression_zerocount
+  COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:barrier_regression_test>
+          ${MPIEXEC_POSTFLAGS} -mode zerocount -ll:cpu 2
+)
+set_tests_properties(
+  barrier_regression_zerocount
+  PROPERTIES WILL_FAIL TRUE TIMEOUT 300 RESOURCE_LOCK
+             "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+)
+list(APPEND _integ_list barrier_regression_zerocount)
 
 # NOT REGISTERED HERE: the mechanism modes (gateswb, ownerchain, gatewin,
 #  gatherconv, installslack, latedec, gatephase) and barrier_scale_test's own

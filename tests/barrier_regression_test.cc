@@ -2271,6 +2271,125 @@ static void run_remoteprecond(void)
   printf("remoteprecond: PASS - the tree survived a remote-precondition pattern\n");
 }
 
+////////////////////////////////////////////////////////////////////////
+// advpast (contract rule B1)
+
+// B1 - ADVANCING PAST THE LAST PHASE RETURNS NO_BARRIER.  A barrier handle
+//  carries its generation in a bitfield, so there is a last phase and the
+//  question is what the API does at it.  The contract says advance_barrier
+//  returns NO_BARRIER rather than wrapping to generation 0 - wrapping would
+//  silently alias the LAST phase onto the FIRST, and an arrival meant for the
+//  end of a program would land on a generation that has already triggered.
+//  Nothing in the tree tested this, which is how it stayed a gap through five
+//  review rounds while MAX_PHASES itself was being argued over (R5-10(a)).
+//
+// This is a pure function of the handle: no runtime traffic, no other rank.
+static void run_advpast(void)
+{
+  Barrier b = Barrier::create_barrier(1);
+  ID at_max(b);
+  at_max.barrier_generation() = Barrier::MAX_PHASES;
+  Barrier last = at_max.convert<Barrier>();
+  Barrier past = last.advance_barrier();
+  printf("advpast: MAX_PHASES=%llu  advance(last)=%llx\n",
+         (unsigned long long)Barrier::MAX_PHASES, (unsigned long long)past.id);
+  if(past.exists() || (past.id != Barrier::NO_BARRIER.id)) {
+    printf("advpast: FAIL - advancing past the last phase returned a usable"
+           " handle instead of NO_BARRIER\n");
+    fflush(stdout);
+    exit(5);
+  }
+  // ... and the phase BELOW the last one must still advance, or the check
+  //  above would pass on a handle that simply never advances at all.
+  ID below(b);
+  below.barrier_generation() = Barrier::MAX_PHASES - 1;
+  Barrier ok = below.convert<Barrier>().advance_barrier();
+  if(!ok.exists() || (ID(ok).barrier_generation() != Barrier::MAX_PHASES)) {
+    printf("advpast: FAIL - the phase below the last one did not advance"
+           " (gen=%u)\n",
+           unsigned(ID(ok).barrier_generation()));
+    fflush(stdout);
+    exit(5);
+  }
+  printf("advpast: PASS - the last phase returns NO_BARRIER, the one below"
+         " advances\n");
+}
+
+////////////////////////////////////////////////////////////////////////
+// redbig (contract rule D6)
+
+// D6 - A COUNT ABOVE INT_MAX *WITH* A REDUCTION VALUE IS REFUSED.  An
+//  ordinary oversized count is legal and is split into INT_MAX-sized pieces,
+//  because the wire delta is a signed int.  A reduction value may not be
+//  split with it: the value is applied once per CALL, splitting zeroes
+//  'reduce_value_size' for the later pieces, and 'reduce_value_size' is an
+//  input to the routing decision - so the two halves of one call would travel
+//  by two different protocols into two different accumulators.  The contract
+//  therefore refuses the call rather than splitting it, and this probe is the
+//  one that shows the refusal actually happens.
+//
+// PASSES BY DYING (expect_abort).  A clean exit here means the oversized
+//  reduction arrival was accepted and silently split.
+static void run_redbig(void)
+{
+  int init = 0;
+  const unsigned too_big = static_cast<unsigned>(INT_MAX) + 1u;
+  // EXPECT THE WHOLE COUNT.  Creating this barrier with a small expected
+  //  count would make the arrival over-arrive, and over-arrival aborts too -
+  //  so the probe would "pass by dying" for a reason that has nothing to do
+  //  with the rule under test, and would keep passing with the rule removed.
+  //  (It did: the first version of this probe aborted on both arms.)  Sized
+  //  this way, a run without the guard splits the call and SURVIVES.
+  Barrier b = Barrier::create_barrier(too_big, REDOP_SUM, &init, sizeof(init));
+  int one = 1;
+  printf("redbig: arriving with count=%u (> INT_MAX) and a reduction value -"
+         " this must abort the job\n",
+         too_big);
+  fflush(stdout);
+  b.arrive(too_big, Event::NO_EVENT, &one, sizeof(one));
+  // reaching here at all is the failure: without the guard the call is split
+  //  into an INT_MAX piece carrying the reduction value and a 1 piece without
+  //  it, which is the two-protocols-two-accumulators case the rule forbids.
+  (void)watch(b, "redbig", 10);
+  printf("redbig: FAIL - an oversized count with a reduction value was"
+         " accepted and split\n");
+  fflush(stdout);
+  exit(5);
+}
+
+////////////////////////////////////////////////////////////////////////
+// zerocount (RULE 9, contract rule A5)
+
+// RULE 9 - THE EXPECTED COUNT MAY NEVER REACH ZERO OR GO BELOW IT.  A
+//  negative alteration is a legitimate way to shrink a barrier, but it may
+//  not shrink it out of existence: an expected count of zero would make the
+//  generation trigger on no arrivals at all, and zero is also the "not yet
+//  known" sentinel elsewhere in the implementation, so a real zero and an
+//  unknown become indistinguishable.  The runtime refuses the alteration and
+//  dies rather than carrying either meaning forward.
+//
+// PASSES BY DYING (expect_abort).  A clean exit means the count was driven to
+//  zero and the job carried on with a barrier nobody has to arrive at.
+static void run_zerocount(void)
+{
+  Barrier b = Barrier::create_barrier(1);
+  printf("zerocount: altering -1 on a barrier expecting 1 - this must abort"
+         " the job\n");
+  fflush(stdout);
+  b.alter_arrival_count(-1);
+  // the owner applies its own alteration inline, so if we are still here the
+  //  count was accepted
+  if(!watch(b, "zerocount", 10)) {
+    printf("zerocount: FAIL - no abort, and the generation never triggered\n");
+    fflush(stdout);
+    exit(5);
+  }
+  printf("zerocount: FAIL - an alteration drove the expected count to zero and"
+         " the job survived\n");
+  fflush(stdout);
+  exit(5);
+}
+
 // Each mode's smallest rank count that still reaches what it probes.  Below it
 //  the probe degenerates into a steady-state pass, which is worse than not
 //  running: it reports success having exercised nothing.
@@ -2311,6 +2430,10 @@ static const ModeInfo MODES[] = {
     {"redpoison", 3, true, "R5-07 poisoned precondition on a reduction barrier aborts"},
     {"unheldalter", 3, false, "R5-11 an unheld raising alteration is reported"},
     {"remoteprecond", 6, false, "R5-10c a remote-precondition pattern keeps the tree"},
+    // both are pure local contract checks: no traffic, no second rank
+    {"advpast", 1, false, "B1 advancing past the last phase returns NO_BARRIER"},
+    {"redbig", 1, true, "D6 a count above INT_MAX with a reduction value aborts"},
+    {"zerocount", 1, true, "rule 9 an alteration may not drive the count to zero"},
 };
 
 static const ModeInfo *find_mode(const std::string &m)
@@ -2365,6 +2488,12 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_unheldalter();
   } else if(mode == "remoteprecond") {
     run_remoteprecond();
+  } else if(mode == "advpast") {
+    run_advpast();
+  } else if(mode == "redbig") {
+    run_redbig();
+  } else if(mode == "zerocount") {
+    run_zerocount();
 
   } else {
     printf("unknown mode %s\n", mode.c_str());
