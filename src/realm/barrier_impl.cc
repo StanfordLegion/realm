@@ -76,10 +76,16 @@ namespace Realm {
     nextid.barrier_generation() = ID(id).barrier_generation() + 1;
 
     Barrier nextgen = nextid.convert<Barrier>();
-    // THE CAUSAL BRANCH SURVIVES A PHASE BOUNDARY (event.h:258-263).  An
-    // alteration is persistent, so a derived handle still carries the dependency;
-    // zeroing it let a transferred handle arrive against the pre-alteration count.
-    nextgen.timestamp = timestamp;
+    // R5-11 - ADVANCING CLEARS THE BRANCH.  An alteration is held open by an
+    //  arrival at ITS OWN generation, and generations trigger in watermark
+    //  order, so every later generation is already held behind that one - rule
+    //  8.1 says exactly this where it releases the gate above the first-use
+    //  window.  Carrying the timestamp forward instead put every node that
+    //  touched a derived handle into 'ts_bypass_nodes', which is permanent: one
+    //  arrival cost that node its place in the plan for the barrier's life.
+    //  A handle that never gets that reserved arrival is an illegal program
+    //  now, where preservation used to make it accidentally safe.
+    nextgen.timestamp = 0;
 
     return nextgen;
   }
@@ -117,8 +123,13 @@ namespace Realm {
     previd.barrier_generation() = ((gen > 0) ? (gen - 1) : gen);
 
     Barrier prevgen = previd.convert<Barrier>();
-    // preserved for the same reason as in advance_barrier (event.h:315-318)
-    prevgen.timestamp = timestamp;
+    // R5-11: cleared, and going BACKWARDS it would be actively wrong.
+    //  handle_gate_locked records the first generation a timestamp is seen at
+    //  and releases the gate above it, so a branch carried back to an earlier
+    //  generation would set the window there - and the arrival at the
+    //  alteration's own generation, the one that has to hold it, would then be
+    //  above the window and released UNGATED.
+    prevgen.timestamp = 0;
 
     return prevgen;
   }

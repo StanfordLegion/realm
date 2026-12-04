@@ -39,15 +39,15 @@ nobody agreed to.
 | # | Rule | Test | Status |
 |---|---|---|---|
 | A1 | The change is PERSISTENT and alterations accumulate | `P_ALTER`, `P_REALTER`, `ownerchain` | held |
-| A2 | USE THE RETURNED HANDLE for later arrivals on this generation | `MCGiven` (battery: "received handle drops its causal timestamp"), `gateswb`, `P_HANDOFF` | held |
-| A3 | KEEP AN ARRIVAL IN RESERVE, and make it after the alteration | `MCAlter` (battery: "no reserved-arrival contract guard") | held |
-| A4 | An arrival you were given counts as one you owe; the obligation moves with the handle, and exactly one node makes it | `MCGiven`, `MCHandoff`, `P_HANDOFF` | named |
+| A2 | One arrival for the altering generation, on the returned handle or one descended from it - and that is the whole requirement; later generations may use any handle | `MCGiven` (battery: "received handle drops its causal timestamp"), `gateswb`, `P_HANDOFF`, `P_ALTER` | held |
+| A3 | A POSITIVE alteration keeps an arrival in reserve and makes it on the returned handle; a negative one needs no reserved arrival and its handle needs no arrival of its own | `MCAlter` (battery: "no reserved-arrival contract guard"), `MCNegative` | held |
+| A4 | A handle ORDERS arrivals, it does not assign them: the obligation may move or stay, so long as some arrival is ordered after the alteration | `P_HANDOFF` (the alterer hands the handle out AND keeps the added arrival), `MCGiven`, `MCHandoff` | held |
 | A5 | An arrival another node still owes is NOT yours to count; a node owing nothing must not alter | none | **GAP** |
 | A6 | Two alterations on one handle each need their own reserved arrival | `gateswb` variant 1 (two chained alterations, four streams) | named |
 | A7 | ARRIVE EXACTLY AS MANY TIMES AS THE COUNT SAYS; surplus is undefined | `MCOver` (battery: "no eager flush on over-arrival"), `P_OVER`, `gatewin` | held |
-| A8 | KEEP THE COUNT POSITIVE IN EVERY ORDER, including the owner's receive order | `MCNegative` (battery: "owner ignores NEGATIVE alterations"), `latedec` | held |
+| A8 | KEEP THE COUNT POSITIVE IN EVERY ORDER, including the owner's receive order - and Realm ABORTS when a count is driven to zero or below at any open generation | `MCNegative` (battery: "owner ignores NEGATIVE alterations"), `latedec`, `negzero`/`negmask` | held |
 | A9 | CHAIN YOUR DECREMENTS so the two orders agree | `MCChainSign` ("before its PREDECESSOR"), `MCHandoff` ("before its ANCESTOR"), `ownerchain` | held |
-| A10 | Terminal negative exception: brings the remaining count to exactly zero, closes only its own branch | `MCNegative` (battery control: "prev hold removed, negative alteration FIRST") | held |
+| A10 | A negative alteration IS an arrival for its generation plus a persistent count change; the generation's count may still be positive afterwards | `MCNegative` (node 2 cancels its own arrival while nodes 1 and 3 still owe; battery control "prev hold removed, negative alteration FIRST") | held |
 | A11 | Nonblocking, no round trip to the owner | none | **GAP** (a performance property; arguably not testable as a contract rule) |
 
 ## `advance_barrier` / `get_previous_phase`
@@ -55,8 +55,8 @@ nobody agreed to.
 | # | Rule | Test | Status |
 |---|---|---|---|
 | B1 | Advancing beyond the last phase returns `NO_BARRIER` | none | **GAP** - and `MAX_PHASES` is where review R5-10(a) reports a leak |
-| B2 | The causal timestamp survives a phase boundary | `gatephase` | named |
-| C1 | `get_previous_phase` preserves the timestamp | `gatephase` variant 0 | named |
+| B2 | `advance_barrier` returns a handle carrying NO adjustment branch, whichever handle it advanced | `gatephase`, `P_ALTER`, `P_HANDOFF` | named |
+| C1 | `get_previous_phase` likewise carries no branch - carrying one backwards would set the gate window below the generation that needs it | `gatephase` variant 0 | named |
 
 ## `arrive`
 
