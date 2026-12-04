@@ -4108,9 +4108,22 @@ namespace Realm {
           } else {
             wait_node = wait_id.barrier_creator_node();
           }
-          if(wait_node != (int)Network::my_node_id) {
-            // let deferral happen on owner node (saves latency if wait_on event
-            //   gets triggered there)
+          // R5-10(c): FORWARD ONLY IF THE EVENT LIVES AT THE OWNER.  The point
+          //  of relocating a deferred arrival is to put it where its
+          //  precondition will fire, so the trigger needs no second message -
+          //  and that is true only when the event's home IS the owner.  The
+          //  test used to be "not mine", which sent the arrival to the owner
+          //  whenever the event lived ANYWHERE else, and the owner is rarely
+          //  the event's home: in a halo exchange every rank waits on a
+          //  NEIGHBOUR, so every arrival was relocated.
+          //
+          //  Relocating costs the tree.  The arrival is credited to the owner's
+          //  own total, so this node never arrives as far as the plan is
+          //  concerned - O(N) unicasts to the owner instead of O(log N)
+          //  aggregation, and a plan that cannot describe the traffic.
+          //  Deferring locally costs one hop when the precondition fires, and
+          //  keeps the arrival in the tree.
+          if(wait_node == (int)owner) {
             log_barrier.info() << "forwarding deferred barrier arrival: delta=" << delta
                                << " in=" << wait_on << " out=" << b << " (" << timestamp
                                << ")";

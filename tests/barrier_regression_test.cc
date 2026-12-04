@@ -132,6 +132,9 @@ enum
   RL_WAITER,
   RP_ARRIVE,
   RL_FIRSTWAIT,
+  RPC_MAKE,
+  RPC_FIRE,
+  RPC_RECV,
 };
 
 enum
@@ -2178,6 +2181,96 @@ static void run_unheldalter(void)
   fflush(stdout);
 }
 
+////////////////////////////////////////////////////////////////////////
+// remoteprecond (R5-10c)
+
+// A UserEvent created on a NON-OWNER rank, pushed back to the owner so every
+//  rank can gate its arrivals on it.  That makes wait_node a node that is
+//  neither the arriving rank nor the owner - the case R5-10(c) is about.
+static atomic<unsigned long long> rpc_event_id(0);
+static UserEvent rpc_hosted;
+
+struct RpcPush {
+  unsigned long long id;
+};
+
+static void rpc_recv(const void *data, size_t, const void *, size_t, Processor)
+{
+  rpc_event_id.store(static_cast<const RpcPush *>(data)->id);
+}
+
+static void rpc_make(const void *data, size_t, const void *, size_t, Processor)
+{
+  rpc_hosted = UserEvent::create_user_event();
+  RpcPush p{(unsigned long long)rpc_hosted.id};
+  cpu(0).spawn(RPC_RECV, &p, sizeof(p)).wait();
+}
+
+static void rpc_fire(const void *, size_t, const void *, size_t, Processor)
+{
+  rpc_hosted.trigger();
+}
+
+// R5-10(c) - A HALO PATTERN MUST STILL USE THE TREE.  Every rank arrives gated
+//  on a NEIGHBOUR's event.  Relocating such arrivals to the owner credits them
+//  to the owner's own total, so no rank arrives as far as the plan is
+//  concerned: O(N) unicasts and a plan that describes nothing.  Judged on the
+//  owner's learned plan - a tree has kids; a collapsed one does not.
+static void run_remoteprecond(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 30;
+  Barrier b = Barrier::create_barrier(N);
+  std::vector<Event> ev(N);
+  for(int g = 1; g <= G; g++) {
+    Barrier bg = at_gen(b, g);
+    // A TRUE HALO: every rank hosts an event and waits on its NEIGHBOUR's, so
+    //  for every rank the precondition is neither its own nor the owner's.
+    //  Sharing one host instead leaves the host and the owner on other paths,
+    //  and the tree then survives even unfixed.
+    for(int r = 0; r < N; r++) {
+      rpc_event_id.store(0);
+      cpu(r).spawn(RPC_MAKE, nullptr, 0).wait();
+      ev[r].id = (realm_id_t)rpc_event_id.load();
+    }
+    for(int r = 0; r < N; r++) {
+      arrive_on(r, bg, 1, 0, 0, -1, ev[(r + 1) % N]);
+    }
+    usleep(2000);
+    for(int r = 0; r < N; r++) {
+      cpu(r).spawn(RPC_FIRE, nullptr, 0).wait();
+    }
+    if(!watch(bg, "remoteprecond", 30)) {
+      exit(3);
+    }
+  }
+  usleep(300000);
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+  size_t kids = 0;
+  uint32_t quota = 0;
+  uint64_t reports = 0;
+  {
+    AutoLock<> lock(impl->mutex);
+    kids = impl->cur_plan.kids.size();
+    quota = impl->cur_plan.quota;
+    reports = impl->counters.reports_received;
+  }
+  printf("remoteprecond: N=%d gens=%d owner_quota=%u owner_kids=%zu reports=%llu\n", N, G,
+         quota, kids, (unsigned long long)reports);
+  fflush(stdout);
+  // THE ORACLE is the owner's own quota.  Relocating every arrival credits them
+  //  all to the owner, so its quota becomes the whole barrier and the tree has
+  //  nothing left to aggregate.
+  if((quota >= (uint32_t)N) || (kids == 0)) {
+    printf("remoteprecond: FAIL - the plan collapsed onto the owner (quota=%u of N=%d,"
+           " kids=%zu): arrivals bypassed the tree\n",
+           quota, N, kids);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("remoteprecond: PASS - the tree survived a remote-precondition pattern\n");
+}
+
 // Each mode's smallest rank count that still reaches what it probes.  Below it
 //  the probe degenerates into a steady-state pass, which is worse than not
 //  running: it reports success having exercised nothing.
@@ -2217,6 +2310,7 @@ static const ModeInfo MODES[] = {
      "R5-04c a declaration that drains empty is still answered"},
     {"redpoison", 3, true, "R5-07 poisoned precondition on a reduction barrier aborts"},
     {"unheldalter", 3, false, "R5-11 an unheld raising alteration is reported"},
+    {"remoteprecond", 6, false, "R5-10c a remote-precondition pattern keeps the tree"},
 };
 
 static const ModeInfo *find_mode(const std::string &m)
@@ -2269,6 +2363,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_redpoison();
   } else if(mode == "unheldalter") {
     run_unheldalter();
+  } else if(mode == "remoteprecond") {
+    run_remoteprecond();
 
   } else {
     printf("unknown mode %s\n", mode.c_str());
@@ -2325,7 +2421,10 @@ int main(int argc, char **argv)
                {DA_REL, da_rel},
                {RL_WAITER, rl_waiter},
                {RP_ARRIVE, rp_arrive},
-               {RL_FIRSTWAIT, rl_firstwait}};
+               {RL_FIRSTWAIT, rl_firstwait},
+               {RPC_MAKE, rpc_make},
+               {RPC_FIRE, rpc_fire},
+               {RPC_RECV, rpc_recv}};
   for(auto &t : tasks) {
     Processor::register_task_by_kind(Processor::LOC_PROC, false, t.id,
                                      CodeDescriptor(t.fn), ProfilingRequestSet())
