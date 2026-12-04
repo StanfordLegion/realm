@@ -56,6 +56,11 @@ TLC is not vendored. Fetch the TLA+ tools (2.19 or later) into `tools/`:
     curl -Lo tools/tla2tools.jar \
       https://github.com/tlaplus/tlaplus/releases/latest/download/tla2tools.jar
 
+The specs parse under both v1.7.4 and the current nightly. If you add a
+`UNION` that is **followed** by `\cup`, parenthesize it: `A \cup (UNION S)
+\cup B`. Unparenthesized, that is a precedence conflict — the newer SANY
+refuses it, and the older one silently picks one of the two readings.
+
 Check one scenario (each `MC*.tla` pairs with the like-named `.cfg`):
 
     java -Xmx8g -XX:+UseParallelGC -Djava.io.tmpdir=jtmp \
@@ -66,7 +71,13 @@ large runs spill tens of GB.
 
 **If you change a protocol rule, run the battery:**
 
-    python3 battery.py all        # suites: arrival, gate, alter, notify
+    python3 battery.py all        # arrival, gate, alter, notify, valve, liveness
+
+`liveness` is not a mutation suite: it runs the four `*Live.cfg` configs
+against the unmutated specs. A TIMEOUT there is a FAILURE, not a bounded pass
+— `<>P` is decided over a complete behaviour, so a truncated liveness run has
+established nothing. Raise `TLA_LIVE_TIMEOUT` rather than reading one as a
+pass.
 
 The battery runs a **healthy control** — the unmutated spec against that
 scenario — before it believes anything a mutation of it reports, and prints the
