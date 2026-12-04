@@ -604,10 +604,10 @@ Trigger(g) ==
                                  \cup { [ kind |-> "newplan", from |-> Owner,
                                           to |-> c, epoch |-> k ] :
                                           c \in Plans[k][Owner].kids }
-                                 \cup UNION { { [ kind |-> "flush", from |-> Owner,
-                                                  to |-> c, gen |-> h ] :
-                                                  c \in Plans[k][Owner].kids } :
-                                                h \in deviant }
+                                 \cup (UNION { { [ kind |-> "flush", from |-> Owner,
+                                                   to |-> c, gen |-> h ] :
+                                                   c \in Plans[k][Owner].kids } :
+                                                 h \in deviant })
                       /\ curPlan'    = [curPlan    EXCEPT ![Owner] = Plans[k][Owner]]
                       /\ myEpoch'    = [myEpoch    EXCEPT ![Owner] = k]
                       /\ invalEpoch' = [invalEpoch EXCEPT ![Owner] = k - 1]
@@ -648,20 +648,20 @@ RecvInvalidate(m) ==
                   IN  /\ msgs' = (msgs \ {m})
                                  \cup { [ kind |-> "invalidate", from |-> m.to,
                                           to |-> c, epoch |-> m.epoch ] : c \in kids }
-                                 \cup UNION { Send(m.to, g, SubtreeKnown(m.to, g)) :
-                                                g \in held }
+                                 \cup (UNION { Send(m.to, g, SubtreeKnown(m.to, g)) :
+                                                 g \in held })
                                  \cup (IF live
                                          THEN { [ kind |-> "newplan", from |-> m.to,
                                                   to |-> c, epoch |-> dk ] :
                                                   c \in Plans[dk][m.to].kids }
                                               \cup
-                                              UNION { { [ kind |-> "flush", from |-> m.to,
-                                                          to |-> c, gen |-> x ] :
-                                                          c \in Plans[dk][m.to].kids } :
-                                                        x \in { h \in Gens :
-                                                                  ~triggered[h]
-                                                                  /\ (flushing[m.to][h]
-                                                                       \/ SubtreeKnown(m.to, h) > 0) } }
+                                              (UNION { { [ kind |-> "flush", from |-> m.to,
+                                                           to |-> c, gen |-> x ] :
+                                                           c \in Plans[dk][m.to].kids } :
+                                                         x \in { h \in Gens :
+                                                                   ~triggered[h]
+                                                                   /\ (flushing[m.to][h]
+                                                                        \/ SubtreeKnown(m.to, h) > 0) } })
                                          ELSE {})
                                  \* RETROACTIVE CASE 3.  A node that ran ahead
                                  \*  arrived believing itself a plan member, so
@@ -777,14 +777,14 @@ RecvNewPlan(m) ==
                                         \cup { [ kind |-> "newplan", from |-> m.to,
                                                  to |-> c, epoch |-> m.epoch ] :
                                                  c \in Plans[m.epoch][m.to].kids }
-                                        \cup UNION { { [ kind |-> "flush", from |-> m.to,
-                                                         to |-> c, gen |-> h ] :
-                                                         c \in Plans[m.epoch][m.to].kids } :
-                                                       h \in { x \in Gens :
-                                                                 ~triggered[x]
-                                                                 /\ flushing[m.to][x] } }
-                                        \cup UNION { Send(m.to, g, SubtreeKnown(m.to, g)) :
-                                                       g \in held }
+                                        \cup (UNION { { [ kind |-> "flush", from |-> m.to,
+                                                          to |-> c, gen |-> h ] :
+                                                          c \in Plans[m.epoch][m.to].kids } :
+                                                        h \in { x \in Gens :
+                                                                  ~triggered[x]
+                                                                  /\ flushing[m.to][x] } })
+                                        \cup (UNION { Send(m.to, g, SubtreeKnown(m.to, g)) :
+                                                        g \in held })
                              /\ reportedUp' = [reportedUp EXCEPT ![m.to] =
                                                  [g \in Gens |-> IF g \in held
                                                                    THEN SubtreeKnown(m.to, g)
@@ -871,8 +871,8 @@ Alter(a) ==
                       \cup {[ kind |-> "alter", from |-> a.node, to |-> Owner,
                               gen |-> a.gen, delta |-> a.delta, ts |-> a.ts,
                               prev |-> a.prev, anc |-> a.anc ]}
-                      \cup UNION { FlushFan(a.node, g) : g \in aff }
-                      \cup UNION { Send(a.node, g, SubtreeKnown(a.node, g)) : g \in held }
+                      \cup (UNION { FlushFan(a.node, g) : g \in aff })
+                      \cup (UNION { Send(a.node, g, SubtreeKnown(a.node, g)) : g \in held })
     /\ UNCHANGED << localTotal, childAcc, curPlan,
                     myEpoch, invalEpoch, deferEpoch, ownerAcc, watermark, triggered,
                     expected, appliedTs, tsAcc, tsSent, tsSeenBypassing >>
@@ -913,7 +913,7 @@ RecvAlter(m) ==
                                        to |-> c, epoch |-> myEpoch[Owner] ] :
                                        c \in curPlan[Owner].kids }
                               ELSE {})
-                      \cup UNION { FlushFan(Owner, g) : g \in negAff }
+                      \cup (UNION { FlushFan(Owner, g) : g \in negAff })
     /\ UNCHANGED << unissued, localTotal, reportedUp, childAcc, curPlan,
                     myEpoch, deferEpoch, ownerAcc, watermark, triggered,
                     unaltered, myTs, tsAcc, tsSent, tsSeenBypassing >>
