@@ -36,9 +36,9 @@
 #                     testing the wrong site (this exact failure produced a
 #                     false result once)
 #
-# Usage:  python3 battery.py [arrival|alter|notify|all]
+# Usage:  python3 battery.py [arrival|gate|alter|notify|valve|liveness|all]
 # Needs:  java on PATH or at JAVA below; tools/tla2tools.jar (see README.md).
-# Time:   ~15-30 min for 'all'.  Rows that catch stop at the violation and are
+# Time:   ~15-30 min for 'all', of which the liveness suite is ~2 min.  Rows that catch stop at the violation and are
 #         fast; NOT-CAUGHT rows and negative controls explore the whole state
 #         space.  TLC scratch can reach tens of GB - it is confined to a
 #         temp dir and removed per row.
@@ -425,6 +425,37 @@ SUITES = {
 }
 
 
+# THE LIVENESS RUNS.  These are NOT mutation rows: nothing is edited, and the
+#  claim is about the canonical spec itself.  They are here because the four
+#  *Live.cfg configs existed but nothing ever ran them (R5-13), which is the
+#  state in which a temporal property rots: the properties are declared, the
+#  fairness conjuncts drift, and no one finds out because the safety battery
+#  never evaluates either.
+#
+# WHY A TIMEOUT IS A FAILURE HERE, unlike everywhere else above.  Safety is
+#  prefix-closed, so a truncated safety run has still established something
+#  about every state it reached, and the battery records it as "bounded clean".
+#  Liveness is not: <>P is only decided over a COMPLETE behaviour, and TLC
+#  evaluates temporal properties against the finished state graph.  A liveness
+#  run that was killed has established NOTHING, so it may not be reported as
+#  anything but a failure.  Raise TLA_LIVE_TIMEOUT rather than reading a
+#  timeout as a pass.
+#
+# NO SYMMETRY in any of these configs - symmetry reduction is unsound for
+#  temporal properties.  The configs say so; this is the note for whoever adds
+#  the next one.
+LIVENESS = [
+    ("arrival progress under alteration", "BarrierArrive.tla", "AlterLive.cfg",
+     "MCAlter"),
+    ("arrival progress across a gate handoff", "BarrierArrive.tla",
+     "HandoffLive.cfg", "MCHandoff"),
+    ("arrival progress with four plans", "BarrierArrive.tla",
+     "Plan4TinyLive.cfg", "MCPlan4Tiny"),
+    ("notification progress: every waiter wakes", "BarrierNotify.tla",
+     "SmallLive.cfg", "MCNotifySmall"),
+]
+
+
 # Invariants that are NOT acceptable as a mutation catch.  Both describe the
 #  SCENARIO rather than the protocol: TypeOK catches a value leaving its
 #  declared range, ExpectedSane catches a mis-specified alteration set.  A
@@ -444,6 +475,10 @@ NOT_A_CATCH = {"TypeOK"}
 #  battery nobody runs.
 MUT_TIMEOUT = int(os.environ.get("TLA_MUT_TIMEOUT", "1800"))
 CTRL_TIMEOUT = int(os.environ.get("TLA_CTRL_TIMEOUT", "900"))
+# Liveness costs more than safety on the same scenario: TLC builds the whole
+#  state graph and then checks the temporal properties over it.  And it cannot
+#  be cut short (see LIVENESS), so the budget is the real one.
+LIVE_TIMEOUT = int(os.environ.get("TLA_LIVE_TIMEOUT", "3600"))
 
 
 def depth_of(out):
@@ -560,6 +595,22 @@ def run_row(specfile, name, cfg, module, expect, edits, allowed=None):
     return ("OK" if v == "not caught" else "XX", v + " (expected benign)")
 
 
+def run_liveness(name, specfile, cfg, module):
+    """Run the UNMUTATED spec against a liveness config.  The only acceptable
+    result is an exhausted run with no violation; see LIVENESS for why a
+    truncated one is a failure and not a 'bounded clean'."""
+    spec = open(os.path.join(HERE, specfile)).read()
+    v, catcher = run_tlc(specfile, spec, cfg, module, LIVE_TIMEOUT)
+    if v == "not caught":
+        return ("OK", "properties hold")
+    if catcher == ERRORED:
+        return ("XX", v)
+    if v.startswith("bounded"):
+        return ("XX", v + " - liveness needs a COMPLETE run; raise "
+                          "TLA_LIVE_TIMEOUT")
+    return ("XX", v)
+
+
 def check_no_duplicate_rows():
     """R5-13: two rows applying the SAME edit to the same scenario cannot be
     testing two different guards, however they are named - they just make the
@@ -582,6 +633,10 @@ def check_no_duplicate_rows():
 def main():
     which = sys.argv[1] if len(sys.argv) > 1 else "all"
     names = list(SUITES) if which == "all" else [which]
+    # 'liveness' is not a mutation suite, so it is not in SUITES; 'all' still
+    #  has to run it, or 'all' does not mean all.
+    do_live = which in ("all", "liveness")
+    names = [n for n in names if n in SUITES]
     dups = check_no_duplicate_rows()
     if dups:
         print("battery: %d DUPLICATE ROW(S) - refusing to run" % dups)
@@ -595,6 +650,14 @@ def main():
             allowed = row[5] if len(row) > 5 else None
             tag, verdict = run_row(specfile, name, cfg, module, expect, edits,
                                    allowed)
+            if tag != "OK":
+                failures += 1
+            print("  %-8s %-13s %-40s %s" % (tag, module, verdict, name),
+                  flush=True)
+    if do_live:
+        print("== liveness (no mutation: the canonical specs) ==")
+        for name, specfile, cfg, module in LIVENESS:
+            tag, verdict = run_liveness(name, specfile, cfg, module)
             if tag != "OK":
                 failures += 1
             print("  %-8s %-13s %-40s %s" % (tag, module, verdict, name),
