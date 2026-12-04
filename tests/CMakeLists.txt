@@ -381,7 +381,7 @@ list(APPEND _integ_list barrier_regression_poisoncap_overflow)
 add_test(
   NAME barrier_regression_redbig
   COMMAND ${CMAKE_COMMAND}
-          "-DEXPECT=arrive(count > INT_MAX) with a reduction value"
+          "-DFORBID=redbig: FAIL"
           "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;redbig;-ll:cpu;2"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
 )
@@ -398,7 +398,7 @@ list(APPEND _integ_list barrier_regression_redbig)
 add_test(
   NAME barrier_regression_zerocount
   COMMAND ${CMAKE_COMMAND}
-          "-DEXPECT=arrival count driven to zero or below"
+          "-DFORBID=zerocount: FAIL"
           "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;zerocount;-ll:cpu;2"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
 )

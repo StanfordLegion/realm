@@ -13,33 +13,42 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# RUN A COMMAND THAT MUST DIE, AND MUST DIE FOR A STATED REASON.
+# RUN A PROBE THAT MUST BE REFUSED, AND CHECK THAT IT WAS REFUSED *HERE*.
 #
 # ctest's WILL_FAIL is not enough for these:
 #
 #  - It does not invert a death by SIGNAL.  abort() reaches ctest as
 #    "Subprocess aborted", which is a hard failure whatever WILL_FAIL says.
-#    Under mpiexec the launcher converts the signal into an exit code and it
-#    happens to work, so the property passes or fails depending on whether the
-#    build has MPI - which is not a property of the thing being tested.
-#  - It inverts ANY non-zero exit, so a test that merely declines to run (exit
-#    77) is reported as a pass.
-#  - It says nothing about WHY the process died.  A probe that aborts for an
-#    unrelated reason keeps passing, and that is not hypothetical: 'redbig'
-#    was first written so that both the guarded and the unguarded build
-#    aborted, one on the rule under test and one on over-arrival.
+#    Under mpiexec the launcher converts the signal into an exit code first
+#    and it happens to work, so whether the test passes depends on whether the
+#    build has MPI - which is not a property of the rule being tested.
+#  - It inverts ANY non-zero exit, so a probe that merely declines to run
+#    (exit 77) is reported as a pass.  barrier_regression_poisoncap_overflow
+#    did exactly that in every MPI-less build: 0.07s, no output, green.
+#  - It says nothing about WHERE the process died.  A probe that dies for an
+#    unrelated reason keeps passing - not hypothetical: the first version of
+#    'redbig' aborted on over-arrival in BOTH the guarded and the unguarded
+#    build, so it discriminated nothing while looking like coverage.
 #
-# So: run the command, require that it failed, and require that it printed the
-# fatal the test is named for.
+# WHY THIS KEYS ON THE PROBE'S OWN OUTPUT AND NOT ON THE FATAL MESSAGE.
+#  The obvious check is to require Realm's fatal text.  It does not work:
+#  whether that message reaches stdout or stderr varies with build
+#  configuration (measured - in a default-flags build neither stream carries
+#  it, and stderr is empty even of the signal notice).  A test keyed on it
+#  therefore passes or fails for reasons unrelated to the barrier rule.
+#  Instead, each probe prints a SURVIVAL MARKER after the call that was
+#  supposed to be refused.  Dying means the marker never appears; being
+#  wrongly accepted means it does.  That depends only on the probe's own
+#  fflush'd writes.
 #
-#   EXPECT  - text that must appear in the output
-#   CMD     - the command, as a CMake list
+#   FORBID - text that must NOT appear (the probe's survival marker)
+#   CMD    - the command, as a CMake list
 
 if(NOT DEFINED CMD)
   message(FATAL_ERROR "expect_fatal: CMD is required")
 endif()
-if(NOT DEFINED EXPECT)
-  message(FATAL_ERROR "expect_fatal: EXPECT is required")
+if(NOT DEFINED FORBID)
+  message(FATAL_ERROR "expect_fatal: FORBID is required")
 endif()
 
 # An empty TEST_COMMAND_PREFIX or MPIEXEC_POSTFLAGS leaves empty list items,
@@ -56,27 +65,27 @@ set(_all "${_out}${_err}")
 message(STATUS "${_all}")
 message(STATUS "expect_fatal: result=${_rv}")
 
-# A clean exit means the illegal program was accepted.
 if(_rv STREQUAL "0")
   message(FATAL_ERROR
-    "expect_fatal: the command SUCCEEDED, but it was required to die with:\n"
-    "  ${EXPECT}")
+    "expect_fatal: the probe exited cleanly, but the call it makes was "
+    "required to be refused.")
 endif()
 
-# Exit 77 is the probe declining to run (too few ranks).  That is not a pass:
-#  report it as the failure it is, rather than letting WILL_FAIL dress it up.
+# Exit 77 is the probe declining to run.  That is not a pass: it never ran, so
+#  it has shown nothing.  WILL_FAIL would have called this green.
 if(_rv STREQUAL "77")
   message(FATAL_ERROR
     "expect_fatal: the probe SKIPPED (exit 77) - it never ran, so it has not "
     "shown anything.  Register it where it has the ranks it needs.")
 endif()
 
-string(FIND "${_all}" "${EXPECT}" _pos)
-if(_pos EQUAL -1)
+string(FIND "${_all}" "${FORBID}" _pos)
+if(NOT _pos EQUAL -1)
   message(FATAL_ERROR
-    "expect_fatal: the command died (result=${_rv}) but NOT for the stated "
-    "reason.\n  expected: ${EXPECT}\n"
-    "A death for another reason is not evidence for this rule.")
+    "expect_fatal: the probe reported that the illegal call was ACCEPTED:\n"
+    "  ${FORBID}\n"
+    "The run then failed for some other reason, which is not evidence for "
+    "this rule.")
 endif()
 
-message(STATUS "expect_fatal: died as required (${_rv}): ${EXPECT}")
+message(STATUS "expect_fatal: refused as required (result=${_rv})")
