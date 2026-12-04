@@ -40,7 +40,8 @@ nobody agreed to.
 |---|---|---|---|
 | A1 | The change is PERSISTENT and alterations accumulate | `P_ALTER`, `P_REALTER`, `ownerchain` | held |
 | A2 | One arrival for the altering generation, on the returned handle or one descended from it - and that is the whole requirement; later generations may use any handle | `MCGiven` (battery: "received handle drops its causal timestamp"), `gateswb`, `P_HANDOFF`, `P_ALTER` | held |
-| A3 | A POSITIVE alteration keeps an arrival in reserve and makes it on the returned handle; a negative one needs no reserved arrival and its handle needs no arrival of its own | `MCAlter` (battery: "no reserved-arrival contract guard"), `MCNegative` | held |
+| A3 | A POSITIVE alteration keeps an arrival in reserve and makes it on the returned handle; a negative one needs no reserved arrival and its handle needs no arrival of its own | `MCAlter` (battery: "no reserved-arrival contract guard"), `MCNegative`, `unheldalter` | held |
+| A3b | An unheld raising alteration is REPORTED where the generation triggers (best effort; the harmful case - triggering without the alteration - aborts instead) | `unheldalter` fires the warning, `gatephase` does not | held |
 | A4 | A handle ORDERS arrivals, it does not assign them: the obligation may move or stay, so long as some arrival is ordered after the alteration | `P_HANDOFF` (the alterer hands the handle out AND keeps the added arrival), `MCGiven`, `MCHandoff` | held |
 | A5 | An arrival another node still owes is NOT yours to count; a node owing nothing must not alter | none | **GAP** |
 | A6 | Two alterations on one handle each need their own reserved arrival | `gateswb` variant 1 (two chained alterations, four streams) | named |

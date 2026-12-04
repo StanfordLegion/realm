@@ -1740,6 +1740,13 @@ namespace Realm {
         applied_ts[cur.ts] = apply_gen;
       }
 
+      // R5-11: remember that a COUNT-RAISING alteration landed here, so the
+      //  trigger below can tell whether anything ever held it.  Only positive
+      //  ones: a negative alteration is itself an arrival and reserves nothing.
+      if(cur.delta > 0) {
+        get_generation_locked(apply_gen)->raised_by_alteration = true;
+      }
+
       // RULE 9 - a base arrival count of zero is an error.  It is also what
       //  makes 0 a safe "not yet known" sentinel elsewhere.  'expected' is a
       //  step function, so checking it at the first open generation and at
@@ -3845,6 +3852,31 @@ namespace Realm {
             agg_tree_arrivals = tree_arr;
           }
         }
+      }
+
+      // R5-11 - BEST-EFFORT: DID ANYTHING HOLD THE ALTERATION OPEN?  A
+      //  count-raising alteration requires an arrival ordered after it, at its
+      //  own generation, and such an arrival always bypasses the tree - so a
+      //  generation that an alteration raised and that recorded no bypassing
+      //  arrival at all had nothing holding it.  This run survived only because
+      //  the alteration happened to arrive first.
+      //
+      //  Deliberately coarse.  Matching the specific timestamp would abort
+      //  LEGAL programs: an arrival carries its node's FLOOR, which is a
+      //  high-water mark, so after altering twice the reserved arrival for the
+      //  first one carries the second's timestamp - and holds it anyway,
+      //  because the second alteration chains behind the first.  "No bypassing
+      //  arrival whatsoever" cannot be reached by a legal program.
+      //
+      //  A warning, not fatal: nothing is wrong with THIS run's result.  The
+      //  case that does harm - the generation triggering without the alteration
+      //  - already aborts where the alteration is applied.
+      if(it->second->raised_by_alteration && it->second->ts_streams.empty()) {
+        log_barrier.warning()
+            << "barrier alteration was never held open: " << me << "/" << it->first
+            << " - a count-raising alteration for this generation had no arrival"
+            << " ordered after it.  This run was lucky; see alter_arrival_count's"
+            << " contract in event.h";
       }
 
       // decision Q4 - the generation is poisoned if any arrival on it had a

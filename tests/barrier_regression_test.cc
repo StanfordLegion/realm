@@ -2132,6 +2132,52 @@ static void run_redpoison(void)
   exit(5);
 }
 
+////////////////////////////////////////////////////////////////////////
+// unheldalter (R5-11 detection, POSITIVE CONTROL)
+
+// R5-11 - A COUNT-RAISING ALTERATION THAT NOTHING HOLDS.  The owner alters +1
+//  and then makes NO arrival of its own, so nothing bypasses the tree; the
+//  other ranks cover the raised count with ordinary ungated arrivals.  That is
+//  the illegal program the best-effort check exists to notice.  The owner
+//  alters inline, so the alteration is always applied before the trigger - the
+//  run therefore survives, which is exactly the "got lucky" case.  It must
+//  produce the warning, and it is the only program here that may.
+static void run_unheldalter(void)
+{
+  const int N = num_ranks();
+  Barrier b = Barrier::create_barrier(N);
+  // The owner must make NO arrival from the altering generation on: altering
+  //  sets its arrival floor, so any arrival of its own would bypass the tree
+  //  and record exactly the stream whose absence this probe needs.  The
+  //  non-owners cover the whole raised count with ordinary ungated arrivals.
+  //  The raise is PERSISTENT, so every later generation needs it too.
+  for(int g = 1; g <= 3; g++) {
+    Barrier bg = at_gen(b, g);
+    if(g == 1) {
+      bg.arrive(1);
+      for(int r = 1; r < N; r++) {
+        arrive_on(r, bg, 1);
+      }
+    } else {
+      if(g == 2) {
+        Barrier raised = bg.alter_arrival_count(1);
+        (void)raised; // never used: that is the violation
+        usleep(100000);
+      }
+      // N + 1 arrivals, all from the non-owners, none of them gated
+      for(int r = 1; r < N; r++) {
+        arrive_on(r, bg, (r == 1) ? 3 : 1);
+      }
+    }
+    if(!watch(bg, "unheldalter", 30)) {
+      printf("unheldalter: stalled at generation %d\n", g);
+      exit(3);
+    }
+  }
+  printf("unheldalter: completed - the warning must appear above\n");
+  fflush(stdout);
+}
+
 // Each mode's smallest rank count that still reaches what it probes.  Below it
 //  the probe degenerates into a steady-state pass, which is worse than not
 //  running: it reports success having exercised nothing.
@@ -2170,6 +2216,7 @@ static const ModeInfo MODES[] = {
     {"gatherwaitonly", 4, false,
      "R5-04c a declaration that drains empty is still answered"},
     {"redpoison", 3, true, "R5-07 poisoned precondition on a reduction barrier aborts"},
+    {"unheldalter", 3, false, "R5-11 an unheld raising alteration is reported"},
 };
 
 static const ModeInfo *find_mode(const std::string &m)
@@ -2220,6 +2267,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_gatherwaitonly();
   } else if(mode == "redpoison") {
     run_redpoison();
+  } else if(mode == "unheldalter") {
+    run_unheldalter();
 
   } else {
     printf("unknown mode %s\n", mode.c_str());

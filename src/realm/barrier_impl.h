@@ -733,6 +733,12 @@ namespace Realm {
         }
       };
       std::map<TsStreamKey, TsStream> ts_streams;
+
+      // R5-11 - did a COUNT-RAISING alteration land on this generation?  Set
+      //  where one is applied, read where the generation triggers, so a
+      //  positive alteration that nothing ever held can be reported.  A
+      //  negative one needs no reserved arrival and is not recorded.
+      bool raised_by_alteration = false;
       // the model's TsTotal(g): the sum of 'seen' over every COUNTED stream.
       //  Never an independent counter - it is maintained as those streams are
       //  credited, so it moves in exactly one direction (D4).
