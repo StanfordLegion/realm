@@ -557,11 +557,20 @@ def control(specfile, cfg, module):
     already-broken canonical scenario makes every mutation of it 'caught', and
     the battery reports a clean sweep while checking nothing at all.
 
-    Bounded on purpose.  The canonical notification scenario is ~150M distinct
-    states and exhausting it here would cost more than the whole rest of the
-    battery; what this has to rule out is a canonical scenario that is ALREADY
-    FAILING, and that shows up early.  A bounded control is recorded as
-    bounded, never as a pass."""
+    Bounded on purpose.  The canonical notification scenario is 242,950,786
+    distinct states (1,858,224,240 generated, depth 42 - measured, where this
+    used to carry a guess of ~150M), and exhausting it at the 8 workers below
+    costs more than the whole rest of the battery; what this has to rule out
+    is a canonical scenario that is ALREADY FAILING, and that shows up early.
+    A bounded control is recorded as bounded, never as a pass.
+
+    The bound is a property of TLC's throughput, not of the scenario.  TLC
+    exhausts this config in 825 s given 224 workers, and not at all in 900 s
+    given the 8 below; an explicit-state checker that compiles the spec
+    (warpspec) does it in 125 s on the same node.  So this control CAN be
+    made exhaustive - it needs either more workers and a longer
+    CTRL_TIMEOUT, or a faster checker - and the reason it is not is cost,
+    not impossibility."""
     key = (specfile, cfg, module)
     if key not in _control_cache:
         spec = open(os.path.join(HERE, specfile)).read()
