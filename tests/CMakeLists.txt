@@ -293,6 +293,11 @@ endif()
 
 #region Integration Tests
 set(_integ_list)
+# Tests whose NAME is not also a target: extra registrations on a binary that
+#  is built elsewhere.  They belong here and not in _integ_list, because the
+#  'check' target DEPENDS on _integ_list and would look for a target or file
+#  of that name.
+set(_integ_extra_tests)
 
 # Given target and list of sources, compiles the executable and adds it as a test, with the default benchmark arguments
 # TODO(cperry): make a cmake script that will allow to override test arguments at runtime
@@ -353,7 +358,7 @@ foreach(_m IN LISTS _barrier_regression_local)
     barrier_regression_${_m} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300
                                         RESOURCE_LOCK "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
   )
-  list(APPEND _integ_list barrier_regression_${_m})
+  list(APPEND _integ_extra_tests barrier_regression_${_m})
 endforeach()
 
 # The poison cap's overflow side: exceeding REALM_BARRIER_POISON_LIMIT is a
@@ -371,7 +376,7 @@ set_tests_properties(
   PROPERTIES WILL_FAIL TRUE SKIP_RETURN_CODE 77 TIMEOUT 300 RESOURCE_LOCK
              "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
 )
-list(APPEND _integ_list barrier_regression_poisoncap_overflow)
+list(APPEND _integ_extra_tests barrier_regression_poisoncap_overflow)
 
 # Rules that are enforced by REFUSING an illegal program.  These run through
 #  expect_fatal.cmake rather than WILL_FAIL: the process dies by abort(), and
@@ -390,7 +395,7 @@ set_tests_properties(
   PROPERTIES TIMEOUT 300 RESOURCE_LOCK
              "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
 )
-list(APPEND _integ_list barrier_regression_redbig)
+list(APPEND _integ_extra_tests barrier_regression_redbig)
 
 # Rule 9: an alteration may not drive the expected arrival count to zero or
 #  below - another refusal, so another test that passes only when the run
@@ -407,7 +412,7 @@ set_tests_properties(
   PROPERTIES TIMEOUT 300 RESOURCE_LOCK
              "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
 )
-list(APPEND _integ_list barrier_regression_zerocount)
+list(APPEND _integ_extra_tests barrier_regression_zerocount)
 
 # NOT REGISTERED HERE: the mechanism modes (gateswb, ownerchain, gatewin,
 #  gatherconv, installslack, latedec, gatephase) and barrier_scale_test's own
@@ -505,7 +510,7 @@ if(REALM_USE_GASNETEX)
   set_tests_properties(actmsg_chunking_small_medium PROPERTIES
                        RESOURCE_LOCK "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
                        SKIP_RETURN_CODE 77 TIMEOUT 240)
-  list(APPEND _integ_list actmsg_chunking_small_medium)
+  list(APPEND _integ_extra_tests actmsg_chunking_small_medium)
 endif()
 set(sparse_construct_ARGS -verbose)
 add_integration_test(sparse_construct "${REALM_TEST_DIR}/sparse_construct.cc")
@@ -807,6 +812,13 @@ add_custom_target(
   DEPENDS ${_integ_list} realm_unit_tests realm_c_unit_tests
   COMMAND ${CMAKE_CTEST_COMMAND} -j --output-on-failure
 )
+# the barrier binaries carry tests of their own but are not integration-test
+#  targets, so name them explicitly rather than through _integ_list
+foreach(_bt barrier_regression_test barrier_scale_test)
+  if(TARGET ${_bt})
+    add_dependencies(check ${_bt})
+  endif()
+endforeach()
 if(TARGET realm_gdb_test)
   add_dependencies(check realm_gdb_test)
 endif()
