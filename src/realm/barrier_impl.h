@@ -937,6 +937,18 @@ namespace Realm {
     //  so the second slot only starts meaning anything once a second distinct
     //  plan exists.
     uint64_t prev_plan_hash = 0;
+    // R6-01: the plan a gathering proposed that matched 'prev_plan_hash' and
+    //  was therefore not installed on sight.  The two slots above answer "did
+    //  this gathering teach us anything", which is the question the BACKOFF
+    //  asks.  They are the wrong answer to "should this plan be installed",
+    //  which asks only whether the nodes already hold it - and a pattern that
+    //  RETURNS to an earlier plan matches 'prev' for ever while the nodes hold
+    //  'last', so the owner flushed every generation for the life of the
+    //  barrier.  Installing a 'prev' match on sight instead costs an install
+    //  on every swap of an alternating pattern, which is what the second slot
+    //  exists to avoid.  So a 'prev' match has to show up TWICE RUNNING before
+    //  it is installed: a return repeats, an alternation does not.
+    uint64_t repeat_plan_hash = 0;
     uint32_t gather_backoff = 0;        // doubles on identical outcomes, cap 32
     uint32_t declines_until_gather = 0; // countdown while backing off
     // R4-03 - the generation a gathering declaration was last made for, 0 if

@@ -1079,6 +1079,7 @@ namespace Realm {
     //  that no longer exists
     last_plan_hash = 0;
     prev_plan_hash = 0;
+    repeat_plan_hash = 0;
     gather_backoff = 0;
     declines_until_gather = 0;
     // the alteration state is per-lifetime too: a stale arrival floor would
@@ -2803,11 +2804,34 @@ namespace Realm {
           declines_until_gather = gather_backoff;
         }
         if(!plan_retired_locked()) {
-          counters.identical_plans_skipped++;
-          log_barrier.info() << "skipping identical barrier plan: " << me
-                             << " gen=" << generation.load()
-                             << " backoff=" << gather_backoff;
-          return;
+          // R6-01 - SKIP ONLY WHAT THE NODES ALREADY HOLD.  'plan_is_new' is
+          //  false for a match against EITHER slot, because that is the right
+          //  test for the backoff.  It is the wrong test for the install: a
+          //  match against 'prev' means the nodes hold something ELSE, and
+          //  skipping leaves them there.  A pattern that goes A -> B -> A
+          //  matched 'prev' at every gathering, so plan B stayed live and the
+          //  owner flushed every generation for the rest of the barrier's
+          //  life.
+          if(h == last_plan_hash) {
+            counters.identical_plans_skipped++;
+            log_barrier.info() << "skipping identical barrier plan: " << me
+                               << " gen=" << generation.load()
+                               << " backoff=" << gather_backoff;
+            return;
+          }
+          // A 'prev' match: worth installing, but not on sight.  Installing
+          //  every one of them churns an alternating pattern, which is what
+          //  the second slot is for.  Require the same plan from two
+          //  gatherings running - a pattern that has RETURNED keeps proposing
+          //  it, one that is ALTERNATING does not.
+          if(h != repeat_plan_hash) {
+            repeat_plan_hash = h;
+            counters.identical_plans_skipped++;
+            log_barrier.info() << "deferring a returning barrier plan: " << me
+                               << " gen=" << generation.load()
+                               << " backoff=" << gather_backoff;
+            return;
+          }
         }
         // B03 - identical AND retired, so it has to go out again.  Counted separately
         // from plan_rebuilds because it is the proof this path ran: P_REALTER's
@@ -2827,6 +2851,9 @@ namespace Realm {
         prev_plan_hash = last_plan_hash;
         last_plan_hash = h;
       }
+      // installing clears the repeat watch: the next return has to prove
+      //  itself again
+      repeat_plan_hash = 0;
       // gather_declared_for was already cleared when evidence came back complete
     }
 

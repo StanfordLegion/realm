@@ -2396,6 +2396,91 @@ static void run_zerocount(void)
   exit(5);
 }
 
+////////////////////////////////////////////////////////////////////////
+// planreturn (R6-01)
+
+// R6-01 - A PATTERN THAT RETURNS TO AN EARLIER PLAN.  The arrival
+//  distribution goes A (everyone one) -> B (one rank's arrival moved to a
+//  neighbour) -> A again.  That is an ordinary thing for a program to do: a
+//  phase changes the work split and then changes it back.
+//
+//  R5-02 gave the owner two plan-hash slots so that an ALTERNATING pattern
+//  would stop resetting the gathering backoff.  The slots answer "did this
+//  gathering teach us anything", and that is the right question for the
+//  backoff - but the install was asking them too.  A gathering that matches
+//  the PREVIOUS slot means the nodes are holding a DIFFERENT plan, so
+//  skipping it leaves them there: after the return, plan B stayed live and
+//  the owner flushed every generation for the rest of the barrier's life.
+//
+//  The oracle is the owner's flush rate in the window AFTER the return.  A
+//  converged tree flushes rarely; the bug pins it at one per generation.
+static void run_planreturn(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 240;
+  const int S1 = G / 4;       // A -> B
+  const int S2 = G / 2;       // B -> A, the return
+  const int from = 1;
+  const int to = 2;
+  Barrier b = Barrier::create_barrier(N);
+  // plan B moves 'from's arrival to 'to'; A is one arrival each
+  auto count_of = [&](int r, int g) {
+    if((g >= S1) && (g < S2)) {
+      if(r == from) {
+        return 0;
+      }
+      if(r == to) {
+        return 2;
+      }
+    }
+    return 1;
+  };
+  CounterSnap at_ret{};
+  for(int g = 1; g <= G; g++) {
+    for(int r = 0; r < N; r++) {
+      const int c = count_of(r, g);
+      if(c <= 0) {
+        continue;
+      }
+      if(r == 0) {
+        at_gen(b, g).arrive(c);
+      } else {
+        // the HANDLE carries the generation; arrive_on's 4th argument is
+        //  use_ts, not a generation
+        arrive_on(r, at_gen(b, g), c);
+      }
+    }
+    if(!watch(at_gen(b, g), "planreturn", 30)) {
+      exit(3);
+    }
+    // measure from a little after the return, so the one rebuild the return
+    //  legitimately costs is not counted against it
+    if(g == (S2 + (G / 8))) {
+      at_ret = snap(b);
+    }
+  }
+  const CounterSnap end = snap(b);
+  const int window = G - (S2 + (G / 8));
+  const double flush_per_gen = double(end.flush - at_ret.flush) / window;
+  printf("planreturn: N=%d gens=%d A..%d B..%d A..%d | after the return:"
+         " flush=%llu over %d gens (%.2f/gen) rebuilds=%llu declined=%llu\n",
+         N, G, S1, S2, G, end.flush - at_ret.flush, window, flush_per_gen,
+         end.rebuilds - at_ret.rebuilds, end.declined - at_ret.declined);
+  print_owner_counters(b, "planreturn");
+  fflush(stdout);
+  // A CONVERGED TREE BARELY FLUSHES.  The bug holds this at 1.00/gen; the
+  //  control patterns in the review sit at 0.00-0.10.
+  if(flush_per_gen > 0.25) {
+    printf("planreturn: FAIL - the owner is still flushing %.2f times per"
+           " generation after the pattern returned: the plan the nodes hold"
+           " was never replaced\n",
+           flush_per_gen);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("planreturn: PASS - the tree reconverged after the pattern returned\n");
+}
+
 // Each mode's smallest rank count that still reaches what it probes.  Below it
 //  the probe degenerates into a steady-state pass, which is worse than not
 //  running: it reports success having exercised nothing.
@@ -2440,6 +2525,8 @@ static const ModeInfo MODES[] = {
     {"advpast", 1, false, "B1 advancing past the last phase returns NO_BARRIER"},
     {"redbig", 1, true, "D6 a count above INT_MAX with a reduction value aborts"},
     {"zerocount", 1, true, "rule 9 an alteration may not drive the count to zero"},
+    // the moved arrival needs a neighbour that is not the owner: N >= 4
+    {"planreturn", 4, false, "R6-01 a pattern returning to an earlier plan reconverges"},
 };
 
 static const ModeInfo *find_mode(const std::string &m)
@@ -2500,6 +2587,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_redbig();
   } else if(mode == "zerocount") {
     run_zerocount();
+  } else if(mode == "planreturn") {
+    run_planreturn();
 
   } else {
     printf("unknown mode %s\n", mode.c_str());
