@@ -76,7 +76,7 @@ generation — it lands in `Generation::unguarded_delta` and never touches
 `alter_arrival_count` (arrival §8.6) had no coverage and a *different* safety
 argument from the positive case, so it was gated behind a fatal-error check -
 `apply_alter_locked` aborted the process on reaching it. It is now modelled
-(`MCNegative`, with the terminal negative as the thing the scenario is built
+(`MCNegative`, with the closing decrement as the thing the scenario is built
 around) and the check is gone; §8.6 records exactly what the new coverage does
 and does not reach.
 

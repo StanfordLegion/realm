@@ -224,7 +224,7 @@ namespace Realm {
      */
     void trigger(Event wait_on = Event::NO_EVENT, bool ignore_faults = false) const;
 
-    /*
+    /**
      * Attempt to cancell all the operations waiting on this user
      * event.
      */
@@ -248,6 +248,15 @@ namespace Realm {
 
     static const Barrier NO_BARRIER;
 
+    /**
+     * Create a barrier expecting `expected_arrivals` arrivals per generation.
+     *
+     * `expected_arrivals` MUST BE POSITIVE, and the count must stay positive
+     * for every generation of the barrier's life (see alter_arrival_count). A
+     * barrier that expects no arrivals has no defined meaning: there is nothing
+     * for a generation to wait for, and zero is also the value Realm uses
+     * internally for "not yet known".
+     */
     static Barrier create_barrier(unsigned expected_arrivals, ReductionOpID redop_id = 0,
                                   const void *initial_value = 0,
                                   size_t initial_value_size = 0);
@@ -256,9 +265,9 @@ namespace Realm {
 
     static const ::realm_event_gen_t MAX_PHASES;
 
-    /*
+    /**
      * Advance a barrier to the next phase, returning a new barrier
-     * handle. Attemps to advance beyond the last phase return NO_BARRIER
+     * handle. Attempts to advance beyond the last phase return NO_BARRIER
      * instead.
      *
      * The returned handle carries NO adjustment branch (see
@@ -266,53 +275,79 @@ namespace Realm {
      * alteration is held open by an arrival at its own generation, and later
      * generations cannot trigger before that one, so they need no branch of
      * their own - and a handle that carries one keeps its node out of the
-     * barrier's arrival tree permanently. Advance whichever handle you have;
-     * the result is always safe to arrive on.
-     * \return the new barrier handle.
+     * barrier's arrival tree permanently.
+     *
+     * Advance whichever handle you have. The result is safe to arrive on
+     * except at the two ends: advancing NO_BARRIER does not produce a usable
+     * barrier, and advancing the last phase returns NO_BARRIER. Check the
+     * result if your program can reach MAX_PHASES.
+     * \return the new barrier handle, or NO_BARRIER past the last phase.
      */
     Barrier advance_barrier(void) const;
 
-    /*
+    /**
      * Alter the arrival count of a barrier.
      *
      * The change is PERSISTENT: `delta` applies to this generation and to every
      * generation after it, not just to the phase the handle names. Alterations
      * accumulate, so +2 and +3 made on the same handle leave a net change of +5.
      *
+     * That is deliberate, and it is why the call exists. If a change lasted
+     * only one generation, a negative alteration would be nothing more than an
+     * arrival; and every client would have to re-issue its alterations for
+     * every future generation, which would stop Realm from carrying an arrival
+     * tree across generations at all. If you want a change that lasts one
+     * generation, arrive - do not alter.
+     *
      * The rules below are what the barrier needs in order to stay correct while an
      * alteration is still travelling to its owner. The runtime cannot check most of
      * them, because it only ever sees the alterations that have reached it.
      *
-     * KEEP AN ARRIVAL IN RESERVE, AND MAKE IT ON THIS HANDLE. When you RAISE
-     * the count, you must still owe at least one arrival for the generation you
-     * are altering, and you must make it after the alteration, on the handle
-     * this call returns or on one descended from it. That arrival is what keeps
-     * the generation open until the owner has learned of the alteration, so an
-     * alteration with nothing left to hold it is a bug however the count works
-     * out.
+     * RAISING: KEEP AN ARRIVAL IN RESERVE, AND MAKE IT ON THIS HANDLE. When
+     * you RAISE the count, you must still owe at least one arrival for the
+     * generation you are altering, and you must make it after the alteration,
+     * on the handle this call returns or on one descended from it. That arrival
+     * is what keeps the generation open until the owner has learned of the
+     * alteration, so an alteration with nothing left to hold it is a bug
+     * however the count works out.
      *
-     * A negative alteration needs none of this: it is itself an arrival for
-     * that generation (see below), so it holds nothing open and the handle it
-     * returns needs no arrival of its own.
+     * IT MUST BE THIS HANDLE, NOT THE ONE YOU ALTERED. The returned handle
+     * carries a timestamp Realm generated for this alteration. When an arrival
+     * reaches the owner carrying a timestamp the owner has not yet seen an
+     * alteration for, the owner knows an alteration is still in flight and
+     * holds the arrival back rather than counting it. An arrival made on the
+     * pre-alteration handle carries no such timestamp, so the owner cannot tell
+     * it from an arrival you issued before altering and may count it against
+     * the OLD count. On the node that altered, a local arrival floor happens to
+     * catch this; once the alteration and the arrival are issued from a node
+     * other than the owner and race to it, nothing does.
      *
-     * ONE SUCH ARRIVAL, AT THAT GENERATION, IS THE WHOLE REQUIREMENT. Later
-     * generations may use any handle: they cannot trigger before this one, and
-     * this one is held. Ranks with no stake in the alteration keep using their
-     * own handles and are unaffected.
+     * THE ARRIVALS YOU ADD GO ON THIS HANDLE TOO. A `+k` alteration needs
+     * `k + 1` arrivals on the returned handle, or on handles descended from it:
+     * the one you kept in reserve, and the `k` the alteration added. An added
+     * arrival made on a plain handle is indistinguishable from one issued
+     * before the alteration, so those arrivals can complete the generation at
+     * the OLD count while your alteration is still travelling - and the owner
+     * then aborts on an alteration for a generation that has already triggered.
      *
-     * Do not spread the handle further than that. Every node that arrives on a
-     * handle carrying this alteration leaves the barrier's arrival tree for the
-     * rest of the barrier's life, so handing it to ranks that do not need it
-     * costs throughput permanently and buys nothing.
+     * Later generations may use any handle: they cannot trigger before this
+     * one, and this one is held. Ranks with no stake in the alteration keep
+     * using their own handles and are unaffected.
+     *
+     * Do not spread the handle further than it needs to go. Each node that
+     * arrives on a handle carrying an alteration costs the barrier one plan
+     * rebuild, and the node that ISSUED the alteration leaves the barrier's
+     * arrival tree for the rest of the barrier's life. Handing the handle to
+     * ranks that do not need it buys nothing.
      *
      * A HANDLE ORDERS ARRIVALS; IT DOES NOT ASSIGN THEM. Giving another node
      * this handle lets that node make arrivals ordered after your alteration. It
      * does not decide who owes what - your program does. You may hand the
      * obligation over, so the recipient makes the arrival instead of you, or
      * keep it and let the recipient use the handle for an arrival it already
-     * owed. Both are legal; what matters is that some arrival is ordered after
-     * the alteration, and that the arrivals issued across all nodes for a
-     * generation add up to its count.
+     * owed. Both are legal; what matters is that the `k + 1` arrivals above
+     * are ordered after the alteration, and that the arrivals issued across all
+     * nodes for a generation add up to its count.
      *
      * A received handle is a reservation like any other, so you may alter
      * against it. To chain an alteration onto someone else's, alter on the
@@ -321,10 +356,18 @@ namespace Realm {
      *
      * An arrival that another node still owes is NOT yours to count. It is not
      * ordered against your alteration, so it can be made first and complete the
-     * generation at the old count. For the same reason, a node that owes nothing
-     * for a generation - having made every arrival it had, and been given none -
-     * must not alter that generation. The terminal negative below is the one
-     * exception, because it closes the generation rather than extending it.
+     * generation at the old count.
+     *
+     * WHO MAY RAISE. You may raise a generation's count only while you still
+     * owe it an arrival - one of your own, or one handed to you on a handle. It
+     * does not matter how many arrivals you have already made for that
+     * generation, or how many alterations you have already issued: what matters
+     * is that you have one left to make on the handle this call returns. A node
+     * with nothing left to arrive with has nothing to hold the alteration open,
+     * and the generation can complete at the old count while the alteration is
+     * still travelling.
+     *
+     * Lowering the count carries no such requirement; see LOWERING below.
      *
      * Two or more alterations may be made on the same handle without ordering them
      * against each other, but each one needs its own reserved arrival. An arrival
@@ -354,37 +397,73 @@ namespace Realm {
      * arrival that was holding the generation open for an alteration still in
      * flight.
      *
-     * A NEGATIVE ALTERATION IS ITSELF AN ARRIVAL for the generation it names,
-     * and a persistent count change for the ones after it. So it needs no
-     * further arrival to hold it, and the handle it returns needs no arrival of
-     * its own: it discharges the obligation it cancels. The generation's count
-     * may still be positive afterwards - other nodes' own obligations are
-     * untouched and have nothing to do with this branch.
+     * LOWERING: A NEGATIVE ALTERATION IS ITSELF AN ARRIVAL for the generation
+     * it names, and a persistent count change for the ones after it. So it
+     * needs no further arrival to hold it, and the handle it returns needs no
+     * arrival of its own: it discharges the obligation it cancels. The
+     * generation's count may still be positive afterwards - other nodes' own
+     * obligations are untouched and have nothing to do with this branch.
      *
-     * Chaining is what makes this safe: the decrement must be made on a handle
-     * descended from every alteration whose arrivals it cancels, so the owner
-     * applies them in the order you issued them.
+     * You do NOT have to owe an arrival in order to lower the count. What a
+     * decrement must do is cancel an arrival that will not be issued: one of
+     * yours, or one another node has agreed not to make. The books have to
+     * balance - the arrivals actually issued for a generation must add up to
+     * the count that generation ends with.
+     *
+     * Realm cannot check that, and the failure is not reported where you made
+     * it: if you cancel an arrival that some other node then makes anyway, the
+     * surplus is detected on THAT node. Cancelling an arrival you own yourself
+     * keeps the mistake local, which is the only reason to prefer it.
+     *
+     * THE HANDLE'S TIMESTAMP IS REALM'S, AND IT BELONGS TO ONE GENERATION.
+     * `Barrier::timestamp` is public and you may copy a handle, pass it between
+     * nodes, and assign the timestamp Realm gave you onto another handle for
+     * the SAME generation - that is how you hand an obligation to another node.
+     *
+     * Two things you may not do. Do not invent a timestamp: only a value Realm
+     * produced from an alteration means anything, and a made-up one names an
+     * alteration that will never arrive, so the owner waits for it for ever. Do
+     * not move a timestamp to another generation, earlier or later: a timestamp
+     * applies only to the generation it was created for. Carrying one forward
+     * keeps its node out of the arrival tree for generations that never needed
+     * it; carrying one backward re-opens a gate below the generation that
+     * needed it. advance_barrier() and get_previous_phase() clear the timestamp
+     * for exactly this reason.
+     *
+     * A zero timestamp means "no alteration branch here" and is always safe.
      *
      * Breaking any of these rules is a fatal application error. Realm reports what
      * it can, but a report may come long after the mistake, and which error you get
      * can depend on the order messages happened to arrive in. In the worst case the
      * barrier simply triggers too early.
      *
+     * What Realm does check, so you know what silence is worth: an alteration
+     * that reaches a generation which has already triggered aborts; a count
+     * driven to zero or below aborts; and a count-raising alteration that
+     * nothing was ever ordered after is reported as a warning where the
+     * generation triggers, on a best-effort basis - it can miss, and it says
+     * only that the run was lucky, not that it was correct.
+     *
      * This call is nonblocking and performs no round trip to the barrier's owner.
      *
-     * \param delta the amount to adjust the arrival count by
-     * \return the new barrier handle, carrying this alteration's causal timestamp.
+     * \param delta the amount to adjust the arrival count by. A delta of 0
+     *        changes nothing and returns this handle unchanged, timestamp and
+     *        all; it does not create an alteration.
+     * \return the new barrier handle, carrying this alteration's causal
+     *         timestamp - or this handle unchanged when `delta` is 0.
      */
     Barrier alter_arrival_count(int delta) const;
 
-    /*
+    /**
      * Get the previous phase of a barrier. As with advance_barrier(), the
-     * returned handle carries no adjustment branch.
+     * returned handle carries no adjustment branch: a timestamp belongs to the
+     * generation it was created for, and carrying one backwards would re-open
+     * a gate below the generation that needed it.
      * \return the previous phase of the barrier
      */
     Barrier get_previous_phase(void) const;
 
-    /*
+    /**
      * Arrive at a barrier, satisfying `count` of this generation's arrivals.
      *
      * IF `wait_on` IS POISONED, THIS GENERATION IS POISONED. Everyone waiting on
@@ -407,7 +486,9 @@ namespace Realm {
      * status. Raise it by REBUILDING REALM with -DREALM_BARRIER_POISON_LIMIT=N
      * (it is a Realm build option; defining it in your own translation unit has
      * no effect, because the limit is compiled into the library). It must be a
-     * positive integer; the build rejects anything else.
+     * positive integer that fits in an `int`. The build rejects a value that is
+     * zero, negative or not a number; a value too large for an `int` is NOT
+     * caught at configure time and will misbehave at run time.
      *
      * Raising it costs time as well as memory. The storage is allocated once
      * per poisoned barrier at that size and lives as long as the barrier does,
@@ -448,12 +529,16 @@ namespace Realm {
     void arrive(unsigned count = 1, Event wait_on = Event::NO_EVENT,
                 const void *reduce_value = 0, size_t reduce_value_size = 0) const;
 
-    /*
+    /**
      * Get the resulting barrier value.
      * \param value the resulting value
      * \param value_size the size of the resulting value
-     * \return true if the value was successfully retrieved,
-     * generation hasn't triggered yet.
+     * \return true if the value was retrieved, false if this generation has
+     *         not triggered yet.
+     *
+     * This does NOT subscribe to the barrier: on a node that has not already
+     * learned of the generation it will keep returning false. Wait on the
+     * barrier, or subscribe, before relying on it.
      */
     bool get_result(void *value, size_t value_size) const;
   };

@@ -1055,13 +1055,17 @@ static void run_bigcount(void)
     usleep(500000);
     printf("bigcount: variant=%d survived the late zero-count arrival\n", v);
   } else if(v == 6) {
+    // A ZERO BASE COUNT IS ILLEGAL, and this variant used to assert that
+    //  create_barrier(0) followed by alter(+2) triggers.  It never did: it
+    //  aborted in every build on the base-count assert.  It now says what it
+    //  is - a refusal probe - and passes by dying.
+    printf("bigcount: variant=6 create_barrier(0) must be refused\n");
+    fflush(stdout);
     Barrier b = Barrier::create_barrier(0);
-    Barrier h = b.alter_arrival_count(2);
-    h.arrive(2);
-    if(!watch(b, "bigcount")) {
-      exit(3);
-    }
-    printf("bigcount: variant=6 gen 1 triggered\n");
+    (void)b;
+    printf("bigcount: FAIL - a barrier with a zero arrival count was created\n");
+    fflush(stdout);
+    exit(5);
   }
 }
 
@@ -1560,15 +1564,17 @@ static void sd_arr(const void *data, size_t, const void *, size_t, Processor)
 {
   const SdArgs &a = *static_cast<const SdArgs *>(data);
   Barrier bg = at_gen(a.b, a.from);
-  Barrier hts = Barrier::NO_BARRIER;
   for(int g = a.from; g <= a.to; g++) {
     Barrier h = bg;
-    if(hts.exists()) {
-      h.timestamp = hts.timestamp;
-    }
     int extra = 0;
     if(a.alter_at == g) {
-      hts = h.alter_arrival_count(1);
+      // A TIMESTAMP BELONGS TO ONE GENERATION.  This used to keep the altered
+      //  handle's timestamp in a local and stamp it onto a handle at every
+      //  LATER generation, which event.h now rules out: carrying one forward
+      //  keeps the node out of the arrival tree for generations that never
+      //  needed it.  The raise is held by the arrival below, at its own
+      //  generation, which is the whole requirement.
+      Barrier hts = h.alter_arrival_count(1);
       h.timestamp = hts.timestamp;
       extra = 1;
     }

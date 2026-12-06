@@ -43,11 +43,12 @@ nobody agreed to.
 | # | Rule | Test | Status |
 |---|---|---|---|
 | A1 | The change is PERSISTENT and alterations accumulate | `P_ALTER`, `P_REALTER`, `ownerchain` | held |
-| A2 | One arrival for the altering generation, on the returned handle or one descended from it - and that is the whole requirement; later generations may use any handle | `MCGiven` (battery: "received handle drops its causal timestamp"), `gateswb`, `P_HANDOFF`, `P_ALTER` | held |
-| A3 | A POSITIVE alteration keeps an arrival in reserve and makes it on the returned handle; a negative one needs no reserved arrival and its handle needs no arrival of its own | `MCAlter` (battery: "no reserved-arrival contract guard"), `MCNegative`, `unheldalter` | held |
-| A3b | An unheld raising alteration is REPORTED where the generation triggers (best effort; the harmful case - triggering without the alteration - aborts instead) | `unheldalter` fires the warning, `gatephase` does not | held |
-| A4 | A handle ORDERS arrivals, it does not assign them: the obligation may move or stay, so long as some arrival is ordered after the alteration | `P_HANDOFF` (the alterer hands the handle out AND keeps the added arrival), `MCGiven`, `MCHandoff` | held |
-| A5 | An arrival another node still owes is NOT yours to count; a node owing nothing must not alter | `latedec` (all three variants assert the generation does NOT trigger while P still owes 2), `zerocount` for the detectable half of the second clause | held - the first clause directly; of the second, only "the count may not be driven to zero or below" is detectable at all (rule 9, `barrier_impl.cc`), since the runtime does not track which node owes what |
+| A2 | A `+k` alteration needs `k + 1` arrivals on the returned handle or one descended from it: the reserved one and the `k` it added. Later generations may use any handle | `MCGiven` (battery: "received handle drops its causal timestamp"), `gateswb`, `P_ALTER` | **named** - the rule was widened from "one arrival" to `k + 1` this round, and nothing yet drives a `+k` whose added arrivals go on a plain handle. The review's `e3_a1_added_plain` shows that program violating `TriggerCorrect`; an in-tree probe is owed |
+| A3 | A POSITIVE alteration keeps an arrival in reserve and makes it on the RETURNED handle - not on the pre-alteration one, which carries no timestamp and cannot be told from an arrival issued before the alteration; a negative one needs no reserved arrival | `MCAlter` (battery: "no reserved-arrival contract guard"), `MCNegative`, `unheldalter` | held for the reserve; **named** for "the returned handle" - the altering node's own arrival floor masks it locally, so only a remote alterer distinguishes the two, and nothing in tree does that |
+| A3b | An unheld raising alteration is REPORTED where the generation triggers (best effort; the harmful case - triggering without the alteration - aborts instead) | `unheldalter` fires the warning, `gatephase` does not | **named** - round 6 shows `unheldalter` exits 0 whether or not the warning appears, so the test does not hold the rule up; it also goes silent after any earlier alterer |
+| A4 | A handle ORDERS arrivals, it does not assign them: the obligation may move or stay, so long as the `k + 1` arrivals are ordered after the alteration | `P_HANDOFF` (the alterer hands the handle out AND keeps the added arrival), `MCGiven`, `MCHandoff` | held - but note `P_HANDOFF` itself was reshaped this round: it used to stamp one alteration's timestamp onto handles at every later generation, which the generation-scope rule now forbids |
+| A5 | An arrival another node still owes is NOT yours to count. You may RAISE a generation's count only while you still owe it an arrival; LOWERING carries no such requirement | `latedec` (all three variants assert the generation does NOT trigger while P still owes 2), `zerocount` for the part that is detectable | **named** - `latedec` prints its oracle rather than checking it (round-6 R6-05). The raise rule is a client obligation the runtime cannot check at all, since it does not track who owes what; only "the count may not be driven to zero or below" is detectable (rule 9) |
+| A5b | A handle's timestamp is Realm's and belongs to ONE generation: it may be copied to another handle for the same generation, never invented, never moved to an earlier or later generation | `gateswb`, `P_HANDOFF` (handing a timestamp to another node at its own generation) | **named** - both of the in-tree programs that moved a timestamp across generations were fixed this round rather than kept as evidence, so nothing now drives the illegal case |
 | A6 | Two alterations on one handle each need their own reserved arrival | `gateswb` variant 1 (two chained alterations, four streams) | named |
 | A7 | ARRIVE EXACTLY AS MANY TIMES AS THE COUNT SAYS; surplus is undefined | `MCOver` (battery: "no eager flush on over-arrival"), `P_OVER`, `gatewin` | held |
 | A8 | KEEP THE COUNT POSITIVE IN EVERY ORDER, including the owner's receive order - and Realm ABORTS when a count is driven to zero or below at any open generation | `MCNegative` (battery: "owner ignores NEGATIVE alterations"), `latedec`, `negzero`/`negmask` | held |
@@ -73,14 +74,20 @@ nobody agreed to.
 | D4 | At most 16 poisoned generations; beyond that, abort naming the limit | `poisoncap` (16 passes, 17 aborts), ctest `barrier_regression_poisoncap_overflow` | held |
 | D5 | `REALM_BARRIER_POISON_LIMIT` raises the cap, and requires rebuilding Realm | review's `poison32` run (32 passes, 33 aborts) | named - not in-tree |
 | D6 | A count above `INT_MAX` WITH a reduction value aborts | `redbig` | held - and the probe had to be rebuilt to earn this: the first version created the barrier expecting 1 arrival, so with the rule removed it still aborted, on over-arrival. Both arms died and it discriminated nothing. It now expects the full count, so a run without the rule splits the call and survives |
-| D7 | One node's arrivals for one generation stay below `INT64_MAX >> ID::NODE_FIELD_WIDTH` (~2^47 by default); the ceiling moves with the node-id width | none, by decision | n/a - reaching the bound needs ~1.4e14 arrivals from one node for one generation. There is no probe that runs in finite time, and a probe that forged the counter would be testing the forgery |
+| D7 | One node's arrivals for one generation stay below `INT64_MAX >> ID::NODE_FIELD_WIDTH` (inclusive max `2^47 - 1` by default); the ceiling moves with the node-id width | none in tree | **GAP** - this row and the round-5 response both claimed the bound needed ~1.4e14 arrivals and that no probe could run in finite time. That was wrong: one `arrive()` call carries up to `2^32 - 1` arrivals, so round 6 crossed the ceiling in **0.07 s**. The check also runs only where a flush map is decoded, so the owner path and the `ts_arrival` path pass it unenforced. A probe is owed, and `event.h`'s "fatal error naming the limit" overstates what two of the three paths do |
 
 ## What this exposes
 
-Every row is now **held**, **named** or **n/a**: no GAPs and no contradictions
-remain. That is a statement about coverage, not about correctness - a `named`
-row still means nothing shows the test would fail if that particular rule were
-violated, and there are several.
+**Round 6 reopened this table.** The round-5 sweep left every row `held`,
+`named` or `n/a`; the round-6 review then showed that several rows rested on
+tests which print their oracle without checking it, that two in-tree programs
+cited as evidence were themselves illegal under the contract they were meant
+to support, and that D7's `n/a` was simply wrong. Those rows are now `named`
+or `GAP` again.
+
+That is the table working, not failing. A row that drops from `held` to
+`named` has not become less true - it has stopped claiming evidence it did not
+have.
 
 How the four GAPs and two contradictions closed, because the split matters:
 

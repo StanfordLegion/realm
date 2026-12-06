@@ -230,16 +230,12 @@ void main_task(const void *args, size_t arglen, const void *userdata, size_t use
   // test_cases.push_back(pattern3);
   // test_cases.push_back(pattern5);
 
-  Barrier barrier;
-
-  if(TestConfig::do_redop) {
-    barrier = Barrier::create_barrier(0, REDOP_ADD, &BARRIER_INITIAL_VALUE,
-                                      sizeof(BARRIER_INITIAL_VALUE));
-  } else {
-    barrier = Barrier::create_barrier(0);
-  }
-
-  std::vector<Barrier> barrier_gens(1, barrier);
+  // A BARRIER'S ARRIVAL COUNT MUST BE POSITIVE (see create_barrier in
+  //  event.h).  These two were create_barrier(0), which the loop below
+  //  immediately overwrote with create_barrier(expected_arrivals) - the
+  //  zero-count barriers were never used for anything.
+  Barrier barrier = Barrier::NO_BARRIER;
+  std::vector<Barrier> barrier_gens;
 
   int gen_offset = 0;
   for(size_t i = 0; i < test_cases.size(); i++) { // Test Case

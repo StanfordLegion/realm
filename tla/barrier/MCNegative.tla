@@ -15,7 +15,8 @@
 
 ------------------------------ MODULE MCNegative ------------------------------
 (***************************************************************************)
-(* NEGATIVE AND MIXED-SIGN ALTERATIONS, including the TERMINAL NEGATIVE.    *)
+(* NEGATIVE AND MIXED-SIGN ALTERATIONS, including a decrement that closes   *)
+(* the generation it names.                                                 *)
 (*                                                                         *)
 (*   plan 1            0                                                    *)
 (*                     |- 1  q1                                             *)
@@ -28,7 +29,8 @@
 (* generation 2 - the combination the singleton positive scenario cannot    *)
 (* reach.                                                                   *)
 (*                                                                         *)
-(* THE TERMINAL NEGATIVE (event.h:293-297).  Node 2's -1 cancels the one    *)
+(* A DECREMENT THAT CLOSES ITS GENERATION (event.h, "LOWERING").  Node 2's  *)
+(* -1 cancels the one                                                       *)
 (* arrival it owed for generation 1, so after the alteration node 2 owes    *)
 (* NOTHING for that generation: it completes with no arrival on the handle  *)
 (* the alteration returned.  That is the one branch of the contract whose   *)

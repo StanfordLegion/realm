@@ -39,6 +39,7 @@
 #include "realm.h"
 #include "osdep.h"
 #include "realm/cmdline.h"
+#include "realm/id.h"
 #include "realm/network.h"
 
 #ifdef __linux__
@@ -61,6 +62,16 @@ enum
 //  and read unsynchronised: a rank that has not seen it keeps arriving
 //  untimestamped, a legal interleaving the phase deliberately explores.
 static atomic<unsigned long long> handoff_ts(0);
+
+// A HANDLE FOR ONE GENERATION of a barrier.  A causal timestamp belongs to
+//  the generation it was created for, so an alteration whose handle is going
+//  to be used at generation G has to be made ON generation G.
+static Barrier at_gen(Barrier b, int g)
+{
+  ID id(b);
+  id.barrier_generation() = g;
+  return id.convert<Barrier>();
+}
 
 static void handoff_task(const void *args, size_t arglen, const void *userdata,
                          size_t userlen, Processor p)
@@ -398,6 +409,10 @@ static void worker_task(const void *args, size_t arglen, const void *userdata,
   const bool i_receive = (handoff_n > 1) ? ((R != handoff_from) && (R >= (N - handoff_n)))
                                          : (R == handoff_to);
 
+  // P_HANDOFF: the handle the alteration returned, naming generation
+  //  'handoff_use'.  Issued at 'handoff_at' and used only at 'handoff_use'.
+  Barrier hand_h = Barrier::NO_BARRIER;
+
   // arrivals first walk
   std::vector<Barrier> wait_handles;
   wait_handles.reserve(G);
@@ -445,13 +460,28 @@ static void worker_task(const void *args, size_t arglen, const void *userdata,
     }
 
     if(i_hand && (g == handoff_at)) {
+      // ALTER THE GENERATION THE HANDLE WILL BE USED AT.  This used to alter
+      //  the CURRENT generation and hand that timestamp out for use from
+      //  'handoff_use' onwards, which event.h now rules out: a timestamp
+      //  applies only to the generation it was created for.  Issuing it here
+      //  for 'handoff_use' keeps what the phase is for - the plan retires now
+      //  and has the rest of the phase to converge before anyone bypasses -
+      //  while the handle is used only at its own generation.
       assert(count > 0); // the reserved arrival the contract asks for
-      ab = ab.alter_arrival_count(1);
-      wait_handles.back() = ab;
+      // THE LOOP INDEX IS NOT A BARRIER GENERATION.  'ab' starts at
+      //  wa.barrier and advances once per iteration, so loop index g is
+      //  generation (base + g).  Naming the absolute generation
+      //  'handoff_use' raised the count one generation BEFORE the iteration
+      //  that adds the matching arrival, which left that generation short by
+      //  one and hung every seed.  Name the generation this handle will have
+      //  when the loop reaches index 'handoff_use'.
+      const int target_gen =
+          int(ID(ab).barrier_generation()) + (handoff_use - handoff_at);
+      hand_h = at_gen(ab, target_gen).alter_arrival_count(1);
       // hand the branch to everybody else.  Fire and forget: a rank that has
       //  not received it by 'handoff_use' simply stays on the tree for a few
       //  more generations, which is just as legal.
-      const unsigned long long ts = (unsigned long long)ab.timestamp;
+      const unsigned long long ts = (unsigned long long)hand_h.timestamp;
       Machine::ProcessorQuery hq =
           Machine::ProcessorQuery(Machine::get_machine()).only_kind(Processor::LOC_PROC);
       // WAIT FOR IT TO LAND.  Fire-and-forget loses the race against the rest
@@ -478,10 +508,16 @@ static void worker_task(const void *args, size_t arglen, const void *userdata,
       log_app.print() << "handoff: rank " << R << " altered at gen " << g << " ts=" << ts
                       << " -> " << told.size() << " rank(s)";
     }
-    if(i_hand && (g >= handoff_at)) {
-      count += 1; // persistent, exactly as in P_ALTER
+    if(i_hand && (g == handoff_use)) {
+      // the reserved arrival for the alteration above, on the handle it
+      //  returned and at the generation it names
+      ab.timestamp = hand_h.timestamp;
+      wait_handles.back() = ab;
     }
-    if(handoff_phase && i_receive && (g >= handoff_use)) {
+    if(i_hand && (g >= handoff_use)) {
+      count += 1; // persistent from the generation the alteration names
+    }
+    if(handoff_phase && i_receive && (g == handoff_use)) {
       // ARRIVE ON THE HANDLE WE WERE GIVEN.  This rank has altered nothing, so
       //  it has no arrival floor of its own; the only thing putting it on the
       //  bypass path is the timestamp the handle carries.

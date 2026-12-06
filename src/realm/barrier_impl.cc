@@ -1788,7 +1788,7 @@ namespace Realm {
         //  rule 4 is idempotent so the overlap costs nothing.
         enter_flush_from_locked(apply_gen, sends);
 
-        // THE TERMINAL NEGATIVE (event.h:293-297) needs no arrival on the
+        // LOWERING THE COUNT (event.h, "LOWERING") needs no arrival on the
         //  returned handle.  It cannot trigger early - 'expected' only moves
         //  DOWN, so any generation it completes has already accounted for the
         //  lowered count - and all three callers run check_triggers_locked in

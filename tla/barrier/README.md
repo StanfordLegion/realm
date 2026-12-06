@@ -115,7 +115,7 @@ kills mutations — see the battery table in each document.
 | `MCAlter` | 4 nodes | `alter_arrival_count`, altering node is a relay |
 | `MCHandoff` | 3 nodes | the CROSS-NODE HANDOFF: B alters a handle A gave it and makes every arrival, A makes none. The only scenario in which the ancestry hold is load-bearing — nothing local gates the generation, because the ancestor's node never arrives |
 | `MCAncestor` | 4 nodes | a descendant chain across two nodes that both arrive: a positive scenario, NOT a bisection (the ancestor's own arrival floor already gates it, so the hold's removal is benign here) |
-| `MCNegative` | 4 nodes | negative and mixed-sign alterations: a TERMINAL NEGATIVE (a generation completed by a cancellation, with no arrival on the returned handle) plus two dependent alterations of opposite sign from one node across a plan switch |
+| `MCNegative` | 4 nodes | negative and mixed-sign alterations: a closing decrement (a generation completed by a cancellation, with no arrival on the returned handle) plus two dependent alterations of opposite sign from one node across a plan switch |
 | `MCGateOver` | 4 nodes | quota gate: over/under pair straddling a gated relay (the value-exceeds valve) |
 | `MCGateAhead` | 4 nodes | quota gate: run-ahead mixed pins routing counts around the new relay (the non-kid valve) |
 | `MCGateMove` | 4 nodes | quota gate: a value accepted legally under plan k−1 made deviant by plan k (the switch audit) |

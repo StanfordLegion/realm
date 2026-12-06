@@ -797,7 +797,7 @@ Now covered:
 
 - the message type admits negative deltas (`BarrierArrive.tla`, the `"alter"`
   disjunct of `Msgs`);
-- `MCNegative` runs a terminal negative — node 2's `-1` cancels the only arrival
+- `MCNegative` runs a closing decrement — node 2's `-1` cancels the only arrival
   it owed for that generation, so the generation completes with no arrival on
   the returned handle at all — together with two dependent alterations of
   opposite sign from one node across a plan switch;
@@ -926,9 +926,10 @@ is on the caller, because `alter_arrival_count` is nonblocking and the owner
 cannot see an alteration still on the wire (`event.h:303-308`).
 
 **R2-06 (`negmask` variant 0).** The owner issues its `-2` on the ORIGINAL
-handle, incomparable with C's `+1` and A's `+1`. `event.h:295-298` already
-says a terminal negative "closes only its own causal branch — it never
-satisfies the outstanding-arrival obligation of an incomparable sibling", and
+handle, incomparable with C's `+1` and A's `+1`. A decrement closes only its
+own causal branch — it never satisfies the outstanding-arrival obligation of
+an incomparable sibling, which is what `event.h`'s CHAIN YOUR DECREMENTS rule
+is for, and
 making it do exactly that is what this program does. The early trigger is the
 documented worst case (`event.h:303-306`), not a gap. The correct form is the
 probe's own control: issue the `-2` on A's RETURNED handle, which is causally

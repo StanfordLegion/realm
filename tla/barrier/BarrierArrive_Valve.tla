@@ -820,19 +820,29 @@ Alter(a) ==
     \*  alteration nobody has made yet.  Both are about ISSUE order, which is
     \*  program order; the owner's APPLY order is RecvAlter's problem.
     /\ \A b \in AlterOps : ((b.ts = a.prev) \/ (b.ts = a.anc)) => (b \notin unaltered)
-    \* THE APPLICATION CONTRACT (event.h): before issuing an alteration the
-    \*  caller must still hold at least one unissued arrival from the
-    \*  pre-alteration count.  That RESERVED ARRIVAL is what stops the barrier
-    \*  triggering before the owner has learned of the alteration - the safety
-    \*  argument lives in the API contract, not in the protocol.
+    \* THE APPLICATION CONTRACT (event.h, "WHO MAY RAISE"): before RAISING the
+    \*  count the caller must still hold at least one unissued arrival, and
+    \*  must make it on the returned handle.  That RESERVED ARRIVAL is what
+    \*  stops the barrier triggering before the owner has learned of the
+    \*  alteration - the safety argument lives in the API contract, not in the
+    \*  protocol.
+    \*
+    \* STRICTER THAN THE CONTRACT FOR A NEGATIVE DELTA, ON PURPOSE.  The
+    \*  contract requires an outstanding arrival only for a RAISE; lowering the
+    \*  count carries no such requirement, because a negative alteration is
+    \*  itself an arrival.  What the contract asks of a decrement is that the
+    \*  books balance globally - the arrivals actually issued for a generation
+    \*  add up to the count it ends with - and the canceled arrival may belong
+    \*  to another node by agreement.
+    \*
+    \*  This model has no global pool to express that: 'unissued' is per-node
+    \*  and seeded from Pattern, and a decrement is booked against the altering
+    \*  node's own entry below, which cannot go negative.  So both guards stay,
+    \*  and the cost is stated rather than hidden: programs in which a node
+    \*  cancels an arrival it does not itself owe are NOT explored here.  They
+    \*  are legal, and the runtime's own checks (rule 9 and the over-arrival
+    \*  check) are what catch them when the books do not balance.
     /\ unissued[a.node][a.gen] > 0
-    \* A NEGATIVE ALTERATION CANCELS AN OBLIGATION, and it can only cancel one
-    \*  that is still outstanding: the application may not withdraw an arrival
-    \*  it has already made.  For a positive delta this is vacuous.  When the
-    \*  cancellation takes the count for a generation to exactly zero, that is
-    \*  the TERMINAL NEGATIVE of event.h:293-297 - the generation completes with
-    \*  no arrival on the returned handle at all, which is why this guard is a
-    \*  '>= 0' and not a '> 0'.
     /\ \A g \in Gens : (g >= a.gen) => (unissued[a.node][g] + a.delta >= 0)
     \* RULE 9 - the expected count must stay positive for every generation the
     \*  alteration reaches, this one included.  Without this a scenario could
