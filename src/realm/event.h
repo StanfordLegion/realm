@@ -497,12 +497,19 @@ namespace Realm {
      * A barrier can retain a limited number of poisoned generations - 16 by
      * default. Poisoning one more aborts the process with a message naming the
      * limit, because forgetting one would wake a later waiter with the wrong
-     * status. Raise it by REBUILDING REALM with -DREALM_BARRIER_POISON_LIMIT=N
-     * (it is a Realm build option; defining it in your own translation unit has
-     * no effect, because the limit is compiled into the library). It must be a
-     * positive integer that fits in an `int`. The build rejects a value that is
-     * zero, negative or not a number; a value too large for an `int` is NOT
-     * caught at configure time and will misbehave at run time.
+     * status.
+     *
+     * THE COUNT IS FOR THE BARRIER'S WHOLE LIFE, not for how many are poisoned
+     * at once. Nothing forgets a poisoned generation, so the seventeenth one
+     * aborts however far apart they were. This matters more than it sounds:
+     * an arrival preconditioned on the barrier's own previous generation
+     * passes poison forward, so ONE poisoned producer poisons every generation
+     * after it and the job aborts 16 generations later, far from the cause. Raise it by
+     * REBUILDING REALM with -DREALM_BARRIER_POISON_LIMIT=N (it is a Realm build option;
+     * defining it in your own translation unit has no effect, because the limit is
+     * compiled into the library). It must be a positive integer that fits in an `int`.
+     * The build rejects a value that is zero, negative or not a number; a value too large
+     * for an `int` is NOT caught at configure time and will misbehave at run time.
      *
      * Raising it costs time as well as memory. The storage is allocated once
      * per poisoned barrier at that size and lives as long as the barrier does,
@@ -536,6 +543,17 @@ namespace Realm {
      * \param count the amount to adjust the arrival count by
      * \param wait_on an event that must trigger before the arrival count
      * can be adjusted.
+     * THE SIZE IS WHAT COUNTS, not the pointer. Realm decides an arrival is a
+     * reduction arrival from `reduce_value_size > 0`, so (non-null, 0) is an
+     * ordinary arrival and the value is ignored, while (null, >0) reads
+     * through a null pointer and is undefined. Pass both or neither.
+     *
+     * Passing a value to a barrier created with no reduction op is a client
+     * error. Realm does not reliably diagnose it: the paths that notice work
+     * from the size alone, because a value-carrying arrival has to be
+     * recognised on nodes that have not yet learned the barrier's reduction
+     * op.
+     *
      * \param reduce_value if non-null, the value will be used to update the
      * reduction value associated with the barrier.
      * \param reduce_value_size the size of the reduction value

@@ -3944,6 +3944,7 @@ namespace Realm {
       //  case that does harm - the generation triggering without the alteration
       //  - already aborts where the alteration is applied.
       if(it->second->raised_by_alteration && it->second->ts_streams.empty()) {
+        counters.unheld_raises_reported++;
         log_barrier.warning()
             << "barrier alteration was never held open: " << me << "/" << it->first
             << " - a count-raising alteration for this generation had no arrival"
@@ -4143,11 +4144,18 @@ namespace Realm {
     //  because a remote rank that has not yet learned 'redop_id' passes both of
     //  the local tests (R5-07).
     if(poisoned && (reduce_value_size > 0)) {
-      log_barrier.fatal() << "poisoned precondition on a reduction barrier: " << me << "/"
-                          << barrier_gen
+      // SAY WHAT IS KNOWN HERE.  This test is on 'reduce_value_size' alone,
+      //  deliberately: a value-carrying arrival is a reduction arrival on any
+      //  node and recognising it needs no lock.  But it does NOT establish
+      //  that this barrier has a reduction op - passing a value to a barrier
+      //  with no redop reaches here too - so the message may not claim one.
+      log_barrier.fatal() << "poisoned precondition on a value-carrying (reduction)"
+                          << " arrival: " << me << "/" << barrier_gen
                           << " - decision Q4 is implemented on the scalable path only;"
                           << " the reduction path cannot carry poison to the result or"
-                          << " to subscribers";
+                          << " to subscribers."
+                          << "  (If this barrier has no reduction op, the arrival should"
+                          << " not have carried a value at all.)";
       abort();
     }
 

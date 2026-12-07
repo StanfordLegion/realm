@@ -1256,6 +1256,11 @@ namespace Realm {
       //  getting this wrong will show a rising count here long before it
       //  aborts, and the abort cannot name the alteration responsible.
       uint64_t transient_nonpositive = 0;
+      // A3b: times the best-effort unheld-raise check fired.  Counted so a
+      //  test can assert it, which reading a warning out of the log does not
+      //  let it do - 'unheldalter' used to print "the warning must appear
+      //  above" and exit 0 whether it did or not.
+      uint64_t unheld_raises_reported = 0;
       uint64_t identical_plans_skipped = 0; // section 11.5: a rebuild that
                                             //  reproduced the current plan was
                                             //  not installed (no broadcast)

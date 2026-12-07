@@ -324,6 +324,15 @@ struct GatherSnap {
   unsigned backoff;
 };
 
+// A3b: how many times the best-effort unheld-raise check fired on this
+//  barrier.  Reading it beats reading the log, which a test cannot do.
+static unsigned long long unheld_reports(Barrier b)
+{
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+  AutoLock<> lock(impl->mutex);
+  return impl->counters.unheld_raises_reported;
+}
+
 static GatherSnap gsnap(Barrier b)
 {
   BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
@@ -1548,6 +1557,15 @@ static void run_poisonchurn(void)
   print_owner_counters(b, "poisonchurn");
   printf("poisonchurn: variant=%d %d generations (%zu poisoned) x %d ranks: %d wrong\n",
          variant, G, pg.size(), N, bad);
+  fflush(stdout);
+  if(bad != 0) {
+    printf("poisonchurn: FAIL - %d generation/rank poison states disagree with"
+           " what was arrived\n",
+           bad);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("poisonchurn: PASS\n");
 }
 
 ////////////////////////////////////////////////////////////////////////
@@ -1652,6 +1670,19 @@ static bool triggered_now(Barrier b)
   return b.has_triggered_faultaware(p);
 }
 
+// R6-05: these probes printed "(must be 0)" and exited 0 whatever the value
+//  was.  A test that states its oracle and does not check it is not a test.
+static void must_not_be_triggered(Barrier b, const char *tag, const char *when)
+{
+  const int t = int(triggered_now(b));
+  if(t != 0) {
+    printf("%s: FAIL - the generation triggered %s, which the count forbids\n", tag,
+           when);
+    fflush(stdout);
+    exit(5);
+  }
+}
+
 static void run_latedec(void)
 {
   Barrier b = Barrier::create_barrier(4);
@@ -1662,12 +1693,14 @@ static void run_latedec(void)
     ld(Q, b, 1, -1);
     printf("latedec: variant=0 after Q's -1: triggered=%d (must be 0: P owes 2)\n",
            int(triggered_now(b)));
+    must_not_be_triggered(b, "latedec", "after Q's -1 while P still owes 2");
     arrive_on(P, b, 2);
   } else if(variant == 1) {
     arrive_on(P, b, 2);
     ld(Q, b, 0, 2);
     printf("latedec: variant=1 before Q's -1: triggered=%d (must be 0)\n",
            int(triggered_now(b)));
+    must_not_be_triggered(b, "latedec", "before Q's -1");
     ld(Q, b, 1, -1);
   } else {
     ld(Q, b, 0, 2);
@@ -1675,6 +1708,7 @@ static void run_latedec(void)
     ld(Q, b, 2, 2);
     printf("latedec: variant=2 before P's arrivals: triggered=%d (must be 0)\n",
            int(triggered_now(b)));
+    must_not_be_triggered(b, "latedec", "before P's arrivals");
     arrive_on(P, b, 2);
   }
   if(!watch(b, "latedec")) {
@@ -2085,7 +2119,20 @@ static void run_gatherwaitonly(void)
     fflush(stdout);
     exit(5);
   }
-  printf("gatherwaitonly: PASS\n");
+  // R6-05 SAYS THIS ORACLE IS WEAK, AND IT IS - but the strengthening the
+  //  review proposes does not hold here.  It reports head at retires=0 and
+  //  the R5-04(c)-reverted mutant at retires=1, so that an added
+  //  'retires == 0' would discriminate.  Measured at 4 ranks over GASNet with
+  //  radix 2, BOTH give retires=1 (declined 20 against 19, which is noise),
+  //  so that assertion fails on correct code and separates nothing.  It is
+  //  not added: a test that fails on correct code is worse than one that
+  //  cannot fail.
+  //
+  //  So this mode still only checks that no declaration is left armed, and
+  //  that is NOT shown to fail against the revert it is meant to guard.
+  //  Treat it as 'named', not 'held', until someone finds the configuration
+  //  the review measured or a different oracle.
+  printf("gatherwaitonly: PASS (weak: see the comment above)\n");
 }
 
 ////////////////////////////////////////////////////////////////////////
@@ -2183,8 +2230,18 @@ static void run_unheldalter(void)
       exit(3);
     }
   }
-  printf("unheldalter: completed - the warning must appear above\n");
+  // R6-05: assert the check FIRED, rather than printing "the warning must
+  //  appear above" and exiting 0 whether it did or not.
+  const unsigned long long reported = unheld_reports(b);
+  printf("unheldalter: completed - unheld raises reported=%llu\n", reported);
   fflush(stdout);
+  if(reported == 0) {
+    printf("unheldalter: FAIL - the unheld-raise check never fired on a program"
+           " built to trip it\n");
+    fflush(stdout);
+    exit(5);
+  }
+  printf("unheldalter: PASS\n");
 }
 
 ////////////////////////////////////////////////////////////////////////

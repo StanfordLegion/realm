@@ -41,14 +41,26 @@
 #  wrongly accepted means it does.  That depends only on the probe's own
 #  fflush'd writes.
 #
-#   FORBID - text that must NOT appear (the probe's survival marker)
-#   CMD    - the command, as a CMake list
+# AND WHY ABSENCE IS NOT ENOUGH ON ITS OWN.  Requiring only that the survival
+#  marker is missing passes anything that never got far enough to print it: a
+#  typo in the mode name, a missing binary, a launcher that maps a skip to 1,
+#  a crash during runtime startup.  Round 6 demonstrated all four against this
+#  file.  So the probe must also print a REACHED marker before the call that
+#  is supposed to be refused, and this requires it: the run has to have got to
+#  the illegal call, and then not survived it.
+#
+#   REACHED - text that must appear (printed before the illegal call)
+#   FORBID  - text that must NOT appear (the probe's survival marker)
+#   CMD     - the command, as a CMake list
 
 if(NOT DEFINED CMD)
   message(FATAL_ERROR "expect_fatal: CMD is required")
 endif()
 if(NOT DEFINED FORBID)
   message(FATAL_ERROR "expect_fatal: FORBID is required")
+endif()
+if(NOT DEFINED REACHED)
+  message(FATAL_ERROR "expect_fatal: REACHED is required")
 endif()
 
 # An empty TEST_COMMAND_PREFIX or MPIEXEC_POSTFLAGS leaves empty list items,
@@ -77,6 +89,16 @@ if(_rv STREQUAL "77")
   message(FATAL_ERROR
     "expect_fatal: the probe SKIPPED (exit 77) - it never ran, so it has not "
     "shown anything.  Register it where it has the ranks it needs.")
+endif()
+
+# did the run reach the call at all?
+string(FIND "${_all}" "${REACHED}" _reached)
+if(_reached EQUAL -1)
+  message(FATAL_ERROR
+    "expect_fatal: the probe never reached the call under test (result=${_rv}).\n"
+    "  expected to see: ${REACHED}\n"
+    "A run that died earlier - a bad mode name, a missing binary, a failure "
+    "during startup - says nothing about the rule this test names.")
 endif()
 
 string(FIND "${_all}" "${FORBID}" _pos)
