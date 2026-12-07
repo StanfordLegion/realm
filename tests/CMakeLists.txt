@@ -346,8 +346,9 @@ target_link_libraries(
 set_target_properties(barrier_regression_test PROPERTIES ENABLE_EXPORTS TRUE)
 
 # Modes that reach what they probe at the rank count ctest runs locally.
+# crossgen guards the rule-9 change: it needs one rank, so CI runs it too
 set(_barrier_regression_local bigcount poisoncap reclaimlead selfchain deferalter
-                              advpast)
+                              advpast crossgen)
 foreach(_m IN LISTS _barrier_regression_local)
   add_test(
     NAME barrier_regression_${_m}
