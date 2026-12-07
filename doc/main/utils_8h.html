@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.9.1+b779f4bd</button>
+     <button class="dropbtn">Version 26.9.1+292de8ff</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -209,7 +209,7 @@ Functions</h2></td></tr>
 <tr class="memitem:a6eaea4e5e10557cd900334a9c072cd20" id="r_a6eaea4e5e10557cd900334a9c072cd20"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceRealm.html#a6eaea4e5e10557cd900334a9c072cd20">Realm::ipc_mailbox_send</a> (<a class="el" href="namespaceRealm.html#a8c42fde3833e3c3a8c2617eed98def35">OsHandle</a> mailbox, const std::string &amp;to, const std::vector&lt; <a class="el" href="namespaceRealm.html#a8c42fde3833e3c3a8c2617eed98def35">OsHandle</a> &gt; &amp;handles, const void *data, size_t data_sz)</td></tr>
 <tr class="memdesc:a6eaea4e5e10557cd900334a9c072cd20"><td class="mdescLeft">&#160;</td><td class="mdescRight">Send the <code class="param">handles</code> and <code class="param">data</code> given via the <code class="param">mailbox</code> created by ipc_mailbox_create to the receiving mailbox given by <code class="param">to</code>.  <br /></td></tr>
 <tr class="memitem:a9ba1dad696d3db51478501ad5a2a6cd7" id="r_a9ba1dad696d3db51478501ad5a2a6cd7"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceRealm.html#a9ba1dad696d3db51478501ad5a2a6cd7">Realm::ipc_mailbox_recv</a> (<a class="el" href="namespaceRealm.html#a8c42fde3833e3c3a8c2617eed98def35">OsHandle</a> mailbox, const std::string &amp;from, std::vector&lt; <a class="el" href="namespaceRealm.html#a8c42fde3833e3c3a8c2617eed98def35">OsHandle</a> &gt; &amp;handles, void *data, size_t &amp;data_sz, size_t max_data_sz)</td></tr>
-<tr class="memdesc:a9ba1dad696d3db51478501ad5a2a6cd7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Receive in <code class="param">handles</code> and <code class="param">data</code> via the <code class="param">mailbox</code> created by ipc_mailbox_create from the sending mailbox given by <code class="param">from</code>.  <br /></td></tr>
+<tr class="memdesc:a9ba1dad696d3db51478501ad5a2a6cd7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Receive the next datagram and its handles from any sender.  <br /></td></tr>
 <tr class="memitem:af7c0b3e38bc3e29297582474fe4010a4" id="r_af7c0b3e38bc3e29297582474fe4010a4"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespaceRealm.html#af7c0b3e38bc3e29297582474fe4010a4">Realm::close_handle</a> (<a class="el" href="namespaceRealm.html#a8c42fde3833e3c3a8c2617eed98def35">OsHandle</a> <a class="el" href="bootstrap_8h.html#a166f6908efd08a7b494a5053c851f398">handle</a>)</td></tr>
 <tr class="memdesc:af7c0b3e38bc3e29297582474fe4010a4"><td class="mdescLeft">&#160;</td><td class="mdescRight">Close the given OS handle.  <br /></td></tr>
 </table><table class="memberdecls">
