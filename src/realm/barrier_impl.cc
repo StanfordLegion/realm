@@ -1748,22 +1748,54 @@ namespace Realm {
         get_generation_locked(apply_gen)->raised_by_alteration = true;
       }
 
-      // RULE 9 - a base arrival count of zero is an error.  It is also what
-      //  makes 0 a safe "not yet known" sentinel elsewhere.  'expected' is a
-      //  step function, so checking it at the first open generation and at
-      //  every breakpoint above the watermark covers every generation.
-      {
-        bool bad = (expected_locked(watermark + 1) <= 0);
-        for(std::map<gen_t, int64_t>::const_iterator it = alter_steps.begin();
-            !bad && (it != alter_steps.end()); ++it) {
-          if(it->first > watermark) {
-            bad = (expected_locked(it->first) <= 0);
-          }
-        }
-        if(bad) {
-          log_barrier.fatal() << "barrier arrival count driven to zero or below: " << me
-                              << "/" << apply_gen << " delta=" << cur.delta;
-          abort();
+      // RULE 9 - an arrival count of zero or below is an error.  It is also
+      //  what makes 0 a safe "not yet known" sentinel elsewhere.
+      //
+      // WHERE THIS IS DECIDED, and why it is not decided here for a future
+      //  generation.  Alterations are applied in RECEIVE order, so a
+      //  decrement naming a later generation than the alteration it cancels
+      //  can land first and drive that later generation's count
+      //  TRANSIENTLY non-positive.  That transient is not observable:
+      //  generations trigger in watermark order, the raise is held open by a
+      //  reserved arrival at ITS generation, and the later generation cannot
+      //  be reached until the earlier one triggers - by which time the raise
+      //  has been applied and the count is right again.  Aborting on it made
+      //  the application chain decrements ACROSS generations, which it has no
+      //  legal way to do: a timestamp belongs to one generation, so an
+      //  advanced handle carries no branch to chain to.
+      //
+      //  So the fatal lives where a non-positive count is real rather than
+      //  transient: at the trigger test (generation_complete_locked), which
+      //  has to look anyway, because a count of zero or below makes the
+      //  completion test vacuously true and would fire the generation on no
+      //  arrivals at all.
+      //
+      //  The generation about to trigger is different: nothing can come after
+      //  it to put the count back, so a non-positive count there is decided
+      //  now, with the alteration that did it still in hand to name.
+      if(expected_locked(watermark + 1) <= 0) {
+        log_barrier.fatal() << "barrier arrival count driven to zero or below: " << me
+                            << "/" << apply_gen << " delta=" << cur.delta
+                            << " - the next generation to trigger (" << (watermark + 1)
+                            << ") now expects " << expected_locked(watermark + 1);
+        abort();
+      }
+      // A FUTURE generation left non-positive is reported, not fatal.  It is
+      //  very often a real bug, and this is the only place that can still
+      //  name the alteration responsible, so say so - but a correct program
+      //  reaches this too, and the trigger test is what decides.
+      for(std::map<gen_t, int64_t>::const_iterator it = alter_steps.begin();
+          it != alter_steps.end(); ++it) {
+        if((it->first > (watermark + 1)) && (expected_locked(it->first) <= 0)) {
+          counters.transient_nonpositive++;
+          log_barrier.info() << "barrier arrival count is non-positive at a future"
+                             << " generation: " << me << "/" << it->first
+                             << " expected=" << expected_locked(it->first) << " (applied "
+                             << apply_gen << " delta=" << cur.delta
+                             << ") - legal while an alteration it cancels is still in"
+                             << " flight; fatal only if it is still so when that"
+                             << " generation comes up";
+          break;
         }
       }
 
@@ -3675,6 +3707,19 @@ namespace Realm {
     //  so both tests below are exactly what they were before stage C6 for a
     //  barrier nobody alters.
     const int64_t expected = expected_locked(gen);
+    // RULE 9, DECIDED HERE.  A count of zero or below makes both completion
+    //  tests below vacuously true, so the generation would fire having had no
+    //  arrivals at all.  Everything that could legally put the count back has
+    //  had its chance: this generation is next, and an alteration naming a
+    //  generation at or below the watermark is already a fatal error of its
+    //  own.
+    if(expected <= 0) {
+      log_barrier.fatal() << "barrier arrival count driven to zero or below: " << me
+                          << "/" << gen << " expected=" << expected
+                          << " - this generation would trigger with no arrivals;"
+                          << " see alter_arrival_count() in event.h";
+      abort();
+    }
     if(redop_id != 0) {
       // legacy/reduction path: the count-down convention stays here (D4)
       const int64_t remaining = expected + g.unguarded_delta;

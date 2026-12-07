@@ -826,10 +826,13 @@ Alter(a) ==
     \*  check) are what catch them when the books do not balance.
     /\ unissued[a.node][a.gen] > 0
     /\ \A g \in Gens : (g >= a.gen) => (unissued[a.node][g] + a.delta >= 0)
-    \* RULE 9 - the expected count must stay positive for every generation the
-    \*  alteration reaches, this one included.  Without this a scenario could
-    \*  drive a barrier to zero expected arrivals, which event.h makes a fatal
-    \*  application error rather than a protocol state.
+    \* RULE 9, IN ISSUE ORDER.  What the client may ISSUE: the count it has
+    \*  asked for must stay positive at every generation the alteration
+    \*  reaches.  This is the client-side obligation event.h states, and it
+    \*  is NOT the same as the owner's view - the owner applies in receive
+    \*  order and is allowed to dip below zero on the way (see TypeOK).  The
+    \*  rule that bites is TriggerCountPositive: a generation may not trigger
+    \*  on a non-positive count.
     /\ \A g \in Gens : (g >= a.gen) => (Total(g) + a.delta > 0)
     /\ unaltered' = unaltered \ {a}
     \* PERSISTENT: the delta applies to this generation and every later one, and
@@ -1139,7 +1142,13 @@ TypeOK == /\ watermark \in Gens0
           /\ msgs \subseteq Msgs
           /\ \A g \in Gens : ownerAcc[g] \in 0..64
           /\ \A n \in Nodes, g \in Gens : tsAcc[n][g] \in 0..64
-          /\ \A g \in Gens : expected[g] \in 0..64
+          \* RULE 9: 'expected' may be NEGATIVE here, transiently.  The owner
+          \*  applies alterations in RECEIVE order, so a decrement naming a
+          \*  later generation than the raise it cancels can be applied first.
+          \*  Nothing observes it - generations trigger in order and the raise
+          \*  is held at its own generation - so the range admits it and
+          \*  TriggerCountPositive is what forbids triggering on it.
+          /\ \A g \in Gens : expected[g] \in -64..64
           /\ \A n \in Nodes, g \in Gens : unissued[n][g] \in 0..64
           /\ \A n \in Nodes, g \in Gens : tsSent[n][g] \in 0..64
 
@@ -1164,6 +1173,19 @@ NoOverCount    == \A g \in Gens :
 \*  violated by applying an alteration twice, by applying one to the wrong
 \*  generation, and by applying one that is still being held - none of which
 \*  an inequality in either direction can see.
+\* RULE 9, WHERE IT IS DECIDED.  A generation may not TRIGGER with a count of
+\*  zero or below: the completion test would be vacuously true and the
+\*  generation would fire having had no arrivals at all.  A dip above the
+\*  watermark is legal and is not checked here, which is the whole point -
+\*  the implementation used to abort on that dip and so forced the client to
+\*  chain decrements across generations, which a one-generation timestamp
+\*  gives it no way to do.
+\*  Alterations naming a triggered generation are a fatal error of their own,
+\*  so expected[g] cannot move after g triggers and the final value is the
+\*  value at the trigger.
+TriggerCountPositive ==
+    \A g \in Gens : triggered[g] => (expected[g] > 0)
+
 ExpectedSane ==
     \A g \in Gens :
         expected[g] = BaseCount[g]

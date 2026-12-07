@@ -1248,6 +1248,14 @@ namespace Realm {
       //     the number that would show it silently growing if it ever stopped
       //     being one.
       uint64_t plan_rebuilds = 0;
+      // RULE 9: times an alteration left a FUTURE generation's count
+      //  non-positive.  Legal while the alteration it cancels is still in
+      //  flight - generations trigger in order, so the raise lands before
+      //  that generation can be reached - and fatal only if it is still so
+      //  when the generation comes up.  Counted because a program that is
+      //  getting this wrong will show a rising count here long before it
+      //  aborts, and the abort cannot name the alteration responsible.
+      uint64_t transient_nonpositive = 0;
       uint64_t identical_plans_skipped = 0; // section 11.5: a rebuild that
                                             //  reproduced the current plan was
                                             //  not installed (no broadcast)

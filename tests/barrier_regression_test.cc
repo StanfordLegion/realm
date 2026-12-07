@@ -2418,8 +2418,8 @@ static void run_planreturn(void)
 {
   const int N = num_ranks();
   const int G = (opt_gens > 0) ? opt_gens : 240;
-  const int S1 = G / 4;       // A -> B
-  const int S2 = G / 2;       // B -> A, the return
+  const int S1 = G / 4; // A -> B
+  const int S2 = G / 2; // B -> A, the return
   const int from = 1;
   const int to = 2;
   Barrier b = Barrier::create_barrier(N);
@@ -2481,6 +2481,68 @@ static void run_planreturn(void)
   printf("planreturn: PASS - the tree reconverged after the pattern returned\n");
 }
 
+////////////////////////////////////////////////////////////////////////
+// crossgen (rule 9, decided at the trigger)
+
+// A DECREMENT THAT CANCELS A RAISE FROM AN EARLIER GENERATION.  Node 1 raises
+//  the count at generation 1 and holds its reserved arrival on the returned
+//  handle.  At generation 2 it wants the count back, so it issues the
+//  matching decrement there - on generation 2's handle, which carries no
+//  branch, because a timestamp belongs to the generation it was made for.
+//
+//  Delivered out of order at the owner, the decrement lands first and
+//  generation 2's count is briefly non-positive.  Rule 9 used to abort on
+//  exactly that, which left the client no legal way to cancel a raise from a
+//  later generation: there is no handle descended from the raise to chain to.
+//  The count is now judged where it matters, at the trigger, and the dip is
+//  tolerated because generation 2 cannot be reached until generation 1 has
+//  triggered - which it cannot do until the raise has landed.
+//
+//  Uses the white-box delivery harness so the ORDER is chosen rather than
+//  hoped for.
+static void run_crossgen(void)
+{
+  if(Network::my_node_id != 0) {
+    return;
+  }
+  const unsigned base = 1;
+  Barrier b = Barrier::create_barrier(base);
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+  const Barrier::timestamp_t TR = (Barrier::timestamp_t(1) << 48) + 7;
+  printf("crossgen: base=%u - a +1 at gen 1 cancelled by a -1 at gen 2,"
+         " decrement delivered FIRST\n",
+         base);
+  fflush(stdout);
+  // NO LOCK HERE: these entry points take the mutex themselves, exactly as
+  //  the white-box 'deliver' helper above relies on.
+  //  the decrement for generation 2 arrives before the raise it cancels, so
+  //  expected(2) is transiently non-positive
+  impl->handle_remote_alter(1, 2, -1, 0, 0, 0, no_limit());
+  //  then the raise for generation 1, carrying its own timestamp
+  impl->handle_remote_alter(1, 1, +1, TR, 0, 0, no_limit());
+  printf("crossgen: both alterations applied, out of order, without aborting\n");
+  fflush(stdout);
+  // generation 1 now expects 2: node 1's reserved arrival on the raised
+  //  handle, and the owner's own
+  impl->handle_remote_ts_arrival(1, 1, 1, TR, 0, false, no_limit());
+  at_gen(b, 1).arrive(1);
+  if(!watch(at_gen(b, 1), "crossgen", 20)) {
+    printf("crossgen: FAIL - generation 1 never triggered\n");
+    fflush(stdout);
+    exit(5);
+  }
+  // and generation 2 is back to the base count, satisfied by one arrival
+  at_gen(b, 2).arrive(1);
+  if(!watch(at_gen(b, 2), "crossgen", 20)) {
+    printf("crossgen: FAIL - generation 2 never triggered: the decrement and"
+           " the raise did not net out\n");
+    fflush(stdout);
+    exit(5);
+  }
+  printf("crossgen: PASS - the transient was tolerated and both generations"
+         " triggered at the right counts\n");
+}
+
 // Each mode's smallest rank count that still reaches what it probes.  Below it
 //  the probe degenerates into a steady-state pass, which is worse than not
 //  running: it reports success having exercised nothing.
@@ -2527,6 +2589,8 @@ static const ModeInfo MODES[] = {
     {"zerocount", 1, true, "rule 9 an alteration may not drive the count to zero"},
     // the moved arrival needs a neighbour that is not the owner: N >= 4
     {"planreturn", 4, false, "R6-01 a pattern returning to an earlier plan reconverges"},
+    {"crossgen", 1, false,
+     "rule 9 a cross-generation decrement may land before its raise"},
 };
 
 static const ModeInfo *find_mode(const std::string &m)
@@ -2589,6 +2653,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_zerocount();
   } else if(mode == "planreturn") {
     run_planreturn();
+  } else if(mode == "crossgen") {
+    run_crossgen();
 
   } else {
     printf("unknown mode %s\n", mode.c_str());

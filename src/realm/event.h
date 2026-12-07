@@ -379,23 +379,37 @@ namespace Realm {
      * without recording which node made them, so a surplus arrival can look exactly
      * like one that was already counted.
      *
-     * KEEP THE COUNT POSITIVE IN EVERY ORDER. The count for this and every later
-     * generation must stay positive. That applies to the order the owner receives
-     * your messages in, which is not always the order you sent them - not just to
-     * the arithmetic on the sending node.
+     * KEEP THE COUNT POSITIVE. The count for a generation must be positive
+     * when that generation comes up to trigger. Realm checks it there, and a
+     * generation whose count has reached zero or below aborts rather than
+     * triggering on no arrivals at all.
      *
-     * This one Realm does check: a count driven to zero or below at any open
-     * generation aborts, naming the barrier and the alteration that did it. The
-     * check runs where the owner applies an alteration, so it fires in RECEIVE
-     * order - which is the order that matters, and the reason chaining below is
-     * not optional.
+     * The check is at the trigger and not at every alteration, because the
+     * owner applies alterations in RECEIVE order and that order is allowed to
+     * dip. A decrement naming a later generation than the raise it cancels can
+     * reach the owner first, and the count for that later generation is then
+     * briefly non-positive. Nothing can observe it: generations trigger in
+     * order, the raise is held open by its reserved arrival at its OWN
+     * generation, and the later generation cannot be reached until the earlier
+     * one has triggered - which it cannot do until the raise has landed.
      *
-     * CHAIN YOUR DECREMENTS. This is how you make those two orders agree. A negative
-     * alteration must be made on a handle that came from every alteration whose
-     * arrivals it cancels, so that the owner applies them in the order you issued
-     * them. Made on an unrelated handle, it can reach the owner first and cancel an
-     * arrival that was holding the generation open for an alteration still in
-     * flight.
+     * CHAIN YOUR DECREMENTS WITHIN A GENERATION. Alterations that name the SAME
+     * generation have no such protection: there is no earlier generation whose
+     * trigger orders them. A negative alteration must therefore be made on a
+     * handle that came from every alteration FOR THAT GENERATION whose arrivals
+     * it cancels, so the owner applies them in the order you issued them. Made
+     * on an unrelated handle, it can reach the owner first and cancel an
+     * arrival that was holding the generation open for a raise still in flight.
+     *
+     * Across generations you need nothing. A handle's timestamp belongs to one
+     * generation, so an advanced handle carries no branch to chain to - and it
+     * does not need one. To cancel a raise from a later generation, just issue
+     * the decrement on that generation's handle.
+     *
+     * A decrement cannot cancel two alterations that are not ordered against
+     * each other, such as a +1 from one node and a +1 from another: a handle
+     * carries ONE branch, so there is no handle descended from both. Issue one
+     * decrement per alteration, each on that alteration's own handle.
      *
      * LOWERING: A NEGATIVE ALTERATION IS ITSELF AN ARRIVAL for the generation
      * it names, and a persistent count change for the ones after it. So it
