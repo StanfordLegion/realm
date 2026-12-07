@@ -141,6 +141,16 @@ namespace Realm {
     Mutex mutex;
   };
 
+  // where a logger sends ERROR and FATAL messages before the command line has
+  //  been read and it has real output streams - intentionally leaked, like the
+  //  LoggerConfig singleton, so that it outlives every Logger
+  static LoggerOutputStream *get_unconfigured_stream(void)
+  {
+    static LoggerOutputStream *s =
+        new LoggerFileStream(stderr, false /*!close_file*/, true /*include_timestamp*/);
+    return s;
+  }
+
   class LoggerConfig {
   protected:
     LoggerConfig(void);
@@ -448,6 +458,10 @@ namespace Realm {
       }
       if(!found) {
         // printf("'%s' not in '%s'\n", n, cats_enabled);
+        // finish configuring this logger with no output streams, so that it
+        //  drops its messages instead of queueing them as delayed messages
+        //  for the rest of the run
+        logger->configure_done();
         return;
       }
     }
@@ -570,8 +584,23 @@ namespace Realm {
 
   void Logger::log_msg(LoggingLevel level, const char *msgdata, size_t msglen)
   {
+    // no logging of empty messages
+    if(msglen == 0)
+      return;
+
     // if we're not configured yet, delay the message
     if(!configured) {
+      // ...unless it is an error: those are often the last thing a process
+      //  says before it aborts, and a delayed message only exists in memory
+      //  until the command line is read, so write it to stderr right away, as
+      //  Realm does with its other diagnostics from before that point
+      if(level >= LEVEL_ERROR) {
+        LoggerOutputStream *s = get_unconfigured_stream();
+        s->log_msg(level, name.c_str(), msgdata, msglen);
+        s->flush();
+        return;
+      }
+
       size_t bytes = sizeof(DelayedMessage) + msglen;
       void *ptr = ::operator new(bytes);
       assert(ptr != 0);
@@ -585,10 +614,6 @@ namespace Realm {
       return;
     }
 
-    // no logging of empty messages
-    if(msglen == 0)
-      return;
-
     // go through all the streams
     for(std::vector<LogStream>::iterator it = streams.begin(); it != streams.end();
         it++) {
@@ -597,7 +622,11 @@ namespace Realm {
 
       it->s->log_msg(level, name.c_str(), msgdata, msglen);
 
-      if(it->flush_each_write)
+      // always flush errors: they are often the last thing a process says
+      //  before it aborts, and abort() does not flush stdio buffers (glibc
+      //  2.27 and later), so a block-buffered stream (e.g. stdout redirected
+      //  to a file or pipe) would otherwise lose them
+      if(it->flush_each_write || (level >= LEVEL_ERROR))
         it->s->flush();
     }
   }
