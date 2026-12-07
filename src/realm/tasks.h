@@ -232,6 +232,9 @@ namespace Realm {
     virtual void start(void) = 0;
     virtual void shutdown(void) = 0;
 
+    // blocks until no workers are actively executing tasks (or ready to resume)
+    void wait_for_idle_workers(void);
+
     // called when thread status changes
     virtual void thread_blocking(Thread *thread);
     virtual void thread_ready(Thread *thread);
@@ -282,6 +285,13 @@ namespace Realm {
     atomic<bool> shutdown_flag;
     int active_worker_count;     // workers that are awake (i.e. using a core)
     int unassigned_worker_count; // awake but unassigned workers
+    FIFOMutex::CondVar idle_condvar;
+    int idle_waiters;
+    uint64_t idle_epoch;
+
+    // returns true if no workers are actively executing tasks or ready to resume
+    //  (must be called with lock held; excludes blocked spinning_workers)
+    bool all_workers_idle_locked(void) const;
 
     // helper for tracking/sanity-checking worker counts
     void update_worker_count(int active_delta, int unassigned_delta, bool check = true);

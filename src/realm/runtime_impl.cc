@@ -1136,7 +1136,7 @@ namespace Realm {
 
   RuntimeImpl::RuntimeImpl(void)
     : machine(0)
-    , num_untriggered_events(0)
+    , local_event_counts(0)
     , nodes(nullptr)
     , num_nodes(0)
     , run_method_called(false)
@@ -2990,11 +2990,69 @@ namespace Realm {
       Event e = spawn_on_all(local_procs, flush_task_id, 0, 0, Event::NO_EVENT,
                              INT_MIN); // runs with lowest priority
       e.external_wait();
+      for(ProcessorImpl *proc : local_procs)
+        proc->wait_for_pending_tasks();
+
+      // Draining asynchronous task completions (e.g. GPUWorkFence on other
+      //  streams or ctxsync threads) or concurrent workers (e.g. multi-worker
+      //  IO processors) may have spawned follow-up local tasks such as
+      //  profiling responses, and non-processor operations (DMA copies, fills,
+      //  instance ops) may also be finishing.  If untriggered local operations
+      //  remain, keep flushing local processors with NOPs while additional
+      //  non-NOP operations complete (or arrive), bounded by a stagnant-round
+      //  limit so self-respawning leaks still abort promptly.
+      const uint32_t expected_nop_ops = static_cast<uint32_t>(local_procs.size());
+      constexpr int MAX_STAGNANT_FLUSH_ROUNDS = 64;
+
+      uint64_t counts = local_event_counts.load_acquire();
+      uint32_t pending = static_cast<uint32_t>(counts);
+      uint32_t min_pending = pending;
+      int stagnant_rounds = 0;
+
+      while(pending != 0) {
+        uint32_t pending_before = pending;
+        uint32_t completed_before = static_cast<uint32_t>(counts >> 32);
+
+        Event e2 = spawn_on_all(local_procs, Processor::TASK_ID_PROCESSOR_NOP, 0, 0,
+                                Event::NO_EVENT, INT_MIN);
+        e2.external_wait();
+        for(ProcessorImpl *proc : local_procs)
+          proc->wait_for_pending_tasks();
+
+        counts = local_event_counts.load_acquire();
+        pending = static_cast<uint32_t>(counts);
+        if(pending == 0)
+          break;
+
+        uint32_t completed_after = static_cast<uint32_t>(counts >> 32);
+        uint32_t completed_delta = completed_after - completed_before;
+        if((completed_delta <= expected_nop_ops) && (pending == pending_before))
+          break;
+
+        if(pending < min_pending) {
+          min_pending = pending;
+          stagnant_rounds = 0;
+        } else if(++stagnant_rounds >= MAX_STAGNANT_FLUSH_ROUNDS) {
+          log_runtime.warning()
+              << "shutdown flush reached stagnant round limit with " << pending
+              << " pending operations";
+          break;
+        }
+      }
+
+      // Once all local operations have triggered, run one final drain pass so
+      //  any post-trigger tails (such as GPUWorkFence/GPUWorkStart decrementing
+      //  pending_task_work after triggering the finish event) complete before
+      //  teardown.
+      if(pending == 0) {
+        for(ProcessorImpl *proc : local_procs)
+          proc->wait_for_pending_tasks();
+      }
       log_runtime.info() << "local processor shutdown tasks complete";
     }
 
     {
-      size_t n = num_untriggered_events.load();
+      size_t n = static_cast<uint32_t>(local_event_counts.load_acquire());
       if(n != 0) {
         log_runtime.fatal() << n << " pending operations during shutdown!";
         abort();
@@ -3021,6 +3079,13 @@ namespace Realm {
       }
       if(Network::my_node_id == 0)
         log_runtime.info() << "quiescent after " << (tries + 1) << " attempts";
+
+      // Drain local processors once more while all workers and bgwork are
+      //  still active in case remote tasks executed here during quiescence.
+      const std::vector<ProcessorImpl *> &local_procs =
+          nodes[Network::my_node_id].processors;
+      for(ProcessorImpl *proc : local_procs)
+        proc->wait_for_pending_tasks();
     }
 
     // mark that a shutdown is in progress so that we can hopefully catch

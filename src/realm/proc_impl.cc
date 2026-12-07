@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -482,6 +482,8 @@ namespace Realm {
   void ProcessorImpl::start_threads(void) {}
 
   void ProcessorImpl::shutdown(void) {}
+
+  void ProcessorImpl::wait_for_pending_tasks(void) {}
 
   GenEventImpl *ProcessorImpl::create_genevent(void)
   {
@@ -1182,6 +1184,12 @@ namespace Realm {
 
     sched->shutdown();
     deferred_spawn_cache.flush();
+  }
+
+  void LocalTaskProcessor::wait_for_pending_tasks(void)
+  {
+    if(sched != nullptr)
+      sched->wait_for_idle_workers();
   }
 
   // runs an internal Realm operation on this processor
