@@ -79,7 +79,7 @@ namespace Realm {
   {
     const Binding *binding = find_binding();
     if(binding == nullptr) {
-      log_moduleconfig.error("Module %s did not register a command-line parser",
+      log_moduleconfig.fatal("Module %s did not register a command-line parser",
                              module_name);
       abort();
     }

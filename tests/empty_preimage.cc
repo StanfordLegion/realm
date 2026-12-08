@@ -45,7 +45,7 @@ namespace {
     check.preimage.make_valid(/*precise=*/true).wait();
     if(check.preimage.dense() || check.preimage.volume() != check.expected.volume() ||
        (!check.expected.empty() && !check.preimage.contains_all(check.expected))) {
-      log_app.error() << "unexpected preimage " << check.preimage << ", expected "
+      log_app.fatal() << "unexpected preimage " << check.preimage << ", expected "
                       << check.expected;
       std::abort();
     }

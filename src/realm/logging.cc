@@ -590,10 +590,12 @@ namespace Realm {
 
     // if we're not configured yet, delay the message
     if(!configured) {
-      // ...unless it is an error: those are often the last thing a process
-      //  says before it aborts, and a delayed message only exists in memory
-      //  until the command line is read, so write it to stderr right away, as
-      //  Realm does with its other diagnostics from before that point
+      // ...unless it is an error: a delayed message only exists in memory
+      //  until the command line is read, so an abort before then loses it,
+      //  and errors can lead to aborts even when they are recoverable (e.g.
+      //  a network module that fails to start is skipped, unless it was
+      //  requested explicitly) - write them to stderr right away, as Realm
+      //  does with its other diagnostics from before that point
       if(level >= LEVEL_ERROR) {
         LoggerOutputStream *s = get_unconfigured_stream();
         s->log_msg(level, name.c_str(), msgdata, msglen);
@@ -622,11 +624,12 @@ namespace Realm {
 
       it->s->log_msg(level, name.c_str(), msgdata, msglen);
 
-      // always flush errors: they are often the last thing a process says
-      //  before it aborts, and abort() does not flush stdio buffers (glibc
-      //  2.27 and later), so a block-buffered stream (e.g. stdout redirected
-      //  to a file or pipe) would otherwise lose them
-      if(it->flush_each_write || (level >= LEVEL_ERROR))
+      // always flush fatal messages: by convention they are the last thing a
+      //  process says before it aborts, and abort() does not flush stdio
+      //  buffers (glibc 2.27 and later), so a block-buffered stream (e.g.
+      //  stdout redirected to a file or pipe) would otherwise lose them -
+      //  errors are not flushed because they may be recoverable and repeated
+      if(it->flush_each_write || (level >= LEVEL_FATAL))
         it->s->flush();
     }
   }

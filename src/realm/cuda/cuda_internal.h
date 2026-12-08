@@ -83,7 +83,7 @@
   do {                                                                                   \
     CUresult ret = (cmd);                                                                \
     if(ret != CUDA_SUCCESS) {                                                            \
-      REPORT_CU_ERROR(Logger::LEVEL_ERROR, #cmd, ret);                                   \
+      REPORT_CU_ERROR(Logger::LEVEL_FATAL, #cmd, ret);                                   \
       abort();                                                                           \
     }                                                                                    \
   } while(0)
@@ -97,7 +97,7 @@
   do {                                                                                   \
     nvmlReturn_t ret = (cmd);                                                            \
     if(ret != NVML_SUCCESS) {                                                            \
-      REPORT_NVML_ERROR(Logger::LEVEL_ERROR, #cmd, ret);                                 \
+      REPORT_NVML_ERROR(Logger::LEVEL_FATAL, #cmd, ret);                                 \
       abort();                                                                           \
     }                                                                                    \
   } while(0)
@@ -115,7 +115,7 @@
   do {                                                                                   \
     CUptiResult ret = (cmd);                                                             \
     if(ret != CUPTI_SUCCESS) {                                                           \
-      REPORT_CUPTI_ERROR(Logger::LEVEL_ERROR, #cmd, ret);                                \
+      REPORT_CUPTI_ERROR(Logger::LEVEL_FATAL, #cmd, ret);                                \
       abort();                                                                           \
     }                                                                                    \
   } while(0)

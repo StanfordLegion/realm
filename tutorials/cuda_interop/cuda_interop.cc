@@ -26,7 +26,7 @@ Logger log_app("app");
 static void checkCudaError(cudaError_t e, const char *file, int line)
 {
   if(REALM_UNLIKELY(e != cudaSuccess)) {
-    log_app.error() << "CUDA Error detected at " << file << '(' << line << "): " << e;
+    log_app.fatal() << "CUDA Error detected at " << file << '(' << line << "): " << e;
     abort();
   }
 }

@@ -1989,7 +1989,7 @@ namespace Realm {
           // TODO: handle large alignments?
           ret = CUDA_DRIVER_FNPTR(cuMemAlloc)(&base, bytes);
           if((ret != CUDA_SUCCESS) && (ret != CUDA_ERROR_OUT_OF_MEMORY)) {
-            REPORT_CU_ERROR(Logger::LEVEL_ERROR, "cuMemAlloc", ret);
+            REPORT_CU_ERROR(Logger::LEVEL_FATAL, "cuMemAlloc", ret);
             abort();
           }
         }
@@ -2552,7 +2552,7 @@ namespace Realm {
 
           CUresult ret = CUDA_DRIVER_FNPTR(cuCtxEnablePeerAccess)(peer_gpu->context, 0);
           if((ret != CUDA_SUCCESS) && (ret != CUDA_ERROR_PEER_ACCESS_ALREADY_ENABLED)) {
-            REPORT_CU_ERROR(Logger::LEVEL_ERROR,
+            REPORT_CU_ERROR(Logger::LEVEL_FATAL,
                             "cuCtxEnablePeerAccess(peer_gpu->context, 0)", ret);
             abort();
           }
@@ -3813,7 +3813,7 @@ namespace Realm {
               lmem_ok = false;
 
             if(!lmem_ok) {
-              REPORT_CU_ERROR(Logger::LEVEL_ERROR, "cuDevicePrimaryCtxSetFlags", res);
+              REPORT_CU_ERROR(Logger::LEVEL_FATAL, "cuDevicePrimaryCtxSetFlags", res);
               abort();
             }
           }

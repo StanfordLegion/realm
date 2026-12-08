@@ -72,7 +72,7 @@ namespace Realm {
   do {                                                                                   \
     int __ret = (cmd);                                                                   \
     if(__ret != GEX_WRAPPER_OK) {                                                        \
-      REPORT_GEX_ERROR(Logger::LEVEL_ERROR, #cmd, __ret);                                \
+      REPORT_GEX_ERROR(Logger::LEVEL_FATAL, #cmd, __ret);                                \
       assert(__ret == GEX_WRAPPER_OK);                                                   \
     }                                                                                    \
   } while(0)

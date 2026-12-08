@@ -173,12 +173,13 @@ namespace Realm {
       EXPECT_TRUE(output.messages.empty());
     }
 
-    // abort() does not flush stdio buffers, so an error left in a buffered
-    //  stream is lost if the process aborts right after logging it
-    TEST(LoggerFlushTest, ErrorAndFatalFlushAfterWriting)
+    // abort() does not flush stdio buffers, so a fatal message left in a
+    //  buffered stream is lost if the process aborts right after logging it -
+    //  errors may be recoverable and repeated, so they are not flushed
+    TEST(LoggerFlushTest, FatalFlushesAfterWriting)
     {
       RecordingLoggerOutput output;
-      TestLogger logger("flush_on_error", &output);
+      TestLogger logger("flush_on_fatal", &output);
 
       logger.log(Logger::LEVEL_INFO, "info");
       logger.log(Logger::LEVEL_PRINT, "print");
@@ -186,8 +187,8 @@ namespace Realm {
       logger.log(Logger::LEVEL_ERROR, "error");
       logger.log(Logger::LEVEL_FATAL, "fatal");
 
-      const std::vector<std::string> expected = {"info",    "print", "warning", "error",
-                                                 "<flush>", "fatal", "<flush>"};
+      const std::vector<std::string> expected = {"info",  "print", "warning",
+                                                 "error", "fatal", "<flush>"};
       EXPECT_EQ(output.events, expected);
     }
 
