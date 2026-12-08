@@ -59,8 +59,17 @@ MCNodes  == {0, 1, 2, 3}
 MCOwner  == 0
 MCMaxGen == 2
 
+\* R6-23: NODE 2 NEEDS TWO ARRIVALS AT GENERATION 2.  a1 is a PERSISTENT
+\*  -1 from node 2, so it drops unissued[2][g] for every g >= 1.  With one
+\*  arrival each, that left unissued[2][2] = 0, and a2 - which needs
+\*  unissued[2][2] > 0 to be issued at all - could never fire.  The scenario
+\*  named "mixed-sign alterations from one node" therefore only ever ran the
+\*  negative one, and the control built on a2 was vacuous.
 MCPattern ==
-    [ g \in 1..2 |-> [n \in MCNodes |-> IF n = 0 THEN 0 ELSE 1] ]
+    [ g \in 1..2 |->
+        [n \in MCNodes |-> CASE n = 0 -> 0
+                             [] (n = 2 /\ g = 2) -> 2
+                             [] OTHER -> 1 ] ]
 
 NoPlan == [quota |-> 0, inplan |-> FALSE, kids |-> {}]
 
@@ -86,7 +95,8 @@ MCNumPlans  == 2
 MCPlans     == <<MCPlan1, MCPlan2>>
 MCPlanStart == <<1, 2>>
 
-MCBaseCount == [g \in 1..2 |-> 3]
+\* generation 2 now has four arrivals to account for: 1 + 2 + 1
+MCBaseCount == [g \in 1..2 |-> IF g = 1 THEN 3 ELSE 4]
 
 MCAlterOps  == { [node |-> 2, gen |-> 1, delta |-> -1, ts |-> 1,
                   prev |-> 0, anc |-> 0, givento |-> NoTarget],

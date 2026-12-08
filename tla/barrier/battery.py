@@ -549,8 +549,26 @@ def classify(out, rc, err):
     #  parse error, an out-of-memory, a timeout, a java that would not start -
     #  and it used to fall through to a bare string that a startswith("caught")
     #  test read as a pass.  The exit status and stderr say which.
-    tail = (err or "").strip().splitlines()
-    return ("ERROR rc=%s %s" % (rc, tail[-1][:80] if tail else "no stderr"), ERRORED)
+    # R6-26: SAY WHICH ERROR.  TLC reports a parse error, a semantic error and
+    #  most of its other failures on STDOUT; reporting only the stderr tail
+    #  printed "no stderr" and discarded the one line that explains the run.
+    #  Prefer a line that looks like TLC's own diagnosis, from either stream.
+    def _diagnosis(text):
+        best = None
+        for line in (text or "").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            if line.startswith("Error:") or line.startswith("***") or (
+                    "Exception" in line) or ("OutOfMemory" in line):
+                best = line
+        return best
+
+    hint = _diagnosis(out) or _diagnosis(err)
+    if hint is None:
+        tail = (err or "").strip().splitlines()
+        hint = tail[-1] if tail else "no diagnosis on either stream"
+    return ("ERROR rc=%s %s" % (rc, hint[:100]), ERRORED)
 
 
 def run_tlc(specfile, spec, cfg, module, timeout):
@@ -573,11 +591,24 @@ def run_tlc(specfile, spec, cfg, module, timeout):
             out = e.stdout or ""
             if isinstance(out, bytes):
                 out = out.decode("utf-8", "replace")
-            v, catcher = classify(out, "timeout", "")
+            errtxt = e.stderr or ""
+            if isinstance(errtxt, bytes):
+                errtxt = errtxt.decode("utf-8", "replace")
+            v, catcher = classify(out, "timeout", errtxt)
             if (catcher is not None) and (catcher != ERRORED):
                 return (v, catcher)   # it found something before it ran out
-            return ("bounded clean to depth %d (%ds)" % (depth_of(out), timeout),
-                    None)
+            # R6-26: A KILLED RUN THAT WAS ALSO BROKEN IS NOT 'BOUNDED CLEAN'.
+            #  An out-of-memory or an exception reached the timeout without
+            #  exploring anything trustworthy, and 'bounded clean' is accepted
+            #  as a healthy control - so an OOM control passed the gate and
+            #  every mutation measured against it meant nothing.
+            d = depth_of(out)
+            broken = ("OutOfMemory" in (out + errtxt)) or ("Exception" in (out + errtxt))
+            if broken or (d == 0):
+                return ("ERROR killed at depth %d after %ds%s"
+                        % (d, timeout, " (out of memory / exception)" if broken else
+                           " having explored nothing"), ERRORED)
+            return ("bounded clean to depth %d (%ds)" % (d, timeout), None)
         return classify(r.stdout, r.returncode, r.stderr)
 
 
@@ -612,6 +643,11 @@ def control(specfile, cfg, module):
 
 
 def run_row(specfile, name, cfg, module, expect, edits, allowed=None):
+    # R6-26: a typo in 'expect' used to fall through to the BENIGN arm, so
+    #  "CATCHE" reported OK on a mutation nothing caught.  There are two
+    #  values; anything else is a broken row, not a benign one.
+    if expect not in ("CATCH", "BENIGN"):
+        return ("ROW-FAIL", "expect=%r is neither CATCH nor BENIGN" % (expect,))
     cv, ccatch = control(specfile, cfg, module)
     if ccatch is not None:
         # includes ERRORED: a control that did not finish has not shown the
