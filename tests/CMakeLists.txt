@@ -165,6 +165,7 @@ list(
   c_memory_attr.cc
   c_processor_task.cc
   c_event.cc
+  c_barrier.cc
   c_inst.cc
   c_external_inst.cc
   c_inst_copy.cc
@@ -682,6 +683,10 @@ target_compile_features(c_external_inst PUBLIC cxx_std_20)
 target_link_libraries(c_external_inst ${TEST_GPU_LIBS})
 
 add_integration_test(c_event_poisoned "${REALM_TEST_DIR}/c/test_event_poisoned.cc")
+set(c_barrier_ARGS -ll:cpu 2)
+add_integration_test(c_barrier "${REALM_TEST_DIR}/c/test_barrier.cc")
+set(c_barrier_c_ARGS -ll:cpu 2)
+add_integration_test(c_barrier_c "${REALM_TEST_DIR}/c/test_barrier_c.c")
 
 if(REALM_USE_CUDA)
   target_link_libraries(
