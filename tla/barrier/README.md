@@ -69,6 +69,27 @@ Check one scenario (each `MC*.tla` pairs with the like-named `.cfg`):
 Expect `No error has been found`. Delete `jtmp/` and `states/` afterwards —
 large runs spill tens of GB.
 
+## Known coverage gaps
+
+Recorded because an uncovered branch that nobody has written down reads as a
+covered one.
+
+- **The VALVE suite reaches only part of its own spec.** Across `MCValveSlack`
+  and `MCGivenValve`, `retireNeg` (`BarrierArrive_Valve.tla:575`), the
+  `doRetire` arm of `RecvTsDirect`, the `m.delta < 0` affected-generation
+  branch and `ArriveForAncestor` all execute **zero** times. The two scenarios
+  there were built for the slack valve, not for retirement under a negative
+  alteration. Nothing is known to be wrong with those branches; nothing in
+  this suite exercises them either.
+
+- **`MCReadmit` catches `HANDLE_GATES_FOREVER` by invariant, not by
+  deadlock.** `NoLingeringBypasser` is what fires. Exhaustive search shows the
+  scenario never deadlocks without it, because node 3's own base arrival
+  always routes through node 2 whatever the gate window does. That is a
+  legitimate catch - `NoLingeringBypasser` is a protocol property, not a type
+  check - but the row rests entirely on that one invariant, and a smaller
+  scenario that catches it by deadlock is possible.
+
 **If you change a protocol rule, run the battery:**
 
     python3 battery.py all        # arrival, gate, alter, notify, valve, liveness
