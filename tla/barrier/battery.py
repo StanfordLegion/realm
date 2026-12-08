@@ -47,6 +47,7 @@
 # COPY in a scratch directory.  A killed run must not be able to leave a
 # mutated spec on disk (that also happened once).
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -122,7 +123,8 @@ ARRIVAL = [
   [("""                      /\\ curPlan' = IF live THEN [curPlan EXCEPT ![m.to] = Plans[dk][m.to]]
                                      ELSE IF myEpoch[m.to] > m.epoch THEN curPlan""",
     """                      /\\ curPlan' = IF live THEN [curPlan EXCEPT ![m.to] = Plans[dk][m.to]]
-                                     ELSE IF FALSE THEN curPlan""")]),
+                                     ELSE IF FALSE THEN curPlan""")],
+  {"ReachableWhileHolding"}),
  ("R3-06: stale invalidation unparks a newer plan", "Plan4Tiny.cfg", "MCPlan4Tiny", "CATCH",
   [("                      live == (dk > m.epoch) /\\ (myEpoch[m.to] <= m.epoch)",
     "                      live == (dk > m.epoch)")]),
@@ -150,9 +152,6 @@ ARRIVAL = [
  #  was supposed to reach is already covered by the "dk > 0" row above it.
  #  Removed rather than renamed: two names for one mutation inflate what the
  #  battery looks like it checks.
- ("R2-09: stale invalidation clears live newer curPlan", "Plan4Tiny.cfg", "MCPlan4Tiny", "CATCH",
-  [("                                     ELSE IF myEpoch[m.to] > m.epoch THEN curPlan\n", "")],
-  {"ReachableWhileHolding"}),
  ("no install guard: newplan installed after its retirement was seen", "Strand2.cfg", "MCStrand2", "CATCH",
   [("    /\\ IF (myEpoch[m.to] >= m.epoch) \\/ (invalEpoch[m.to] >= m.epoch)",
     "    /\\ IF myEpoch[m.to] >= m.epoch")]),
@@ -715,12 +714,33 @@ def check_patterns_match():
 def check_no_duplicate_rows():
     """R5-13: two rows applying the SAME edit to the same scenario cannot be
     testing two different guards, however they are named - they just make the
-    battery look like it checks more than it does.  Refuse to run instead."""
+    battery look like it checks more than it does.  Refuse to run instead.
+
+    R6-24: KEY ON THE MUTATED SPEC, NOT ON THE EDIT TEXT.  repr(edits)
+    compares how an edit is WRITTEN, so two rows reaching the same spec by
+    different spellings slipped past.  Hashing the result catches those.
+
+    WHAT THIS STILL CANNOT SEE is TLA+ semantic equivalence.  Replacing a
+    guard with FALSE and deleting the arm that carries it produce DIFFERENT
+    text that means the same thing, and the pair removed this round (both
+    for R2-09 on MCPlan4Tiny) was exactly that - found by noticing the two
+    rows hit the same invariant at identical state counts, not by any check
+    here.  A row that merely rephrases another will still get through."""
     seen = {}
     bad = 0
     for suite, (specfile, rows) in SUITES.items():
+        base = open(os.path.join(HERE, specfile)).read()
         for row in rows:
-            key = (specfile, row[1], row[2], repr(row[4]))
+            mutated = base
+            ok = True
+            for old, new in row[4]:
+                if mutated.count(old) != 1:
+                    ok = False   # check_patterns_match reports this one
+                    break
+                mutated = mutated.replace(old, new, 1)
+            fingerprint = (hashlib.sha256(mutated.encode("utf-8")).hexdigest()
+                           if ok else repr(row[4]))
+            key = (specfile, row[1], row[2], fingerprint)
             if key in seen:
                 print("  DUPLICATE MUTATION on %s / %s:" % (row[2], row[1]))
                 print("      %s" % seen[key])
@@ -745,14 +765,16 @@ def main():
               % (which, ", ".join(sorted(SUITES))))
         return 2
     names = [n for n in names if n in SUITES]
-    dups = check_no_duplicate_rows()
-    if dups:
-        print("battery: %d DUPLICATE ROW(S) - refusing to run" % dups)
-        return 1
+    # patterns first: the duplicate check below mutates the spec to fingerprint
+    #  each row, which only means anything for edits that still apply
     broken = check_patterns_match()
     if broken:
         print("battery: %d PATTERN(S) NO LONGER MATCH - refusing to run"
               % broken)
+        return 1
+    dups = check_no_duplicate_rows()
+    if dups:
+        print("battery: %d DUPLICATE ROW(S) - refusing to run" % dups)
         return 1
     failures = 0
     for suite in names:
