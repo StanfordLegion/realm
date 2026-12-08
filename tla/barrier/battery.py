@@ -86,9 +86,29 @@ ARRIVAL = [
   [("""                /\\ msgs' = msgs \\cup Send(n, g, sub)
                            \\cup {[ kind |-> "flush", from |-> n, to |-> Owner, gen |-> g ]}""",
     """                /\\ msgs' = msgs \\cup Send(n, g, sub)""")]),
- ("no eager flush on over-arrival", "Over.cfg", "MCOver", "CATCH",
+ # R6-22: THE MUTATION HAS TO LEAVE THE NODE ABLE TO ARRIVE.  Setting case
+ #  2's guard to FALSE on its own also disables the LAST disjunct for the same
+ #  state, because that one requires 'lt <= quota' - so a node with lt > quota
+ #  had no enabled disjunct and the run deadlocked.  That deadlock was the
+ #  mutation breaking Arrive, not evidence that eager flush matters.  Widening
+ #  the last guard to TRUE removes the FLUSH while keeping the ARRIVAL, which
+ #  is what the row claims to test.
+ ("no eager flush on over-arrival", "OverRelay.cfg", "MCOverRelay", "CATCH",
   [("                /\\ lt > curPlan[n].quota                            \\* case 2: over-arrival",
-    "                /\\ FALSE")]),
+    "                /\\ FALSE"),
+   ("                /\\ lt <= curPlan[n].quota",
+    "                /\\ TRUE")]),
+ # THE LEAF SCENARIO CANNOT SEE IT, and saying so is the point.  MCOver's
+ #  over-arriving node is a LEAF, so its subtree total IS its own total and
+ #  already meets its subtree quota: case 1 reports whether or not case 2
+ #  exists.  Recorded as a negative control so that a future change which
+ #  makes this fire is visible as a change in meaning - and so nobody
+ #  re-points the row above back at the scenario that taught nothing.
+ ("no eager flush on over-arrival, at a LEAF (control)", "Over.cfg", "MCOver", "BENIGN",
+  [("                /\\ lt > curPlan[n].quota                            \\* case 2: over-arrival",
+    "                /\\ FALSE"),
+   ("                /\\ lt <= curPlan[n].quota",
+    "                /\\ TRUE")]),
  ("no pinning: reports follow the current plan", "Double.cfg", "MCDouble", "CATCH",
   [("TargetOf(n, g) == IF reportTo[n][g] # NoTarget THEN reportTo[n][g] ELSE ParentOf(n)",
     "TargetOf(n, g) == ParentOf(n)")]),
@@ -156,9 +176,22 @@ ARRIVAL = [
                                                             ~triggered[h]
                                                             /\\ localTotal[m.to][h] > 0 } }
                                          ELSE {})""", "")]),
- ("case 3 loses priority to the flushing flag", "Stale.cfg", "MCStale", "CATCH",
+ # R6-22: and the same correction here.  A flushing OUTSIDER had no enabled
+ #  disjunct once case 3 required ~flushing, because the "already eager"
+ #  branch requires inplan - so again the catch was a broken Arrive.  Letting
+ #  the eager branch take a flushing outsider is what "flushing wins over case
+ #  3" actually means.
+ # SUBSUMED BY THE OWNER VALVE, like the two 'subsumed' rows above.  Letting
+ #  'flushing' win over case 3 drops the case-3 flush signal, and the owner's
+ #  receipt valve recovers it; the run explores a few MORE states rather than
+ #  fewer, so it is not vacuous.  It was recorded as a CATCH on the strength
+ #  of a deadlock that the mutation itself caused by leaving a flushing
+ #  outsider with no enabled disjunct (R6-22).
+ ("case 3 loses priority to the flushing flag (subsumed)", "Stale.cfg", "MCStale", "BENIGN",
   [("""             \\/ /\\ ~curPlan[n].inplan                                \\* case 3""",
-    """             \\/ /\\ ~flushing[n][g] /\\ ~curPlan[n].inplan            \\* case 3""")]),
+    """             \\/ /\\ ~flushing[n][g] /\\ ~curPlan[n].inplan            \\* case 3"""),
+   ("""             \\/ /\\ flushing[n][g] /\\ curPlan[n].inplan              \\* already eager""",
+    """             \\/ /\\ flushing[n][g]                                    \\* already eager""")]),
  ("a plan install clears flush (the race)", "Stale.cfg", "MCStale", "CATCH",
   [("""                             \\* a plan install NEVER clears flush: a flushed
                              \\*  generation stays eager until it triggers (see
