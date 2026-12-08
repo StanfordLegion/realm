@@ -417,6 +417,25 @@ set_tests_properties(
 )
 list(APPEND _integ_extra_tests barrier_regression_zerocount)
 
+# D7: the per-node arrival ceiling.  One rank, so CI runs it.  It aborts
+#  either way without the markers - with the check it dies on the ceiling,
+#  without it the probe reports the count was accepted - so expect_fatal's
+#  survival marker is what separates them.
+add_test(
+  NAME barrier_regression_ceiling
+  COMMAND ${CMAKE_COMMAND}
+          "-DREACHED=ceiling: expected raised to"
+          "-DFORBID=ceiling: FAIL"
+          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;ceiling;-ll:cpu;2"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
+)
+set_tests_properties(
+  barrier_regression_ceiling
+  PROPERTIES TIMEOUT 300 RESOURCE_LOCK
+             "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+)
+list(APPEND _integ_extra_tests barrier_regression_ceiling)
+
 # NOT REGISTERED HERE: the mechanism modes (gateswb, ownerchain, gatewin,
 #  gatherconv, installslack, latedec, gatephase) and barrier_scale_test's own
 #  P_SLACK / P_HANDOFF phases need enough ranks to build a RELAY, which is 6 at
