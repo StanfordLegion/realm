@@ -131,6 +131,9 @@ enum
   DA_R,
   DA_REL,
   RL_WAITER,
+  HY_ARRIVE,
+  HY_WAIT,
+  HY_JUDGE,
   RP_ARRIVE,
   RL_FIRSTWAIT,
   RPC_MAKE,
@@ -2721,6 +2724,115 @@ static void run_oversized(void)
   printf("oversized: PASS - an excluded node no longer keeps the tree flushing\n");
 }
 
+////////////////////////////////////////////////////////////////////////
+// hysteresis (R6-03)
+
+// R6-03 - A RANK THAT COMES BACK AFTER A LONG IDLE STRETCH.  Rule 8's
+//  departure hysteresis measures idleness in watermark generations since the
+//  application last consulted.  Two things made a returning rank look idle
+//  the moment it came back:
+//
+//   (a) 'last_consult_wm' was recorded from this node's OWN watermark, which
+//       on a departed rank is frozen far behind the owner's.  The subscribe
+//       reply advances the watermark and step 6 then sees an enormous idle
+//       distance, so the rank departs again inside the same critical section
+//       - with the waiter it just woke already gone.  Its next wait is a
+//       rejoin inside the churn window, and depart_K doubles.
+//   (b) the churn judgment was armed from "has this node EVER consulted",
+//       so a reclaim pull - which rejoins a node for bookkeeping alone -
+//       made the first wait after an arrival-only stretch count as churn.
+//
+//  The oracle is rank 1's depart_K and churn_backoffs after it returns.  A
+//  rank that waits, goes quiet for a long time, and then waits again has done
+//  nothing wrong, so the backoff should not have ratcheted.
+struct HyArgs {
+  Barrier b;
+  int gen;
+  unsigned k_cap;
+};
+
+static void hy_arrive(const void *data, size_t, const void *, size_t, Processor)
+{
+  const HyArgs &a = *static_cast<const HyArgs *>(data);
+  at_gen(a.b, a.gen).arrive(1);
+}
+
+static void hy_wait(const void *data, size_t, const void *, size_t, Processor)
+{
+  const HyArgs &a = *static_cast<const HyArgs *>(data);
+  at_gen(a.b, a.gen).arrive(1);
+  at_gen(a.b, a.gen).wait();
+}
+
+static void hy_judge(const void *data, size_t, const void *, size_t, Processor)
+{
+  const HyArgs &a = *static_cast<const HyArgs *>(data);
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(a.b);
+  AutoLock<> lock(impl->mutex);
+  const BarrierImpl::BarrierCounters &c = impl->counters;
+  printf("hysteresis: rank %d depart_K=%u churn_backoffs=%llu leave_rejoin=%llu"
+         " departs_sent=%llu member=%d\n",
+         Network::my_node_id, impl->depart_K, (unsigned long long)c.churn_backoffs,
+         (unsigned long long)c.leave_rejoin_cycles, (unsigned long long)c.departs_sent,
+         int(impl->member));
+  fflush(stdout);
+  if(impl->depart_K > a.k_cap) {
+    printf("hysteresis: FAIL - depart_K ratcheted to %u on a rank that waited,"
+           " went quiet, and waited again\n",
+           impl->depart_K);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("hysteresis: PASS\n");
+}
+
+static void run_hysteresis(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 320;
+  const int quiet_from = 3;
+  const int back_at = G - 10;
+  Barrier b = Barrier::create_barrier((unsigned)N);
+  printf("hysteresis: N=%d gens=%d - rank 1 waits on 1..%d, is arrival-only to"
+         " %d, then waits again\n",
+         N, G, quiet_from - 1, back_at - 1);
+  fflush(stdout);
+  for(int g = 1; g <= G; g++) {
+    // every rank but 0 and 1 just arrives
+    for(int r = 2; r < N; r++) {
+      HyArgs x{b, g, 0};
+      cpu(r).spawn(HY_ARRIVE, &x, sizeof(x)).wait();
+    }
+    // rank 1: waits at the start and at the end, arrival-only in between.
+    //
+    // DO NOT JOIN A WAITER BEFORE ARRIVING.  HY_WAIT arrives and then BLOCKS
+    //  until the generation triggers, and the trigger needs this rank's
+    //  arrival below - joining it first deadlocks the probe, which is what the
+    //  first version did (both arms hung, which is the signature of a broken
+    //  probe rather than a broken fix).
+    const bool waits = (g < quiet_from) || (g >= back_at);
+    HyArgs x{b, g, 0};
+    Event w = Event::NO_EVENT;
+    if(waits) {
+      w = cpu(1).spawn(HY_WAIT, &x, sizeof(x));
+    } else {
+      cpu(1).spawn(HY_ARRIVE, &x, sizeof(x)).wait();
+    }
+    at_gen(b, g).arrive(1);
+    if(w.exists()) {
+      w.wait();
+    }
+    if(!watch(at_gen(b, g), "hysteresis", 30)) {
+      printf("hysteresis: stalled at generation %d\n", g);
+      exit(3);
+    }
+  }
+  // depart_K starts at DEPART_K_MIN and doubles on each judged churn; a clean
+  //  run leaves it where it started
+  HyArgs j{b, 0, 8};
+  cpu(1).spawn(HY_JUDGE, &j, sizeof(j)).wait();
+}
+
 // Each mode's smallest rank count that still reaches what it probes.  Below it
 //  the probe degenerates into a steady-state pass, which is worse than not
 //  running: it reports success having exercised nothing.
@@ -2771,6 +2883,7 @@ static const ModeInfo MODES[] = {
      "rule 9 a cross-generation decrement may land before its raise"},
     // needs a relay to exist so there is a plan worth not flushing: N >= 6
     {"oversized", 6, false, "R6-02 an excluded oversized node stops the tree flushing"},
+    {"hysteresis", 2, false, "R6-03 a returning rank is not judged as churn"},
 };
 
 static const ModeInfo *find_mode(const std::string &m)
@@ -2837,6 +2950,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_crossgen();
   } else if(mode == "oversized") {
     run_oversized();
+  } else if(mode == "hysteresis") {
+    run_hysteresis();
 
   } else {
     printf("unknown mode %s\n", mode.c_str());
@@ -2883,6 +2998,9 @@ int main(int argc, char **argv)
                {GC_WAITARR, gc_waitarr},
                {RL_ARR, rl_arr},
                {RL_COUNTERS, rl_counters},
+               {HY_ARRIVE, hy_arrive},
+               {HY_WAIT, hy_wait},
+               {HY_JUDGE, hy_judge},
                {PCH_ARR, pch_arr},
                {PCH_REPORT, pch_report},
                {SD_ARR, sd_arr},

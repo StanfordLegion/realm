@@ -1047,6 +1047,13 @@ namespace Realm {
     //  such path, so the owner has to remember that its directness is
     //  STRUCTURAL and expected rather than a symptom of a gated relay.
     std::set<NodeID> oversized_nodes;
+    // R6-03: has the APPLICATION consulted this barrier since this node last
+    //  became a member?  'last_consult_wm != 0' answers a weaker question -
+    //  "ever" - and a reclaim pull rejoins a node that consulted long ago in
+    //  a previous membership, so its first wait afterwards was judged churn.
+    //  Rule 8's hysteresis wants the current membership, not the node's whole
+    //  history.
+    bool consulted_since_join = false;
 
     // OWNER ONLY - nodes already seen bypassing the tree, so the plan is
     //  retired at most once each.  "Have I already reacted", versus

@@ -1045,6 +1045,7 @@ namespace Realm {
     //  initial value: the churn the previous life observed says nothing about
     //  this one.
     last_consult_wm = 0;
+    consulted_since_join = false;
     last_depart_wm = 0;
     rejoin_judge_pending = false;
     depart_K = DEPART_K_INITIAL;
@@ -3452,6 +3453,7 @@ namespace Realm {
   {
     REALM_BARRIER_ASSERT_LOCKED();
     last_consult_wm = generation.load();
+    consulted_since_join = true;
     // whatever this node asked for while it believed itself idle, it is not
     //  idle now.  This is also what makes a DECLINED request eventually
     //  retryable without any acknowledgement from the owner.
@@ -3604,7 +3606,11 @@ namespace Realm {
     //  alone (B01's reclaim pull), so its FIRST wait() is a first consultation
     //  and not a rejoin.  Judging it as churn doubled depart_K on a rank that
     //  had asked the application for nothing.
-    if(last_consult_wm != 0) {
+    // R6-03: ... and in THIS membership.  A reclaim pull puts a node back in
+    //  the set for bookkeeping, so 'has ever consulted' was true for a rank
+    //  whose last wait was hundreds of generations ago; its next wait was
+    //  then counted as a rejoin and doubled depart_K.
+    if(consulted_since_join) {
       last_depart_wm = wm;
     }
     counters.departs_sent++;
@@ -5971,6 +5977,12 @@ namespace Realm {
           // rule 8 - the request this node made has been granted, so the latch
           //  that kept it from asking twice has done its job
           depart_outstanding = false;
+          // R6-03: this membership is over.  Whatever the application asked of
+          //  this barrier belongs to it, not to the next one - a reclaim pull
+          //  can put this node back in the set without the application ever
+          //  waiting again, and judging that next wait as a rejoin is what
+          //  doubled depart_K.
+          consulted_since_join = false;
         }
       }
 
@@ -6029,6 +6041,22 @@ namespace Realm {
       // STEP 5 - the pull, rule 7 gated
       if(gap || resub) {
         record_pull_locked(sends);
+      }
+
+      // R6-03: MEASURE IDLENESS FROM THIS WATERMARK, NOT A FROZEN ONE.
+      //  'last_consult_wm' was recorded from generation.load() at the moment
+      //  the application consulted - and on a rank that had departed, that is
+      //  its own stale watermark.  The reply above advances the watermark to
+      //  the owner's, so step 6 then saw an idle distance of however many
+      //  generations the rank had missed and departed again IN THIS SAME
+      //  CRITICAL SECTION, with the just-woken waiter already gone.  The next
+      //  wait() was a rejoin inside the churn window, so depart_K doubled on
+      //  a rank that had done nothing wrong.
+      //
+      //  A node that has consulted during this membership is not idle; its
+      //  idle count starts from what it has just learned.
+      if(consulted_since_join && (generation.load() > last_consult_wm)) {
+        last_consult_wm = generation.load();
       }
 
       // STEP 6 - RULE 8, THE DEPARTURE HYSTERESIS.  It is evaluated here
