@@ -1038,6 +1038,15 @@ namespace Realm {
     //  strictly smaller than 'applied_ts', which already retains one entry per
     //  alteration.
     std::set<NodeID> ts_bypass_nodes;
+    // R6-02: nodes left out of the plan because their count for a generation
+    //  exceeded a uint32 quota (R5-10(b)).  Excluding them was right - a quota
+    //  cannot hold the count - but it left them reporting DIRECT, and a direct
+    //  report opens the owner's valve, so the owner flushed every generation
+    //  for the life of the barrier.  A ts-bypassing node never meets that
+    //  valve because its arrivals take the ts path; an oversized node has no
+    //  such path, so the owner has to remember that its directness is
+    //  STRUCTURAL and expected rather than a symptom of a gated relay.
+    std::set<NodeID> oversized_nodes;
 
     // OWNER ONLY - nodes already seen bypassing the tree, so the plan is
     //  retired at most once each.  "Have I already reacted", versus

@@ -303,6 +303,14 @@ namespace Realm {
      * alteration is still travelling to its owner. The runtime cannot check most of
      * them, because it only ever sees the alterations that have reached it.
      *
+     * THEY APPLY TO EVERY BARRIER. Realm carries arrivals by more than one
+     * route - a reduction barrier sends them straight to the owner, where a
+     * plain one aggregates them through a tree - and which route a barrier
+     * takes is an implementation choice that may change. None of it is visible
+     * here, and none of it relaxes anything below: a reduction barrier is
+     * simply a smaller state machine enforcing the same contract. Write to
+     * these rules whatever kind of barrier you hold.
+     *
      * RAISING: KEEP AN ARRIVAL IN RESERVE, AND MAKE IT ON THIS HANDLE. When
      * you RAISE the count, you must still owe at least one arrival for the
      * generation you are altering, and you must make it after the alteration,
@@ -392,6 +400,17 @@ namespace Realm {
      * order, the raise is held open by its reserved arrival at its OWN
      * generation, and the later generation cannot be reached until the earlier
      * one has triggered - which it cannot do until the raise has landed.
+     *
+     * WHAT ORDERS WHAT. A timestamp in a handle orders everything chained
+     * through it: alterations and arrivals that carry it reach the barrier in
+     * the order you issued them, and you may rely on that. Nothing else is
+     * ordered. Two chains that do not refer to each other are PARALLEL, and
+     * every interleaving of them is possible - so your program must be correct
+     * under all of them, not just the one you had in mind.
+     *
+     * The count must therefore be positive under every interleaving of the
+     * parallel chains that can reach a generation before it triggers, not
+     * merely under the order you issued them in.
      *
      * CHAIN YOUR DECREMENTS WITHIN A GENERATION. Alterations that name the SAME
      * generation have no such protection: there is no earlier generation whose

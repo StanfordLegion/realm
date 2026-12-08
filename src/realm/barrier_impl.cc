@@ -1097,6 +1097,7 @@ namespace Realm {
     gather_declared_for = 0; // per-lifetime: a stale value retires a plan the
                              //  NEXT barrier on this slot just built
     ts_bypass_nodes.clear();
+    oversized_nodes.clear();
     ts_seen_bypassing.clear();
     handle_first_gen.clear();
     generation.store_release(0);
@@ -2613,6 +2614,9 @@ namespace Realm {
         //  path, which is where they already are.
         log_barrier.info() << "excluding oversized node from barrier plan: " << me
                            << " node=" << it->first << " count=" << it->second;
+        // R6-02: and remember it, so its direct reports are not read as
+        //  deviations for the rest of the barrier's life.
+        oversized_nodes.insert(it->first);
         continue;
       }
       total += it->second;
@@ -4789,8 +4793,15 @@ namespace Realm {
         //  over-arrival straddling a gated relay elsewhere).  The response is
         //  the same as for a 'direct': flush the generation down the current
         //  tree, which un-gates every holder.
-        bool valve = is_direct;
-        if(!valve && cur_plan.inplan && !g->flushing && (redop_id == 0)) {
+        // R6-02: a node this owner EXCLUDED for being oversized has no plan
+        //  edge to report along, so it always reports direct.  That is the
+        //  arrangement working, not a routing anomaly, and treating it as one
+        //  put the owner in flush every generation.  Its over-quota test below
+        //  is meaningless too - it has no quota.
+        const bool structurally_direct = (oversized_nodes.count(from) != 0);
+        bool valve = is_direct && !structurally_direct;
+        if(!valve && !structurally_direct && cur_plan.inplan && !g->flushing &&
+           (redop_id == 0)) {
           size_t ki = 0;
           while((ki < cur_plan.kids.size()) && (cur_plan.kids[ki] != from)) {
             ki++;

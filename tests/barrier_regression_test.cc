@@ -114,6 +114,7 @@ enum
   INSPECT,
   ALTERSET,
   BIG_R1,
+  OV_ARRIVE,
   PC_ARRIVE,
   PC_LATE,
   SC_ISSUE,
@@ -974,6 +975,26 @@ struct BigArgs {
 
 static UserEvent big_held;
 
+struct OvArgs {
+  Barrier b;
+  unsigned long long count;
+};
+
+// ARRIVE A COUNT WIDER THAN AN int.  arrive_on() takes 'int count', so it
+//  cannot express the >= 2^32 this probe needs; 'bigcount' has its own task
+//  for the same reason.
+static void ov_arrive(const void *data, size_t, const void *, size_t, Processor)
+{
+  const OvArgs &a = *static_cast<const OvArgs *>(data);
+  unsigned long long left = a.count;
+  while(left > 0) {
+    const unsigned chunk =
+        (left > (unsigned long long)UINT_MAX) ? UINT_MAX : (unsigned)left;
+    a.b.arrive(chunk);
+    left -= chunk;
+  }
+}
+
 static void big_r1(const void *data, size_t, const void *, size_t, Processor)
 {
   const BigArgs &a = *static_cast<const BigArgs *>(data);
@@ -1138,6 +1159,18 @@ static void run_poisoncap(void)
   pc_arrive(&r0, sizeof(r0), nullptr, 0, Processor::NO_PROC);
   e1.wait();
   if(variant == 2) {
+    // R6-06: THIS VARIANT NEEDS A THIRD RANK.  The late subscriber has to be a
+    //  rank that did not arrive, and at two ranks both of them do.  min_ranks
+    //  is declared per MODE, and variants 0 and 1 are honest at two, so this
+    //  variant declares its own need rather than aborting on a cpu(2) that is
+    //  not there.
+    if(num_ranks() < 3) {
+      printf("poisoncap: variant=2 needs >=3 ranks for a late subscriber,"
+             " have %d\n",
+             num_ranks());
+      fflush(stdout);
+      exit(77);
+    }
     PcArgs l{b, G, 0};
     cpu(2).spawn(PC_LATE, &l, sizeof(l)).wait();
   }
@@ -2600,6 +2633,94 @@ static void run_crossgen(void)
          " triggered at the right counts\n");
 }
 
+////////////////////////////////////////////////////////////////////////
+// oversized (R6-02)
+
+// R6-02 - A NODE WHOSE COUNT WILL NOT FIT IN A QUOTA.  A plan quota is a
+//  uint32, so a node making 2^32 or more arrivals for one generation cannot
+//  be given one.  R5-10(b) excludes just that node rather than refusing the
+//  whole plan, which was right - but an excluded node has no plan edge, so it
+//  reports DIRECT, and a direct report opened the owner's valve.  The owner
+//  then entered flush EVERY generation for the life of the barrier, which is
+//  most of what having a plan was supposed to avoid.  A ts-bypassing node
+//  never meets that valve because its arrivals take the ts path; an oversized
+//  node has no such path.
+//
+//  THE ARITHMETIC, because it has to balance exactly or nothing triggers.
+//  Base count is N (one per rank).  The owner raises it by D = 2^32 + 2,
+//  which takes three alterations (INT_MAX, INT_MAX, 4) and so owes three
+//  reserved arrivals, each on the handle its own alteration returned.
+//  Alterations are persistent, so from generation 1 on, expected = N + D.
+//
+//    generation 1   owner 1 + 3 reserved = 4, others 1 each,
+//                   fat = N + D - 4 - (N-2) = D - 3 + 1 = 2^32
+//    later gens     owner 1, others 1 each,
+//                   fat = N + D - 1 - (N-2) = D + 1 = 2^32 + 3
+//
+//  Either way the fat rank's count for the generation is at least 2^32, which
+//  is what puts it past a uint32 quota.  The flush rate is measured well
+//  after the plan has settled.
+static void run_oversized(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 40;
+  const int S = G / 2; // measure only once the plan has long since settled
+  const int fat = 1;   // a non-owner: an altering owner bypasses anyway
+  Barrier b = Barrier::create_barrier((unsigned)N);
+  // D = 2^32 + 2 in three alterations, each with its own reserved arrival
+  Barrier h1 = b.alter_arrival_count(INT_MAX);
+  Barrier h2 = b.alter_arrival_count(INT_MAX);
+  Barrier h3 = b.alter_arrival_count(4);
+  const uint64_t D = (uint64_t)INT_MAX + (uint64_t)INT_MAX + 4;
+  printf("oversized: N=%d gens=%d expected=%llu/gen, rank %d carries >= 2^32\n", N, G,
+         (unsigned long long)((uint64_t)N + D), fat);
+  fflush(stdout);
+  CounterSnap at_s{};
+  for(int g = 1; g <= G; g++) {
+    const uint64_t expected = (uint64_t)N + D;
+    const uint64_t owner_cnt = (g == 1) ? 4 : 1;
+    const uint64_t others = (uint64_t)(N - 2); // every rank but the owner and 'fat'
+    const uint64_t fat_cnt = expected - owner_cnt - others;
+    // the fat rank first, through a task that can carry the whole count
+    OvArgs ov{at_gen(b, g), fat_cnt};
+    cpu(fat).spawn(OV_ARRIVE, &ov, sizeof(ov)).wait();
+    for(int r = 2; r < N; r++) {
+      arrive_on(r, at_gen(b, g), 1);
+    }
+    if(g == 1) {
+      // the three reserved arrivals, each on its own alteration's handle
+      h1.arrive(1);
+      h2.arrive(1);
+      h3.arrive(1);
+      at_gen(b, g).arrive(1);
+    } else {
+      at_gen(b, g).arrive(1);
+    }
+    if(!watch(at_gen(b, g), "oversized", 30)) {
+      printf("oversized: stalled at generation %d\n", g);
+      exit(3);
+    }
+    if(g == S) {
+      at_s = snap(b);
+    }
+  }
+  const CounterSnap end = snap(b);
+  const double fpg = double(end.flush - at_s.flush) / (G - S);
+  printf("oversized: after settling: flush=%llu over %d gens (%.2f/gen)"
+         " rebuilds=%llu\n",
+         end.flush - at_s.flush, G - S, fpg, end.rebuilds - at_s.rebuilds);
+  print_owner_counters(b, "oversized");
+  fflush(stdout);
+  if(fpg > 0.25) {
+    printf("oversized: FAIL - the owner flushes %.2f times per generation: an"
+           " excluded node's direct reports are still read as deviations\n",
+           fpg);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("oversized: PASS - an excluded node no longer keeps the tree flushing\n");
+}
+
 // Each mode's smallest rank count that still reaches what it probes.  Below it
 //  the probe degenerates into a steady-state pass, which is worse than not
 //  running: it reports success having exercised nothing.
@@ -2648,6 +2769,8 @@ static const ModeInfo MODES[] = {
     {"planreturn", 4, false, "R6-01 a pattern returning to an earlier plan reconverges"},
     {"crossgen", 1, false,
      "rule 9 a cross-generation decrement may land before its raise"},
+    // needs a relay to exist so there is a plan worth not flushing: N >= 6
+    {"oversized", 6, false, "R6-02 an excluded oversized node stops the tree flushing"},
 };
 
 static const ModeInfo *find_mode(const std::string &m)
@@ -2712,6 +2835,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_planreturn();
   } else if(mode == "crossgen") {
     run_crossgen();
+  } else if(mode == "oversized") {
+    run_oversized();
 
   } else {
     printf("unknown mode %s\n", mode.c_str());
@@ -2751,6 +2876,7 @@ int main(int argc, char **argv)
                {INSPECT, inspect_task},
                {ALTERSET, alterset_task},
                {BIG_R1, big_r1},
+               {OV_ARRIVE, ov_arrive},
                {PC_ARRIVE, pc_arrive},
                {PC_LATE, pc_late},
                {SC_ISSUE, sc_issue},
