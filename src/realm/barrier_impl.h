@@ -580,6 +580,12 @@ namespace Realm {
     //  node-id field narrows this in step, with no second place to update.
     static constexpr uint64_t MAX_PER_NODE_ARRIVALS =
         static_cast<uint64_t>(INT64_MAX) >> ID::NODE_FIELD_WIDTH;
+    // D7: enforce that ceiling where a PER-NODE total grows.  Not on a child's
+    //  report: that value is a SUBTREE total, which legitimately holds more
+    //  than one node's share - the ceiling is sized so the sum over all nodes
+    //  fits, not so any one subtree does.
+    void check_node_ceiling_locked(NodeID who, int64_t total, gen_t gen,
+                                   const char *path) const;
     atomic<int> num_poisoned_generations = atomic<int>(0);
     gen_t *poisoned_generations = nullptr;
 
@@ -1479,7 +1485,9 @@ namespace Realm {
 
     // OWNER ONLY - action TS.  Accept one cumulative bypassed-arrival report
     //  and credit it if its gate is open (park it in place if not).
-    void apply_ts_arrival_locked(NodeID from, Generation &g,
+    // 'gen' is carried only so the D7 ceiling check can name the generation;
+    //  Generation does not record its own number.
+    void apply_ts_arrival_locked(NodeID from, gen_t gen, Generation &g,
                                  const Generation::TsKey &gate, int64_t val);
 
     // OWNER ONLY - a timestamp has just been applied, so every parked stream

@@ -1518,6 +1518,31 @@ namespace Realm {
     return true;
   }
 
+  // D7 - ONE NODE'S ARRIVALS FOR ONE GENERATION HAVE A CEILING, and this is
+  //  where a per-node total grows past it.  The bound is derived so that the
+  //  owner's sum of one count per node still fits in a signed 64-bit integer
+  //  (at most 2^NODE_FIELD_WIDTH nodes, this much each); past it that sum can
+  //  overflow, and an overflowed total is compared against 'expected' to
+  //  decide whether a generation triggers.
+  //
+  // IT USED TO BE CHECKED IN ONE PLACE ONLY - where a flush map is decoded -
+  //  so a count that never travelled in a flush map was never looked at.  The
+  //  owner's own arrivals and the bypass path are both like that, and event.h
+  //  promised "a fatal error naming the limit" for all of them.
+  void BarrierImpl::check_node_ceiling_locked(NodeID who, int64_t total, gen_t gen,
+                                              const char *path) const
+  {
+    REALM_BARRIER_ASSERT_LOCKED();
+    if(total >= 0 && static_cast<uint64_t>(total) <= BarrierImpl::MAX_PER_NODE_ARRIVALS) {
+      return;
+    }
+    log_barrier.fatal() << "barrier arrivals for one node exceed the maximum: " << me
+                        << "/" << gen << " node=" << who << " total=" << total
+                        << " max=" << BarrierImpl::MAX_PER_NODE_ARRIVALS << " (" << path
+                        << ") - see arrive() in event.h";
+    abort();
+  }
+
   // OWNER ONLY.  'count' arrivals have been accounted for.  On the scalable
   //  path they count UP into the generation's bypassed-arrival total (D4); on
   //  the legacy path they count DOWN into 'unguarded_delta', which is that
@@ -1535,7 +1560,7 @@ namespace Realm {
   // OWNER ONLY - action TS.  One bypass stream per (sender, gate), cumulative
   //  and replace-if-higher exactly like child_acc (rule 7): a value that does
   //  not strictly exceed what we hold is stale and is dropped.
-  void BarrierImpl::apply_ts_arrival_locked(NodeID from, Generation &g,
+  void BarrierImpl::apply_ts_arrival_locked(NodeID from, gen_t gen, Generation &g,
                                             const Generation::TsKey &gate, int64_t val)
   {
     REALM_BARRIER_ASSERT_LOCKED();
@@ -1549,6 +1574,9 @@ namespace Realm {
                          << " from=" << from << " val=" << val << " have=" << st.seen;
       return;
     }
+    // D7: 'val' is this sender's cumulative count for this generation, so it
+    //  is a per-node total and the ceiling applies to it directly.
+    check_node_ceiling_locked(from, val, gen, "bypassed (ts) arrivals");
     const int64_t added = val - st.seen;
     st.seen = val;
 
@@ -4392,6 +4420,9 @@ namespace Realm {
         }
 
         g->local_total += -static_cast<int64_t>(delta);
+        // D7: this node's own running total for this generation
+        check_node_ceiling_locked(Network::my_node_id, g->local_total, barrier_gen,
+                                  "local arrivals");
 
         // the '!flushing' test here is load-bearing, not just idempotence: once
         //  this node IS flushing, every arrival has to fall through to the
@@ -4483,7 +4514,7 @@ namespace Realm {
           //  really does bypass.
           int64_t &issued = g->ts_issued[gate];
           issued += -static_cast<int64_t>(delta);
-          apply_ts_arrival_locked(Network::my_node_id, *g, gate, issued);
+          apply_ts_arrival_locked(Network::my_node_id, barrier_gen, *g, gate, issued);
           check_bypass_slack_locked(barrier_gen, *g, sends);
           // ... BUT ONLY WHILE THE PLAN IS STILL WRONG ABOUT THIS NODE.  Once
           //  the owner has rebuilt, a bypassing node has quota 0, so there is
@@ -4524,13 +4555,15 @@ namespace Realm {
           lkey.from = legacy_from;
           lkey.gate = lgate;
           const int64_t sofar = g->ts_streams[lkey].seen;
-          apply_ts_arrival_locked(legacy_from, *g, lgate,
+          apply_ts_arrival_locked(legacy_from, barrier_gen, *g, lgate,
                                   sofar + -static_cast<int64_t>(delta));
         } else if(redop_id != 0) {
           // legacy/reduction path: arrivals count DOWN (D4)
           g->unguarded_delta += delta;
         } else {
           g->local_total += -static_cast<int64_t>(delta);
+          check_node_ceiling_locked(Network::my_node_id, g->local_total, barrier_gen,
+                                    "local arrivals");
         }
 
         // The owner arriving on its own barrier is still action A, and the
@@ -5521,7 +5554,7 @@ namespace Realm {
         Generation::TsKey gate;
         gate.ts = ts;
         gate.local_ts = local_ts;
-        apply_ts_arrival_locked(from, *g, gate, val);
+        apply_ts_arrival_locked(from, arrival_gen, *g, gate, val);
         check_bypass_slack_locked(arrival_gen, *g, sends);
 
         trigger_gen = check_triggers_locked(local_notifications, poisoned_notifications,

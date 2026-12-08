@@ -2833,6 +2833,72 @@ static void run_hysteresis(void)
   cpu(1).spawn(HY_JUDGE, &j, sizeof(j)).wait();
 }
 
+////////////////////////////////////////////////////////////////////////
+// ceiling (contract rule D7)
+
+// D7 - ONE NODE'S ARRIVALS FOR ONE GENERATION HAVE A CEILING of
+//  INT64_MAX >> ID::NODE_FIELD_WIDTH, about 2^47 by default.  The bound is
+//  derived so the owner's sum of one count per NODE still fits in a signed
+//  64-bit integer; past it that sum can overflow, and the overflowed total is
+//  what decides whether a generation triggers.
+//
+// WHY THIS IS A WHITE-BOX PROBE.  Reaching the ceiling through the public API
+//  means a barrier that legitimately EXPECTS 2^47 arrivals, which takes some
+//  65,000 alterations to set up - and arriving that many times against a
+//  smaller count trips the over-arrival check first, long before the ceiling.
+//  (It does: an earlier version of this probe died on
+//  "generation over-arrived: expected=1 counted=2147483647".)  The ceiling
+//  guards against a COUNT THAT ARRIVES IN A MESSAGE, so the honest way to
+//  test it is to deliver such a message.
+//
+// PASSES BY DYING (expect_abort).  A clean exit means a per-node total went
+//  past the point where the owner's arithmetic is trustworthy and nothing
+//  said so.  The round-5 response claimed this bound needed ~1.4e14 arrivals
+//  and could not be probed in finite time; it takes one message.
+static void run_ceiling(void)
+{
+  if(Network::my_node_id != 0) {
+    return;
+  }
+  const uint64_t cap = (uint64_t)INT64_MAX >> 16; // ID::NODE_FIELD_WIDTH
+  const int64_t over = (int64_t)cap + 1;
+  Barrier b = Barrier::create_barrier(2);
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+  const Barrier::timestamp_t TS = (Barrier::timestamp_t(1) << 48) + 5;
+  printf("ceiling: cap=%llu - delivering a bypass arrival claiming %lld for one"
+         " node; this must abort\n",
+         (unsigned long long)cap, (long long)over);
+  fflush(stdout);
+  // RAISE 'expected' ABOVE THE CEILING FIRST, so that the over-arrival check
+  //  cannot be what aborts.  Without this the two arms are
+  //  indistinguishable: with the ceiling enforced the run dies on the
+  //  ceiling, and without it the same arrival dies on over-arrival instead -
+  //  same exit code, different reason, nothing proved.  A delta is an int, so
+  //  this takes 2^47 / INT_MAX alterations; they fold into one alter_steps
+  //  entry, so it costs a loop and not memory.
+  const int64_t need = over + 1;
+  int64_t raised = 0;
+  Barrier::timestamp_t ts = TS;
+  while(raised < need) {
+    impl->handle_remote_alter(1, 1, INT_MAX, ts, 0, 0, no_limit());
+    raised += INT_MAX;
+    ts++;
+  }
+  printf("ceiling: expected raised to %lld, so only the ceiling can abort\n",
+         (long long)raised);
+  fflush(stdout);
+  // the bypass arrival itself, carrying a cumulative count for node 1 that is
+  //  past what ONE node may make for one generation - while still well under
+  //  what the barrier now expects in total
+  impl->handle_remote_ts_arrival(1, 1, over, TS, 0, false, no_limit());
+  // reaching here at all is the failure
+  printf("ceiling: FAIL - a per-node total of %lld was accepted; the ceiling is"
+         " %llu\n",
+         (long long)over, (unsigned long long)cap);
+  fflush(stdout);
+  exit(5);
+}
+
 // Each mode's smallest rank count that still reaches what it probes.  Below it
 //  the probe degenerates into a steady-state pass, which is worse than not
 //  running: it reports success having exercised nothing.
@@ -2884,6 +2950,7 @@ static const ModeInfo MODES[] = {
     // needs a relay to exist so there is a plan worth not flushing: N >= 6
     {"oversized", 6, false, "R6-02 an excluded oversized node stops the tree flushing"},
     {"hysteresis", 2, false, "R6-03 a returning rank is not judged as churn"},
+    {"ceiling", 1, true, "D7 one node's arrivals for one generation have a ceiling"},
 };
 
 static const ModeInfo *find_mode(const std::string &m)
@@ -2952,6 +3019,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_oversized();
   } else if(mode == "hysteresis") {
     run_hysteresis();
+  } else if(mode == "ceiling") {
+    run_ceiling();
 
   } else {
     printf("unknown mode %s\n", mode.c_str());
