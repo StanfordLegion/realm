@@ -6043,22 +6043,6 @@ namespace Realm {
         record_pull_locked(sends);
       }
 
-      // R6-03: MEASURE IDLENESS FROM THIS WATERMARK, NOT A FROZEN ONE.
-      //  'last_consult_wm' was recorded from generation.load() at the moment
-      //  the application consulted - and on a rank that had departed, that is
-      //  its own stale watermark.  The reply above advances the watermark to
-      //  the owner's, so step 6 then saw an idle distance of however many
-      //  generations the rank had missed and departed again IN THIS SAME
-      //  CRITICAL SECTION, with the just-woken waiter already gone.  The next
-      //  wait() was a rejoin inside the churn window, so depart_K doubled on
-      //  a rank that had done nothing wrong.
-      //
-      //  A node that has consulted during this membership is not idle; its
-      //  idle count starts from what it has just learned.
-      if(consulted_since_join && (generation.load() > last_consult_wm)) {
-        last_consult_wm = generation.load();
-      }
-
       // STEP 6 - RULE 8, THE DEPARTURE HYSTERESIS.  It is evaluated here
       //  because this is where the watermark advances, and the idle counter is
       //  measured in watermark generations rather than in messages or in time.
@@ -6141,6 +6125,25 @@ namespace Realm {
       if(pull_deferred || resub) {
         pull_deferred = false;
         record_pull_locked(sends);
+      }
+
+      // R6-03: MEASURE IDLENESS FROM WHAT THIS REPLY JUST TAUGHT US, NOT
+      //  FROM A FROZEN WATERMARK.  'last_consult_wm' was recorded from
+      //  generation.load() when the application consulted, and on a rank that
+      //  had departed that is its own watermark, frozen however far behind
+      //  the owner's.  This reply is exactly where a returning rank catches
+      //  up - often by a long way - so without this, step 6 below saw an idle
+      //  distance of every generation the rank had missed and departed again
+      //  in this same critical section, with the waiter it had just woken
+      //  already gone.  Its next wait() was then a rejoin inside the churn
+      //  window and depart_K doubled.
+      //
+      //  ONLY HERE, and not in action N.  Doing it wherever the watermark
+      //  advances resets the idle counter on every notification, so a genuinely
+      //  idle rank never becomes eligible to leave at all - which is a worse
+      //  bug than the one being fixed, and the one the shrink probe caught.
+      if(consulted_since_join && (generation.load() > last_consult_wm)) {
+        last_consult_wm = generation.load();
       }
 
       // STEP 6 - RULE 8.  The reply advances the watermark too - often by a
