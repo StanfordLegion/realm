@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.9.1+0b78449c</button>
+     <button class="dropbtn">Version 26.9.1+98455d96</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -286,7 +286,7 @@ Variables</h2></td></tr>
 <b>Value:</b><div class="fragment"><div class="line">  <span class="keywordflow">do</span> {                                                                                   \</div>
 <div class="line">    CUresult ret = (cmd);                                                                \</div>
 <div class="line">    if(ret != CUDA_SUCCESS) {                                                            \</div>
-<div class="line">      REPORT_CU_ERROR(Logger::LEVEL_ERROR, #cmd, ret);                                   \</div>
+<div class="line">      REPORT_CU_ERROR(Logger::LEVEL_FATAL, #cmd, ret);                                   \</div>
 <div class="line">      abort();                                                                           \</div>
 <div class="line">    }                                                                                    \</div>
 <div class="line">  } <span class="keywordflow">while</span>(0)</div>
@@ -335,7 +335,7 @@ Variables</h2></td></tr>
 <b>Value:</b><div class="fragment"><div class="line">  <span class="keywordflow">do</span> {                                                                                   \</div>
 <div class="line">    CUptiResult ret = (cmd);                                                             \</div>
 <div class="line">    if(ret != CUPTI_SUCCESS) {                                                           \</div>
-<div class="line">      REPORT_CUPTI_ERROR(Logger::LEVEL_ERROR, #cmd, ret);                                \</div>
+<div class="line">      REPORT_CUPTI_ERROR(Logger::LEVEL_FATAL, #cmd, ret);                                \</div>
 <div class="line">      abort();                                                                           \</div>
 <div class="line">    }                                                                                    \</div>
 <div class="line">  } <span class="keywordflow">while</span>(0)</div>
@@ -359,7 +359,7 @@ Variables</h2></td></tr>
 <b>Value:</b><div class="fragment"><div class="line">  <span class="keywordflow">do</span> {                                                                                   \</div>
 <div class="line">    nvmlReturn_t ret = (cmd);                                                            \</div>
 <div class="line">    if(ret != NVML_SUCCESS) {                                                            \</div>
-<div class="line">      REPORT_NVML_ERROR(Logger::LEVEL_ERROR, #cmd, ret);                                 \</div>
+<div class="line">      REPORT_NVML_ERROR(Logger::LEVEL_FATAL, #cmd, ret);                                 \</div>
 <div class="line">      abort();                                                                           \</div>
 <div class="line">    }                                                                                    \</div>
 <div class="line">  } <span class="keywordflow">while</span>(0)</div>
