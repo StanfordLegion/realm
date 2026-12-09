@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -2377,7 +2377,7 @@ namespace Realm {
 
       bool ok = cp.parse_command_line(cmdline);
       if(!ok) {
-        log_gpu.error() << "error reading HIP command line parameters";
+        log_gpu.fatal() << "error reading HIP command line parameters";
         exit(1);
       }
     }
