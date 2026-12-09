@@ -826,14 +826,21 @@ Alter(a) ==
     \*  check) are what catch them when the books do not balance.
     /\ unissued[a.node][a.gen] > 0
     /\ \A g \in Gens : (g >= a.gen) => (unissued[a.node][g] + a.delta >= 0)
-    \* RULE 9, IN ISSUE ORDER.  What the client may ISSUE: the count it has
-    \*  asked for must stay positive at every generation the alteration
-    \*  reaches.  This is the client-side obligation event.h states, and it
-    \*  is NOT the same as the owner's view - the owner applies in receive
-    \*  order and is allowed to dip below zero on the way (see TypeOK).  The
-    \*  rule that bites is TriggerCountPositive: a generation may not trigger
-    \*  on a non-positive count.
-    /\ \A g \in Gens : (g >= a.gen) => (Total(g) + a.delta > 0)
+    \* RULE 9, AS THE CONTRACT NOW STATES IT: a generation's count must be
+    \*  positive at every point AFTER THE PREVIOUS GENERATION HAS TRIGGERED.
+    \*  Before that it may dip, in issue order as well as in receive order,
+    \*  because nothing can observe it: the generation cannot be reached
+    \*  until the earlier one triggers, and that cannot happen until every
+    \*  alteration naming the earlier one has landed.
+    \*
+    \*  THIS GUARD USED TO COVER EVERY GENERATION THE ALTERATION REACHES,
+    \*  which forbade a program the runtime accepts and the maintainer has
+    \*  ruled legal (round 7): one node lowering G+1 before another raises G,
+    \*  with no synchronization between them.  Only the generation that is
+    \*  next to trigger is constrained here; TriggerCountPositive is what
+    \*  holds the rest.
+    /\ \A g \in Gens : ((g >= a.gen) /\ (g <= watermark + 1))
+                          => (Total(g) + a.delta > 0)
     /\ unaltered' = unaltered \ {a}
     \* PERSISTENT: the delta applies to this generation and every later one, and
     \*  it is a promise of real arrivals still to be issued by this node (or,

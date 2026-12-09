@@ -1543,6 +1543,23 @@ namespace Realm {
     abort();
   }
 
+  const char *BarrierImpl::final_values_base_locked(int rel_gen) const
+  {
+    REALM_BARRIER_ASSERT_LOCKED();
+    if((redop != 0) &&
+       (final_values.size() >=
+        (static_cast<size_t>(rel_gen) * static_cast<size_t>(redop->sizeof_lhs)))) {
+      return final_values.data();
+    }
+    log_barrier.fatal() << "barrier reduction generation has no value to publish: " << me
+                        << " rel_gen=" << rel_gen << " values=" << final_values.size()
+                        << " bytes - no arrival for it carried a reduction value.  On a"
+                        << " reduction barrier EVERY arrival carries a value; pass the"
+                        << " reduction's identity for one that contributes nothing."
+                        << "  See arrive() in event.h";
+    abort();
+  }
+
   // OWNER ONLY.  'count' arrivals have been accounted for.  On the scalable
   //  path they count UP into the generation's bypassed-arrival total (D4); on
   //  the legacy path they count DOWN into 'unguarded_delta', which is that
@@ -1776,6 +1793,25 @@ namespace Realm {
       //  ones: a negative alteration is itself an arrival and reserves nothing.
       if(cur.delta > 0) {
         get_generation_locked(apply_gen)->raised_by_alteration = true;
+      } else if(cur.delta < 0) {
+        // R7/Q7-01 - A CHAINED DECREMENT DISCHARGES THE RAISE IT CANCELS.
+        //  'prev_ts'/'anc_ts' name the alteration this one is chained to, and
+        //  applied_ts says which generation that was for.  A decrement
+        //  chained to a raise AT THIS GENERATION has cancelled it, so nothing
+        //  is left owing and the unheld-raise check below must not report it.
+        //  Only a chained one counts: an unrelated decrement says nothing
+        //  about whether some other node's raise is still held.
+        const Barrier::timestamp_t chain[2] = {cur.prev_ts, cur.anc_ts};
+        for(int i = 0; i < 2; i++) {
+          if(chain[i] == 0) {
+            continue;
+          }
+          std::map<Barrier::timestamp_t, gen_t>::const_iterator at =
+              applied_ts.find(chain[i]);
+          if((at != applied_ts.end()) && (at->second == apply_gen)) {
+            get_generation_locked(apply_gen)->raise_cancelled = true;
+          }
+        }
       }
 
       // RULE 9 - an arrival count of zero or below is an error.  It is also
@@ -3975,13 +4011,23 @@ namespace Realm {
       //  LEGAL programs: an arrival carries its node's FLOOR, which is a
       //  high-water mark, so after altering twice the reserved arrival for the
       //  first one carries the second's timestamp - and holds it anyway,
-      //  because the second alteration chains behind the first.  "No bypassing
-      //  arrival whatsoever" cannot be reached by a legal program.
+      //  because the second alteration chains behind the first.
+      //
+      //  "NO BYPASSING ARRIVAL WHATSOEVER" IS REACHABLE BY A LEGAL PROGRAM,
+      //  which this comment used to deny.  'h = b.alter(+k); h.alter(-(k+1));'
+      //  raises for k pieces of work and then withdraws all of them and the
+      //  alterer's own arrival with them: nothing ever arrives, so there is no
+      //  ts stream, and the program is correct (round 7, Q7-01).  That case is
+      //  recognised above - a decrement chained to the raise sets
+      //  'raise_cancelled' - and only an UNCHAINED decrement still reaches
+      //  here, which says nothing about whether some other node's raise is
+      //  held.
       //
       //  A warning, not fatal: nothing is wrong with THIS run's result.  The
       //  case that does harm - the generation triggering without the alteration
       //  - already aborts where the alteration is applied.
-      if(it->second->raised_by_alteration && it->second->ts_streams.empty()) {
+      if(it->second->raised_by_alteration && !it->second->raise_cancelled &&
+         it->second->ts_streams.empty()) {
         counters.unheld_raises_reported++;
         log_barrier.warning()
             << "barrier alteration was never held open: " << me << "/" << it->first
@@ -4599,6 +4645,18 @@ namespace Realm {
       // adjustment is
       //  being held - no need to have lots of reduce values lying around
       if(reduce_value_size > 0) {
+        // A NULL POINTER WITH A SIZE IS AN ERROR, NOT A VALUE.  The SIZE is
+        //  what makes an arrival a reduction arrival, so a null pointer got
+        //  this far and was handed to the reduction op, which dereferenced
+        //  it.  Say so here rather than crashing inside somebody's redop.
+        if(reduce_value == 0) {
+          log_barrier.fatal() << "barrier reduction arrival with a null value: " << me
+                              << "/" << barrier_gen << " size=" << reduce_value_size
+                              << " - on a reduction barrier every arrival carries a"
+                              << " value; pass the reduction's identity for an arrival"
+                              << " that contributes nothing.  See arrive() in event.h";
+          abort();
+        }
         assert(redop != 0);
         assert(redop->sizeof_rhs == reduce_value_size);
 
@@ -4632,7 +4690,8 @@ namespace Realm {
         assert(rel_gen > 0);
         int count = trigger_gen - oldest_previous;
         final_values_copy =
-            bytedup(final_values.data() + ((rel_gen - 1) * redop->sizeof_lhs),
+            bytedup(final_values_base_locked(rel_gen) +
+                        ((rel_gen - 1) * redop->sizeof_lhs),
                     count * redop->sizeof_lhs);
         sizeof_lhs = redop->sizeof_lhs;
       }
@@ -4862,7 +4921,8 @@ namespace Realm {
           assert(rel_gen > 0);
           int count = trigger_gen - oldest_previous;
           final_values_copy =
-              bytedup(final_values.data() + ((rel_gen - 1) * redop->sizeof_lhs),
+              bytedup(final_values_base_locked(rel_gen) +
+                          ((rel_gen - 1) * redop->sizeof_lhs),
                       count * redop->sizeof_lhs);
           sizeof_lhs = redop->sizeof_lhs;
         }
@@ -5339,7 +5399,8 @@ namespace Realm {
           assert(rel_gen > 0);
           int count = trigger_gen - oldest_previous;
           final_values_copy =
-              bytedup(final_values.data() + ((rel_gen - 1) * redop->sizeof_lhs),
+              bytedup(final_values_base_locked(rel_gen) +
+                          ((rel_gen - 1) * redop->sizeof_lhs),
                       count * redop->sizeof_lhs);
           sizeof_lhs = redop->sizeof_lhs;
         }
@@ -5425,7 +5486,8 @@ namespace Realm {
         assert(rel_gen > 0);
         int count = trigger_gen - oldest_previous;
         final_values_copy =
-            bytedup(final_values.data() + ((rel_gen - 1) * redop->sizeof_lhs),
+            bytedup(final_values_base_locked(rel_gen) +
+                        ((rel_gen - 1) * redop->sizeof_lhs),
                     count * redop->sizeof_lhs);
         sizeof_lhs = redop->sizeof_lhs;
       }
@@ -5564,7 +5626,8 @@ namespace Realm {
           assert(rel_gen > 0);
           int count = trigger_gen - oldest_previous;
           final_values_copy =
-              bytedup(final_values.data() + ((rel_gen - 1) * redop->sizeof_lhs),
+              bytedup(final_values_base_locked(rel_gen) +
+                          ((rel_gen - 1) * redop->sizeof_lhs),
                       count * redop->sizeof_lhs);
           sizeof_lhs = redop->sizeof_lhs;
         }
@@ -5907,7 +5970,8 @@ namespace Realm {
           assert(rel_gen > 0);
           final_values_size = (trigger_gen - previous_gen) * redop->sizeof_lhs;
           final_values_copy =
-              bytedup(final_values.data() + ((rel_gen - 1) * redop->sizeof_lhs),
+              bytedup(final_values_base_locked(rel_gen) +
+                          ((rel_gen - 1) * redop->sizeof_lhs),
                       final_values_size);
         }
       }

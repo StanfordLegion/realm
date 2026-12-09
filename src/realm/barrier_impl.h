@@ -745,6 +745,13 @@ namespace Realm {
       //  positive alteration that nothing ever held can be reported.  A
       //  negative one needs no reserved arrival and is not recorded.
       bool raised_by_alteration = false;
+      // R7/Q7-01: ... and a decrement CHAINED TO THAT RAISE discharged it.
+      //  'h = b.alter(+k); h.alter(-(k+1));' is legal - it raises for k
+      //  pieces of work and then withdraws all of them and the alterer's own
+      //  arrival with them - and it leaves no ts stream, because nothing ever
+      //  arrives.  Without this the unheld-raise check reported that legal
+      //  program as "lucky".
+      bool raise_cancelled = false;
       // the model's TsTotal(g): the sum of 'seen' over every COUNTED stream.
       //  Never an independent counter - it is maintained as those streams are
       //  credited, so it moves in exactly one direction (D4).
@@ -1094,6 +1101,14 @@ namespace Realm {
     std::unique_ptr<char[]> initial_value{};
     unsigned value_capacity = 0;
     std::vector<char> final_values;
+    // A REDUCTION GENERATION WITH NO VALUE HAS NO RESULT.  'final_values' is
+    //  sized and seeded with the initial value the first time an arrival
+    //  carries one, so if none ever did it is EMPTY and data() is null - and
+    //  six places read through it at trigger time.  event.h requires every
+    //  arrival on a reduction barrier to carry a value (the identity where it
+    //  contributes nothing), so an empty one here means the program did not.
+    //  Every one of those reads goes through this instead.
+    const char *final_values_base_locked(int rel_gen) const;
 
     // ---- LEGACY / REDUCTION PATH ONLY ------------------------------------
     // Reduction barriers stay on the existing non-scalable path (see

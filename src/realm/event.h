@@ -244,7 +244,17 @@ namespace Realm {
     typedef ::realm_barrier_timestamp_t
         timestamp_t; // used to avoid race conditions with arrival adjustments
 
-    timestamp_t timestamp;
+    // ZERO BY DEFAULT, and that is load-bearing rather than tidiness.  A zero
+    //  timestamp means "no alteration branch here"; any other value names an
+    //  alteration the owner is expected to have heard of.  Left
+    //  uninitialised, a handle built from an id - 'Barrier b; b.id = x;', or
+    //  ID::convert<Barrier>() - carries whatever was on the stack, which is
+    //  the client inventing a timestamp without knowing it.  It happens to be
+    //  0 in an ordinary build and 0xfefe... under
+    //  -ftrivial-auto-var-init=pattern, where both an arrival and an
+    //  alteration on such a handle wait for an alteration that will never
+    //  arrive.
+    timestamp_t timestamp{0};
 
     static const Barrier NO_BARRIER;
 
@@ -332,7 +342,14 @@ namespace Realm {
      *
      * THE ARRIVALS YOU ADD GO ON THIS HANDLE TOO. A `+k` alteration needs
      * `k + 1` arrivals on the returned handle, or on handles descended from it:
-     * the one you kept in reserve, and the `k` the alteration added. An added
+     * the one you kept in reserve, and the `k` the alteration added.
+     *
+     * AN ARRIVAL ON A DESCENDANT COUNTS FOR EVERY ALTERATION IT DESCENDS FROM,
+     * so chained raises SHARE their arrivals rather than each needing a fresh
+     * set. `h1 = b.alter(+1); h2 = h1.alter(+1);` needs three arrivals on `h2`,
+     * not four: `h2` descends from both, so each arrival on it satisfies both.
+     * Two raises made on the SAME handle are not chained to each other and do
+     * need `k + 1` each. An added
      * arrival made on a plain handle is indistinguishable from one issued
      * before the alteration, so those arrivals can complete the generation at
      * the OLD count while your alteration is still travelling - and the owner
@@ -387,10 +404,12 @@ namespace Realm {
      * without recording which node made them, so a surplus arrival can look exactly
      * like one that was already counted.
      *
-     * KEEP THE COUNT POSITIVE. The count for a generation must be positive
-     * when that generation comes up to trigger. Realm checks it there, and a
-     * generation whose count has reached zero or below aborts rather than
-     * triggering on no arrivals at all.
+     * KEEP THE COUNT POSITIVE. A generation's count must be positive at every
+     * point after the PREVIOUS generation has triggered. Before that moment it
+     * may dip - see below - because nothing can observe it; from that moment
+     * on, the generation is reachable and the count has to make sense. Realm
+     * aborts if the count of the next generation to trigger is ever zero or
+     * below, and again at the trigger itself.
      *
      * The check is at the trigger and not at every alteration, because the
      * owner applies alterations in RECEIVE order and that order is allowed to
@@ -408,9 +427,11 @@ namespace Realm {
      * every interleaving of them is possible - so your program must be correct
      * under all of them, not just the one you had in mind.
      *
-     * The count must therefore be positive under every interleaving of the
-     * parallel chains that can reach a generation before it triggers, not
-     * merely under the order you issued them in.
+     * So the rule above has to hold under every interleaving of the parallel
+     * chains that can reach a generation, not merely under the order you
+     * issued them in. For alterations naming the SAME generation that means
+     * every interleaving of them; across generations the trigger of the
+     * earlier one does the ordering for you.
      *
      * CHAIN YOUR DECREMENTS WITHIN A GENERATION. Alterations that name the SAME
      * generation have no such protection: there is no earlier generation whose
@@ -425,10 +446,18 @@ namespace Realm {
      * does not need one. To cancel a raise from a later generation, just issue
      * the decrement on that generation's handle.
      *
-     * A decrement cannot cancel two alterations that are not ordered against
-     * each other, such as a +1 from one node and a +1 from another: a handle
-     * carries ONE branch, so there is no handle descended from both. Issue one
-     * decrement per alteration, each on that alteration's own handle.
+     * Nor does it matter which of the two you ISSUE first. One node may lower
+     * G+1 before another raises G, with no synchronization between them: the
+     * dip is at a generation that cannot be reached until G has triggered, and
+     * G cannot trigger until the raise has landed.
+     *
+     * WITHIN ONE GENERATION, a decrement cannot cancel two alterations that
+     * are not ordered against each other, such as a +1 from one node and a +1
+     * from another: a handle carries ONE branch, so there is no handle
+     * descended from both. Issue one decrement per alteration, each on that
+     * alteration's own handle. Across generations this does not arise - the
+     * earlier generation's trigger orders them - so a single decrement at G+1
+     * may cancel two unordered raises made at G.
      *
      * LOWERING: A NEGATIVE ALTERATION IS ITSELF AN ARRIVAL for the generation
      * it names, and a persistent count change for the ones after it. So it
@@ -442,6 +471,17 @@ namespace Realm {
      * yours, or one another node has agreed not to make. The books have to
      * balance - the arrivals actually issued for a generation must add up to
      * the count that generation ends with.
+     *
+     * A decrement may cancel the arrivals a RAISE added, including the one the
+     * raise reserved. `h = b.alter(+k); h.alter(-(k+1));` is legal: it raises
+     * for k pieces of work, then withdraws all of them and the alterer's own
+     * arrival with them. The decrement is chained to the raise, so the owner
+     * applies them in that order, and nothing is left owing.
+     *
+     * BUT A GENERATION STILL NEEDS ONE REAL ARRIVAL. A decrement stands in for
+     * an arrival; it cannot be the only one a generation ever gets. Cancelling
+     * the last outstanding arrival drives the count to zero, and a count of
+     * zero or below is an error whatever produced it.
      *
      * Realm cannot check that, and the failure is not reported where you made
      * it: if you cancel an arrival that some other node then makes anyway, the
@@ -556,12 +596,24 @@ namespace Realm {
      * on its own - it is sent in pieces. But `reduce_value` is applied once per
      * CALL, not once per arrival, so the pieces cannot each carry it and the
      * call cannot be split. Passing both aborts with a message naming the limit.
-     * Split it yourself instead: one arrive() with the value and a count of at
-     * most INT_MAX, then count-only arrive() calls for the remainder.
+     * Split it yourself instead: several arrive() calls, each of at most
+     * INT_MAX - and on a reduction barrier each of them carries a value, the
+     * extra ones carrying the reduction's IDENTITY, which leaves the result
+     * unchanged. Do not make count-only calls on a reduction barrier; see
+     * below.
      *
      * \param count the amount to adjust the arrival count by
      * \param wait_on an event that must trigger before the arrival count
      * can be adjusted.
+     * ON A REDUCTION BARRIER, EVERY ARRIVAL CARRIES A VALUE. There is no such
+     * thing as a count-only arrival there: an arrival that contributes nothing
+     * to the reduction still has to say so, by passing the reduction's
+     * IDENTITY. A generation that completes without a single value-carrying
+     * arrival has no result to produce, and a client that needs to arrive more
+     * times than one call allows passes the identity on the extra calls.
+     *
+     * Passing a null pointer with a non-zero size is an error, not a value.
+     *
      * THE SIZE IS WHAT COUNTS, not the pointer. Realm decides an arrival is a
      * reduction arrival from `reduce_value_size > 0`, so (non-null, 0) is an
      * ordinary arrival and the value is ignored, while (null, >0) reads
