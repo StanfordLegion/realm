@@ -273,6 +273,9 @@ TEST_F(CBarrierTest, AdvanceValidationAndSemantics)
   ASSERT_REALM(realm_barrier_advance(runtime, max_phase, &past_max));
   EXPECT_EQ(past_max.id, REALM_NO_EVENT);
   EXPECT_EQ(past_max.timestamp, 0ULL);
+
+  // Trigger the altered generation so BarrierImpl releases its Generation tracker
+  ASSERT_REALM(realm_barrier_arrive(runtime, altered, 3, REALM_NO_EVENT, nullptr, 0));
 }
 
 // --- realm_barrier_get_previous_phase ---
@@ -319,6 +322,10 @@ TEST_F(CBarrierTest, GetPreviousPhaseValidationAndSemantics)
   ASSERT_REALM(realm_barrier_get_previous_phase(runtime, b0, &b0_again));
   EXPECT_EQ(b0_again.id, b0.id);
   EXPECT_EQ(b0_again.timestamp, 0ULL);
+
+  // Trigger gens 1 and 2 so BarrierImpl releases its Generation tracker
+  ASSERT_REALM(realm_barrier_arrive(runtime, b1, 2, REALM_NO_EVENT, nullptr, 0));
+  ASSERT_REALM(realm_barrier_arrive(runtime, b2_altered, 3, REALM_NO_EVENT, nullptr, 0));
 }
 
 // --- realm_barrier_alter_arrival_count ---
