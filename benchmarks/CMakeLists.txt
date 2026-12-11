@@ -122,20 +122,40 @@ if(REALM_USE_CUDA OR REALM_USE_HIP)
   else()
     set(gpu_copy_streams_host_cap_flag -hip:host_copy_blocks)
   endif()
-  foreach(case placement aligned_capacity load_capacity launch_error zero_grid verify
-               host_cap invalid_args)
-    add_test(NAME gpu_copy_streams_${case}
-      COMMAND ${CMAKE_COMMAND}
-        "-DPROGRAM=$<TARGET_FILE:gpu_copy_streams>" "-DCASE=${case}"
+  foreach(
+    case
+    placement
+    aligned_capacity
+    load_capacity
+    launch_error
+    zero_grid
+    verify
+    host_cap
+    invalid_args
+  )
+    add_test(
+      NAME gpu_copy_streams_${case}
+      COMMAND
+        ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:gpu_copy_streams>" "-DCASE=${case}"
         "-DHOST_CAP_FLAG=${gpu_copy_streams_host_cap_flag}"
         "-DMPIEXEC_EXECUTABLE=${MPIEXEC_EXECUTABLE}"
-        "-DMPIEXEC_NUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}"
-        "-DMPIEXEC_PREFLAGS=${MPIEXEC_PREFLAGS}"
-        "-DMPIEXEC_POSTFLAGS=${MPIEXEC_POSTFLAGS}"
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/gpu_copy_streams/check.cmake")
-    set_tests_properties(gpu_copy_streams_${case} PROPERTIES
-      LABELS integration RUN_SERIAL TRUE RESOURCE_LOCK "gpu;network"
-      ENVIRONMENT "${TEST_ENV}" TIMEOUT 120)
+        "-DMPIEXEC_NUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}" "-DMPIEXEC_PREFLAGS=${MPIEXEC_PREFLAGS}"
+        "-DMPIEXEC_POSTFLAGS=${MPIEXEC_POSTFLAGS}" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/gpu_copy_streams/check.cmake"
+    )
+    set_tests_properties(
+      gpu_copy_streams_${case}
+      PROPERTIES LABELS
+                 integration
+                 RUN_SERIAL
+                 TRUE
+                 RESOURCE_LOCK
+                 "gpu;network"
+                 ENVIRONMENT
+                 "${TEST_ENV}"
+                 TIMEOUT
+                 120
+    )
   endforeach()
 endif()
 
