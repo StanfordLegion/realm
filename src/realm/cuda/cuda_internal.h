@@ -1164,7 +1164,7 @@ namespace Realm {
     // active message for establishing cuda ipc mappings
     struct CudaIpcImportRequest {
       unsigned count = 0;
-#if !defined(REALM_IS_WINDOWS)
+#if !defined(REALM_ON_WINDOWS)
       long hostid = 0;
 #endif
       static void handle_message(NodeID sender, const CudaIpcImportRequest &args,

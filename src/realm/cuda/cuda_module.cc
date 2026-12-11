@@ -4243,7 +4243,7 @@ namespace Realm {
             ipc_peers,
             ActiveMessage<CudaIpcImportRequest>::recommended_max_payload(
                 ipc_peers, entries.data(), HOST_NAME_MAX + datalen, 1, datalen, true));
-#if !defined(REALM_IS_WINDOWS)
+#if !defined(REALM_ON_WINDOWS)
         amsg->hostid = gethostid();
         char hostname[HOST_NAME_MAX] = {};
         gethostname(hostname, sizeof(hostname));
@@ -4527,7 +4527,7 @@ namespace Realm {
         goto Done;
       }
 
-#if !defined(REALM_IS_WINDOWS)
+#if !defined(REALM_ON_WINDOWS)
       // If shared_peers_use_network_module == false, we can safely rely on
       //  the Network::shared_peers created by ipc mailbox. Otherwise,
       //  the shared_peers could be all_peers, therefore, we try to use
