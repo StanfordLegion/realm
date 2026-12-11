@@ -661,6 +661,22 @@ if(TEST_USE_GPU)
     task_stream "${REALM_TEST_DIR}/task_stream.cc" "${REALM_TEST_DIR}/task_stream_gpu.cu"
   )
   target_link_libraries(task_stream ${TEST_GPU_LIBS})
+  # two GPU processors may not share a device: naming one twice in -ll:gpu_ids must
+  #  abort, which takes a wrapper to check (see expect_fatal.cmake)
+  add_executable(gpu_ids_alias "${REALM_TEST_DIR}/gpu_ids_alias.cc")
+  target_link_libraries(gpu_ids_alias Realm::Realm)
+  if(REALM_USE_UCX)
+    add_dependencies(gpu_ids_alias realm_ucp_bootstrap_mpi)
+  endif()
+  add_test(
+    NAME gpu_ids_alias
+    COMMAND
+      ${CMAKE_COMMAND} "-DEXPECTED_OUTPUT=duplicate (cuda|hip) device id" -P
+      "${REALM_TEST_DIR}/expect_fatal.cmake" -- ${TEST_COMMAND_PREFIX} $<TARGET_FILE:gpu_ids_alias>
+      ${MPIEXEC_POSTFLAGS} -ll:gpu 2 -ll:gpu_ids 0,0
+  )
+  set_tests_properties(gpu_ids_alias PROPERTIES RESOURCE_LOCK "${TEST_RESOURCE_LOCK}")
+  list(APPEND _integ_list gpu_ids_alias)
 endif()
 
 #### C API tests

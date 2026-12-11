@@ -2589,6 +2589,13 @@ namespace Realm {
                             << " >= " << gpu_info.size();
             abort();
           }
+          // each GPU processor must have a device of its own
+          if(std::find(fixed_indices.begin(), fixed_indices.end(), v) !=
+             fixed_indices.end()) {
+            log_gpu.fatal() << "duplicate hip device id in device list: " << v
+                            << " (a device can be used by only one GPU processor)";
+            abort();
+          }
           fixed_indices.push_back(v);
           if(!*p)
             break;
