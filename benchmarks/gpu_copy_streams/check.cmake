@@ -15,7 +15,8 @@
 
 # Functional benchmark regressions. No assertions on noisy latency thresholds.
 set(args -ll:gpu 1 -ll:cpu 2 -ll:fsize 32 -ll:csize 64 -ll:zsize 16
-         -path local -iters 2 -level 4)
+         -iters 2 -level 4)
+set(path local)
 set(expected 0)
 if(CASE STREQUAL "placement")
   list(APPEND args -load-tasks 1 -load-place 2 -load-blocks 128 -load-spin 32
@@ -34,12 +35,18 @@ elseif(CASE STREQUAL "zero_grid")
   set(expected failure)
 elseif(CASE STREQUAL "verify")
   list(APPEND args -verify -samples -bg 2 -bg-bytes 65536 -bg-rects 4)
+elseif(CASE STREQUAL "host_cap")
+  # HOST_CAP_FLAG is -cuda:host_copy_blocks_per_sm or -hip:host_copy_blocks
+  set(path all)
+  list(APPEND args -verify -samples -bg 2 -bg-bytes 65536 -bg-rects 4
+       ${HOST_CAP_FLAG} 1)
 elseif(CASE STREQUAL "invalid_args")
   list(APPEND args -iters 0)
   set(expected failure)
 else()
   message(FATAL_ERROR "Unknown benchmark regression: ${CASE}")
 endif()
+list(APPEND args -path ${path})
 set(launcher)
 if(MPIEXEC_EXECUTABLE)
   list(APPEND launcher "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" 1
@@ -79,6 +86,11 @@ elseif(CASE STREQUAL "zero_grid")
 elseif(CASE STREQUAL "verify")
   if(NOT out MATCHES "VERIFY path=local.*errors=0")
     message(FATAL_ERROR "Missing payload verification")
+  endif()
+elseif(CASE STREQUAL "host_cap")
+  if(NOT out MATCHES "VERIFY path=h2d[^\n]*errors=0" OR
+     NOT out MATCHES "VERIFY path=d2h[^\n]*errors=0")
+    message(FATAL_ERROR "Missing host<->device payload verification")
   endif()
 elseif(CASE STREQUAL "invalid_args")
   if(NOT err MATCHES "invalid gpu_copy_streams arguments")

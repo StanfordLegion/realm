@@ -668,6 +668,31 @@ if(TEST_USE_GPU)
     task_stream "${REALM_TEST_DIR}/task_stream.cc" "${REALM_TEST_DIR}/task_stream_gpu.cu"
   )
   target_link_libraries(task_stream ${TEST_GPU_LIBS})
+  # randomly shaped copies through the affine copy kernels: with the default grids, with
+  #  host copies at a one-block grid, and with row pitches on both sides of 2^26 bytes
+  set(gpu_copy_shapes_ARGS -ll:gpu 1 -ll:fsize 256 -ll:csize 256)
+  set(gpu_copy_shapes_RESOURCE_LOCK gpu)
+  add_integration_test(gpu_copy_shapes "${REALM_TEST_DIR}/gpu_copy_shapes.cc")
+  if(REALM_USE_CUDA)
+    set(gpu_copy_shapes_host_cap -cuda:host_copy_blocks_per_sm 1)
+  else()
+    set(gpu_copy_shapes_host_cap -hip:host_copy_blocks 1)
+  endif()
+  add_test(NAME gpu_copy_shapes_host_cap
+           COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:gpu_copy_shapes> ${MPIEXEC_POSTFLAGS}
+                   ${gpu_copy_shapes_ARGS} -seed 2 ${gpu_copy_shapes_host_cap}
+  )
+  add_test(NAME gpu_copy_shapes_large
+           COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:gpu_copy_shapes> ${MPIEXEC_POSTFLAGS}
+                   -ll:gpu 1 -ll:fsize 1024 -ll:csize 1024 -cases 0 -large 1
+  )
+  set_tests_properties(gpu_copy_shapes PROPERTIES SKIP_RETURN_CODE 77)
+  set_tests_properties(
+    gpu_copy_shapes_host_cap gpu_copy_shapes_large
+    PROPERTIES RESOURCE_LOCK "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK};gpu>" SKIP_RETURN_CODE 77
+               TIMEOUT 600
+  )
+  list(APPEND _integ_extra_tests gpu_copy_shapes_host_cap gpu_copy_shapes_large)
   # two GPU processors may not share a device: naming one twice in -ll:gpu_ids must
   #  abort, which takes a wrapper to check (see expect_fatal.cmake)
   add_executable(gpu_ids_alias "${REALM_TEST_DIR}/gpu_ids_alias.cc")
