@@ -982,6 +982,7 @@ var hierarchy =
     [ "Realm::BasicRangeAllocator&lt; RT, TT &gt;::Range", "structRealm_1_1BasicRangeAllocator_1_1Range.html", null ],
     [ "Realm::RWLock::Reader", "structRealm_1_1RWLock_1_1Reader.html", null ],
     [ "realm_affinity_details_t", "structrealm__affinity__details__t.html", null ],
+    [ "realm_barrier_t", "structrealm__barrier__t.html", null ],
     [ "realm_copy_src_dst_field_t", "structrealm__copy__src__dst__field__t.html", null ],
     [ "realm_external_cuda_memory_resource_st", "structrealm__external__cuda__memory__resource__st.html", null ],
     [ "realm_external_resource_st", "structrealm__external__resource__st.html", null ],

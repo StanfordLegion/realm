@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.9.1+98455d96</button>
+     <button class="dropbtn">Version 26.9.1+0f07968d</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -178,6 +178,7 @@ Public Member Functions</h2></td></tr>
 Static Public Member Functions</h2></td></tr>
 <tr class="memitem:a4fde15f214d8f830393d7ebf23ae8e03" id="r_a4fde15f214d8f830393d7ebf23ae8e03"><td class="memItemLeft" align="right" valign="top">static <a class="el" href="classRealm_1_1ID.html">ID</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4fde15f214d8f830393d7ebf23ae8e03">make_id</a> (const <a class="el" href="#a7eb3d8adc41e6677d109015cd5135a09">BarrierImpl</a> &amp;dummy, int <a class="el" href="classRealm_1_1EventImpl.html#a00f9e11ce3d2cef41f23e9a490650163">owner</a>, <a class="el" href="classRealm_1_1ID.html#ad51ee555620cb292ec79334266f04972">ID::IDType</a> index)</td></tr>
 <tr class="memitem:a81090e905ece0d8478127639278cf218" id="r_a81090e905ece0d8478127639278cf218"><td class="memItemLeft" align="right" valign="top">static <a class="el" href="#a7eb3d8adc41e6677d109015cd5135a09">BarrierImpl</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a81090e905ece0d8478127639278cf218">create_barrier</a> (unsigned expected_arrivals, <a class="el" href="namespaceRealm.html#ac4b330dde1ad1a2988e6241e3ad39d2d">ReductionOpID</a> redopid, const void *<a class="el" href="#a2f009ed7ea599fabd78b6b32f129787c">initial_value</a>=0, size_t initial_value_size=0)</td></tr>
+<tr class="memitem:a3e30e7752c182af0e9e4ee7dfc75fd23" id="r_a3e30e7752c182af0e9e4ee7dfc75fd23"><td class="memItemLeft" align="right" valign="top">static <a class="el" href="#a7eb3d8adc41e6677d109015cd5135a09">BarrierImpl</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3e30e7752c182af0e9e4ee7dfc75fd23">create_barrier</a> (<a class="el" href="classRealm_1_1RuntimeImpl.html">RuntimeImpl</a> *runtime_impl, unsigned expected_arrivals, <a class="el" href="namespaceRealm.html#ac4b330dde1ad1a2988e6241e3ad39d2d">ReductionOpID</a> redopid, const void *<a class="el" href="#a2f009ed7ea599fabd78b6b32f129787c">initial_value</a>=0, size_t initial_value_size=0)</td></tr>
 <tr class="inherit_header pub_static_methods_classRealm_1_1EventImpl"><td colspan="2" onclick="javascript:dynsection.toggleInherit('pub_static_methods_classRealm_1_1EventImpl')"><span class="dynarrow"><span class="arrowhead closed"></span></span>Static Public Member Functions inherited from <a class="el" href="classRealm_1_1EventImpl.html">Realm::EventImpl</a></td></tr>
 <tr class="memitem:a9149619eb520c503158e9bb9dd42919d inherit pub_static_methods_classRealm_1_1EventImpl" id="r_a9149619eb520c503158e9bb9dd42919d"><td class="memItemLeft" align="right" valign="top">static bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classRealm_1_1EventImpl.html#a9149619eb520c503158e9bb9dd42919d">add_waiter</a> (<a class="el" href="classRealm_1_1Event.html">Event</a> needed, <a class="el" href="classRealm_1_1EventWaiter.html">EventWaiter</a> *waiter)</td></tr>
 <tr class="memitem:a7554468b9926149741c8ea5bd700d8e8 inherit pub_static_methods_classRealm_1_1EventImpl" id="r_a7554468b9926149741c8ea5bd700d8e8"><td class="memItemLeft" align="right" valign="top">static bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classRealm_1_1EventImpl.html#a7554468b9926149741c8ea5bd700d8e8">detect_event_chain</a> (<a class="el" href="classRealm_1_1Event.html">Event</a> search_from, <a class="el" href="classRealm_1_1Event.html">Event</a> target, int max_depth, bool print_chain)</td></tr>
@@ -444,8 +445,52 @@ Additional Inherited Members</h2></td></tr>
 
 </div>
 </div>
+<a id="a3e30e7752c182af0e9e4ee7dfc75fd23" name="a3e30e7752c182af0e9e4ee7dfc75fd23"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3e30e7752c182af0e9e4ee7dfc75fd23">&#9670;&#160;</a></span>create_barrier() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="#a7eb3d8adc41e6677d109015cd5135a09">BarrierImpl</a> * Realm::BarrierImpl::create_barrier </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="classRealm_1_1RuntimeImpl.html">RuntimeImpl</a> *</td>          <td class="paramname"><span class="paramname"><em>runtime_impl</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">unsigned</td>          <td class="paramname"><span class="paramname"><em>expected_arrivals</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="namespaceRealm.html#ac4b330dde1ad1a2988e6241e3ad39d2d">ReductionOpID</a></td>          <td class="paramname"><span class="paramname"><em>redopid</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const void *</td>          <td class="paramname"><span class="paramname"><em>initial_value</em></span><span class="paramdefsep"> = </span><span class="paramdefval">0</span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>initial_value_size</em></span><span class="paramdefsep"> = </span><span class="paramdefval">0</span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a81090e905ece0d8478127639278cf218" name="a81090e905ece0d8478127639278cf218"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a81090e905ece0d8478127639278cf218">&#9670;&#160;</a></span>create_barrier()</h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a81090e905ece0d8478127639278cf218">&#9670;&#160;</a></span>create_barrier() <span class="overload">[2/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">

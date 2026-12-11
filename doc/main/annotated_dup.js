@@ -796,6 +796,7 @@ var annotated_dup =
     [ "PendingCompletionManager", "classPendingCompletionManager.html", "classPendingCompletionManager" ],
     [ "QuiescenceChecker", "classQuiescenceChecker.html", "classQuiescenceChecker" ],
     [ "realm_affinity_details_t", "structrealm__affinity__details__t.html", "structrealm__affinity__details__t" ],
+    [ "realm_barrier_t", "structrealm__barrier__t.html", "structrealm__barrier__t" ],
     [ "realm_copy_src_dst_field_t", "structrealm__copy__src__dst__field__t.html", "structrealm__copy__src__dst__field__t" ],
     [ "realm_external_cuda_memory_resource_st", "structrealm__external__cuda__memory__resource__st.html", "structrealm__external__cuda__memory__resource__st" ],
     [ "realm_external_resource_st", "structrealm__external__resource__st.html", "structrealm__external__resource__st" ],
