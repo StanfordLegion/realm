@@ -396,6 +396,9 @@ namespace Realm {
       // host memory use the same kernels and grids as copies within GPU memory.
       bool host_link = true;
       unsigned host_copy_max_blocks = 0;
+      // Whether the affine copy kernels copy whole 64-lane tiles (gfx9; see
+      // hip_memcpy.hip) rather than one element per thread.
+      bool tile_copy_kernels = false;
       GPUFuncInfo batch_affine_fill_kernels[REALM_MAX_DIM]
                                            [HIP_MEMCPY_KERNEL_MAX2_LOG2_BYTES];
       GPUFuncInfo fill_affine_large_kernels[REALM_MAX_DIM]

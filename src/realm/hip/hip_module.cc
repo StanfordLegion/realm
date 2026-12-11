@@ -1842,6 +1842,29 @@ namespace Realm {
                                       config));
     }
 
+    // The number of tiles the gfx9 copy kernel splits a batch of rectangles into (see
+    // copy_rect in hip_memcpy.hip): 64 elements of a row, or as many whole rows of a
+    // narrower row as fit in 64 lanes while both row pitches are below 2^26 bytes.
+    static size_t count_copy_tiles(const AffineCopyInfo<3> &info, size_t log_elem_size)
+    {
+      const size_t pitch_limit = size_t(1) << (26 - log_elem_size); // in elements
+      size_t tiles = 0;
+      for(unsigned i = 0; i < info.num_rects; i++) {
+        const AffineCopyPair<3> &r = info.subrects[i];
+        const size_t e0 = r.extents[0], e1 = r.extents[1], e2 = r.extents[2];
+        if((e1 == 1) && (e2 == 1)) {
+          tiles += (e0 + 63) / 64;
+        } else if(e0 >= 64) {
+          tiles += ((e0 + 63) / 64) * e1 * e2;
+        } else {
+          const size_t rows_per_tile =
+              ((r.src.strides[0] | r.dst.strides[0]) < pitch_limit) ? (64 / e0) : 1;
+          tiles += ((e1 + rows_per_tile - 1) / rows_per_tile) * e2;
+        }
+      }
+      return tiles;
+    }
+
     void GPU::launch_batch_affine_kernel(void *copy_info, size_t dim, size_t elem_size,
                                          size_t volume, GPUStream *stream,
                                          size_t arg_size, unsigned max_blocks,
@@ -1870,8 +1893,19 @@ namespace Realm {
       if(max_blocks > 0) {
         grid_cap = std::min(grid_cap, max_blocks);
       }
-      const unsigned num_blocks = static_cast<unsigned>(std::min(
-          (volume + num_threads - 1) / num_threads, static_cast<size_t>(grid_cap)));
+      size_t wanted = (volume + num_threads - 1) / num_threads;
+      if(tile_copy_kernels && (dim == 3)) {
+        // On gfx9 a wave copies whole tiles, so a grid of one thread per element is too
+        // small when the tiles are mostly empty: single-element rows whose pitch is 2^26
+        // bytes or more put one element in each tile, and 256 of them would get one
+        // block, whose four waves would copy 64 tiles each, one after another.  Ask for
+        // a wave per tile.
+        const size_t tiles = count_copy_tiles(
+            *static_cast<const AffineCopyInfo<3> *>(copy_info), log_elem_size);
+        wanted = std::max(wanted, (tiles + 3) / 4);
+      }
+      const unsigned num_blocks =
+          static_cast<unsigned>(std::min(wanted, static_cast<size_t>(grid_cap)));
       void *config[] = {HIP_LAUNCH_PARAM_BUFFER_POINTER, copy_info,
                         HIP_LAUNCH_PARAM_BUFFER_SIZE, &arg_size, HIP_LAUNCH_PARAM_END};
       CHECK_HIP(hipModuleLaunchKernel(func_info.func, num_blocks, 1, 1, num_threads, 1, 1,
@@ -1982,6 +2016,10 @@ namespace Realm {
       CHECK_HIP(hipDeviceGetAttribute(&integrated, hipDeviceAttributeIntegrated, dev));
       host_link = (integrated == 0);
       host_copy_max_blocks = host_link ? module->config->cfg_host_copy_blocks : 0;
+#ifdef __HIP_PLATFORM_AMD__
+      // gfx9 (CDNA) GPUs run the tile copy kernel (see hip_memcpy.hip)
+      tile_copy_kernels = (info->major == 9);
+#endif
       log_gpu.info() << "GPU " << info->index << ": integrated=" << integrated
                      << " host_copy_max_blocks=" << host_copy_max_blocks;
 
