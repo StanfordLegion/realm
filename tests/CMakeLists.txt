@@ -678,6 +678,11 @@ if(TEST_USE_GPU)
   set(transpose_test_gpu_RESOURCE_LOCK gpu)
   add_integration_test(transpose_test_gpu "${REALM_TEST_DIR}/transpose_test_gpu.cc")
   target_link_libraries(transpose_test_gpu ${TEST_GPU_LIBS})
+  # GPU transposes of padded arrays of structures, and of rows wider than a kernel tile
+  set(gpu_transpose_padded_ARGS -ll:gpu 1)
+  set(gpu_transpose_padded_RESOURCE_LOCK gpu)
+  add_integration_test(gpu_transpose_padded "${REALM_TEST_DIR}/gpu_transpose_padded.cc")
+  set_tests_properties(gpu_transpose_padded PROPERTIES SKIP_RETURN_CODE 77)
   set(task_stream_ARGS -ll:gpu 1)
   set(task_stream_RESOURCE_LOCK gpu)
   add_integration_test(
