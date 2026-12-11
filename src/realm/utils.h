@@ -463,12 +463,10 @@ namespace Realm {
     const char *func = nullptr;
   };
 
-#if REALM_DEFAULT_LOG_LEVEL > REALM_SPEW
+// The entry and exit messages are spew-level, which the logger filters both at compile
+// time (REALM_LOG_LEVEL) and at run time (-level).
 #define REALM_ENTRY_EXIT(logger)                                                         \
   Realm::RealmEntryExitRAII __entry_exit(logger, __FUNCTION__)
-#else
-#define REALM_ENTRY_EXIT(logger)
-#endif
 
 }; // namespace Realm
 
