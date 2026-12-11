@@ -18,7 +18,7 @@
 #ifndef HIPHIJACK_API_H
 #define HIPHIJACK_API_H
 
-#ifdef __HIP_PLATFORM_NVCC__
+#ifdef __HIP_PLATFORM_NVIDIA__
 #include "cuda_runtime.h"
 extern "C" {
 cudaStream_t hipGetTaskStream();
