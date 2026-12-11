@@ -1863,6 +1863,8 @@ namespace Realm {
       // The kernel works in 256-thread blocks (on gfx9 each of the four waves copies
       // whole tiles of the copy; see hip_memcpy.hip), so the blocks are always full
       // size, and it loops over the copy, so a smaller grid is still correct.
+      // occ_num_blocks is the occupancy limit for blocks of this size (see the GPU
+      // constructor).
       const unsigned num_threads = COPY_KERNEL_THREADS;
       unsigned grid_cap = static_cast<unsigned>(func_info.occ_num_blocks);
       if(max_blocks > 0) {
@@ -1989,6 +1991,22 @@ namespace Realm {
                                                        dyn_shared_mem, max_tpb);
       };
 
+      // The batch affine copy kernels always run in blocks of COPY_KERNEL_THREADS (see
+      // launch_batch_affine_kernel), so their grid limit is the number of blocks of that
+      // size that fit on the GPU at once, not the one for whatever block size the
+      // occupancy calculator would prefer.
+      int num_cus = 0;
+      CHECK_HIP(
+          hipDeviceGetAttribute(&num_cus, hipDeviceAttributeMultiprocessorCount, dev));
+      auto copy_kernel_occupancy = [num_cus](GPUFuncInfo &fi) {
+        int blocks_per_cu = 0;
+        hipError_t e = hipModuleOccupancyMaxActiveBlocksPerMultiprocessor(
+            &blocks_per_cu, fi.func, COPY_KERNEL_THREADS, 0);
+        fi.occ_num_threads = COPY_KERNEL_THREADS;
+        fi.occ_num_blocks = std::max(blocks_per_cu, 1) * std::max(num_cus, 1);
+        return e;
+      };
+
       for(unsigned int log_bit_sz = 0; log_bit_sz < HIP_MEMCPY_KERNEL_MAX2_LOG2_BYTES;
           log_bit_sz++) {
         const unsigned int bit_sz = 8U << log_bit_sz;
@@ -2030,15 +2048,12 @@ namespace Realm {
         for(unsigned int d = 1; d <= HIP_MAX_DIM; d++) {
           std::snprintf(name, sizeof(name), "memcpy_affine_batch%uD_%u", d, bit_sz);
           CHECK_HIP(hipModuleGetFunction(&func_info.func, device_module, name));
-          // No shared memory used; allow the driver to choose the optimal block size.
-          CHECK_HIP(occupancy_max_block_size(
-              &func_info.occ_num_blocks, &func_info.occ_num_threads, func_info.func, 0));
+          CHECK_HIP(copy_kernel_occupancy(func_info));
           batch_affine_kernels[d - 1][log_bit_sz] = func_info;
 
           std::snprintf(name, sizeof(name), "memcpy_affine_host_batch%uD_%u", d, bit_sz);
           CHECK_HIP(hipModuleGetFunction(&func_info.func, device_module, name));
-          CHECK_HIP(occupancy_max_block_size(
-              &func_info.occ_num_blocks, &func_info.occ_num_threads, func_info.func, 0));
+          CHECK_HIP(copy_kernel_occupancy(func_info));
           batch_affine_host_kernels[d - 1][log_bit_sz] = func_info;
 
           std::snprintf(name, sizeof(name), "fill_affine_large%uD_%u", d, bit_sz);
