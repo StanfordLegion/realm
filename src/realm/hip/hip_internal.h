@@ -340,8 +340,8 @@ namespace Realm {
       // Threads per block of the batch affine copy kernel, which requires exactly this.
       static const unsigned COPY_KERNEL_THREADS = 256;
       // max_blocks > 0 caps the grid at that many blocks, below the occupancy limit.
-      // host_copy selects the kernels for copies that read or write host memory
-      // (memcpy_affine_host_batch*; see hip_memcpy.hip).
+      // host_copy selects the kernels for copies that read or write host memory over a
+      // host link (memcpy_affine_host_batch*; see hip_memcpy.hip).
       void launch_batch_affine_kernel(void *copy_info, size_t dim, size_t elemSize,
                                       size_t volume, GPUStream *stream, size_t arg_size,
                                       unsigned max_blocks = 0, bool host_copy = false);
@@ -390,6 +390,12 @@ namespace Realm {
       GPUFuncInfo batch_affine_kernels[REALM_MAX_DIM][HIP_MEMCPY_KERNEL_MAX2_LOG2_BYTES];
       GPUFuncInfo batch_affine_host_kernels[REALM_MAX_DIM]
                                            [HIP_MEMCPY_KERNEL_MAX2_LOG2_BYTES];
+      // Whether this GPU reaches host memory over a link (false for an integrated GPU,
+      // whose host memory is its own), and the grid limit for copy kernels that do
+      // (cfg_host_copy_blocks; 0 = occupancy limit).  Without a link, copies to and from
+      // host memory use the same kernels and grids as copies within GPU memory.
+      bool host_link = true;
+      unsigned host_copy_max_blocks = 0;
       GPUFuncInfo batch_affine_fill_kernels[REALM_MAX_DIM]
                                            [HIP_MEMCPY_KERNEL_MAX2_LOG2_BYTES];
       GPUFuncInfo fill_affine_large_kernels[REALM_MAX_DIM]

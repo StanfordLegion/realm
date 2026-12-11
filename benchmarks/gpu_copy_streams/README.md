@@ -48,6 +48,11 @@ count of the GPU running it. Larger values allow more blocks per SM in the grid.
 The default 0 uses the occupancy-based grid. Compare task spans and copy latency
 together. Dense copy-engine transfers are unaffected by this option.
 
+On HIP, every affine host/device copy is a kernel, and its grid is capped at
+-hip:host_copy_blocks blocks (default 16, which reached the host link's full
+bandwidth on MI250X). 0 uses the occupancy-based grid. The cap is not applied
+on an integrated GPU (such as MI300A), whose host memory is its own memory.
+
 On HIP, ROCm maps the streams of each priority onto at most GPU_MAX_HW_QUEUES
 hardware queues per device (default 4). Streams beyond that add no concurrency,
 and task and DMA streams of the same priority can share a hardware queue, so a

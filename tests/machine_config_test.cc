@@ -79,6 +79,7 @@ namespace TestConfig {
   unsigned p2p_streams = 2;
   unsigned hd_streams = 3;
   unsigned host_copy_blocks_per_sm = 1;
+  unsigned host_copy_blocks = 8;
 
   // openmp module
   int num_openmp_cpus = 1;
@@ -243,6 +244,10 @@ void top_level_task(const void *args, size_t arglen, const void *userdata, size_
       ASSERT_REALM(
           cuda_config->get_property("host_copy_blocks_per_sm", host_copy_blocks_per_sm));
       assert(host_copy_blocks_per_sm == TestConfig::host_copy_blocks_per_sm);
+    } else {
+      unsigned host_copy_blocks = 0;
+      ASSERT_REALM(hip_config->get_property("host_copy_blocks", host_copy_blocks));
+      assert(host_copy_blocks == TestConfig::host_copy_blocks);
     }
     ASSERT_REALM(gpu_config->get_property("use_dynamic_fb", use_dynamic_fb));
     assert(use_dynamic_fb == TestConfig::use_dynamic_fb);
@@ -417,6 +422,7 @@ void top_level_task(const void *args, size_t arglen, const void *userdata, size_
       assert(hip->cfg_d2d_streams == TestConfig::d2d_streams);
       assert(hip->cfg_p2p_streams == TestConfig::p2p_streams);
       assert(hip->cfg_hd_streams == TestConfig::hd_streams);
+      assert(hip->cfg_host_copy_blocks == TestConfig::host_copy_blocks);
     }
     if(openmp) {
       assert(openmp->cfg_num_openmp_cpus == TestConfig::num_openmp_cpus);
@@ -746,6 +752,9 @@ int main(int argc, char **argv)
         ASSERT_REALM(gpu_config->set_property<size_t>("uvmem", TestConfig::uvm_mem_size));
         ASSERT_REALM(cuda_config->set_property<unsigned>(
             "host_copy_blocks_per_sm", TestConfig::host_copy_blocks_per_sm));
+      } else {
+        ASSERT_REALM(hip_config->set_property<unsigned>("host_copy_blocks",
+                                                        TestConfig::host_copy_blocks));
       }
       ASSERT_REALM(
           gpu_config->set_property<bool>("use_dynamic_fb", TestConfig::use_dynamic_fb));
@@ -940,6 +949,7 @@ int main(int argc, char **argv)
       hip->cfg_d2d_streams = TestConfig::d2d_streams;
       hip->cfg_p2p_streams = TestConfig::p2p_streams;
       hip->cfg_hd_streams = TestConfig::hd_streams;
+      hip->cfg_host_copy_blocks = TestConfig::host_copy_blocks;
     }
     if(!cuda && !hip) {
       log_app.print("cuda/hip is not loaded");

@@ -141,7 +141,8 @@ static __device__ inline void memcpy_kernel_transpose(
 //
 // The kernel allocates HIP_COPY_KERNEL_VGPRS vector registers per wave for copies within
 // GPU memory and HIP_HOST_COPY_KERNEL_VGPRS for copies that read or write host memory
-// (hip_memcpy.h); anything above 8 is claimed but unused.  A copy wave small enough to
+// over a host link (hip_memcpy.h; an integrated GPU uses the first kind for those too);
+// anything above 8 is claimed but unused.  A copy wave small enough to
 // fit in the registers an application's kernel leaves unused runs beside that kernel
 // instead of taking a place it would otherwise use.  For copies within GPU memory that
 // helps the application.  For host copies it hurts it: their loads or stores take
@@ -606,8 +607,9 @@ memfill_affine_batch(const Realm::Hip::AffineFillInfo<N, Offset_t>& info)
 }
 
 // memcpy_affine_batch* copy within GPU memory (one GPU, between GPUs, or to another
-// process's GPU memory), memcpy_affine_host_batch* read or write host memory; on gfx9
-// they differ only in the vector registers they allocate (see above).
+// process's GPU memory), memcpy_affine_host_batch* read or write host memory over a
+// host link; on gfx9 they differ only in the vector registers they allocate (see
+// above).
 #if defined(__GFX9__)
 #define MEMCPY_TEMPLATE_INST(type, dim, offt, name)                                      \
   extern "C" __global__ __launch_bounds__(256, 4) void memcpy_affine_batch##name(        \

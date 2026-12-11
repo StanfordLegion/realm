@@ -1975,6 +1975,16 @@ namespace Realm {
       hipDevice_t dev;
 
       CHECK_HIP(hipGetDevice(&dev));
+
+      // An integrated GPU's host memory is its own memory, so copies to and from it are
+      // not limited by a host link (see cfg_host_copy_blocks).
+      int integrated = 0;
+      CHECK_HIP(hipDeviceGetAttribute(&integrated, hipDeviceAttributeIntegrated, dev));
+      host_link = (integrated == 0);
+      host_copy_max_blocks = host_link ? module->config->cfg_host_copy_blocks : 0;
+      log_gpu.info() << "GPU " << info->index << ": integrated=" << integrated
+                     << " host_copy_max_blocks=" << host_copy_max_blocks;
+
       CHECK_HIP(hipModuleLoadData(&device_module, (void *)realm_hip_fatbin));
 
       // hipModuleOccupancyMaxPotentialBlockSize ignores __launch_bounds__ on HIP (unlike
@@ -2447,6 +2457,7 @@ namespace Realm {
           .add_option_int("-hip:maxctxsync", cfg_max_ctxsync_threads)
           .add_option_int("-hip:mtdma", cfg_multithread_dma)
           .add_option_int_units("-hip:hostreg", cfg_hostreg_limit, 'm')
+          .add_option_int("-hip:host_copy_blocks", cfg_host_copy_blocks)
           .add_option_int("-hip:ipc", cfg_use_hip_ipc);
 
       bool ok = cp.parse_command_line(cmdline);
@@ -2506,6 +2517,8 @@ namespace Realm {
           ModuleConfig::property<&HipModuleConfig::cfg_d2d_streams>("d2d_streams"),
           ModuleConfig::property<&HipModuleConfig::cfg_p2p_streams>("p2p_streams"),
           ModuleConfig::property<&HipModuleConfig::cfg_hd_streams>("hd_streams"),
+          ModuleConfig::property<&HipModuleConfig::cfg_host_copy_blocks>(
+              "host_copy_blocks"),
           ModuleConfig::property<&HipModuleConfig::cfg_dma_stream_priority>(
               "dma_stream_priority"),
           ModuleConfig::property<&HipModuleConfig::cfg_use_worker_threads>(
