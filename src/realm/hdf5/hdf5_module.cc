@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -268,9 +268,11 @@ namespace Realm {
         herr_t err;
         err = H5get_libversion(&m->version_major, &m->version_minor, &m->version_rel);
         assert(err == 0);
-#ifdef HDF5_HAS_IS_LIBRARY_THREADSAFE
-        err = H5is_library_threadsafe(&m->threadsafe);
+#if H5_VERSION_GE(1, 8, 16)
+        hbool_t is_ts = false;
+        err = H5is_library_threadsafe(&is_ts);
         assert(err == 0);
+        m->threadsafe = is_ts;
 #else
 #ifdef H5_HAVE_THREADSAFE
         m->threadsafe = true;

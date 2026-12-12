@@ -48,23 +48,9 @@
 #include "realm/transfer/ib_memory.h"
 #include "realm/cuda/cuda_memcpy.h"
 
-#if CUDART_VERSION < 11000
-#define CHECK_CUDART(cmd)                                                                \
-  do {                                                                                   \
-    int ret = (int)(cmd);                                                                \
-    if(ret != 0) {                                                                       \
-      fprintf(stderr, "CUDART: %s = %d\n", #cmd, ret);                                   \
-      assert(0);                                                                         \
-      exit(1);                                                                           \
-    }                                                                                    \
-  } while(0)
-#else
 // Since CUDA TK11.0, runtime and driver error codes are 1:1 correlated
 #define CHECK_CUDART(cmd) CHECK_CU((CUresult)(cmd))
-#endif
 
-// Need CUDA 6.5 or later for good error reporting
-#if CUDA_VERSION >= 6050
 #define REPORT_CU_ERROR(level, cmd, ret)                                                 \
   do {                                                                                   \
     const char *name, *str;                                                              \
@@ -73,12 +59,6 @@
     log_gpu.newmsg(level) << __FILE__ << '(' << __LINE__ << "):" << cmd << " = " << ret  \
                           << '(' << name << "): " << str;                                \
   } while(0)
-#else
-#define REPORT_CU_ERROR(level, cmd, ret)                                                 \
-  do {                                                                                   \
-    log_gpu.newmsg(level) << __FILE__ << '(' << __LINE__ << "):" << cmd << " = " << ret  \
-  } while(0)
-#endif
 
 #define CHECK_CU(cmd)                                                                    \
   do {                                                                                   \
@@ -1164,7 +1144,7 @@ namespace Realm {
     // active message for establishing cuda ipc mappings
     struct CudaIpcImportRequest {
       unsigned count = 0;
-#if !defined(REALM_IS_WINDOWS)
+#if !defined(REALM_ON_WINDOWS)
       long hostid = 0;
 #endif
       static void handle_message(NodeID sender, const CudaIpcImportRequest &args,
@@ -1269,7 +1249,6 @@ namespace Realm {
       /// @return The GPUAllocation, or nullptr if unsuccessful
       static GPUAllocation *allocate_dev(GPU *gpu, size_t size, bool peer_enabled = true,
                                          bool shareable = true);
-#if CUDA_VERSION >= 11000
       /// @brief Allocates memory based on the CUmemAllocationProp passed to it, and maps
       /// the memory according to the given vaddr or a newly retrieve vaddr if one is not
       /// provided.
@@ -1286,7 +1265,6 @@ namespace Realm {
       static GPUAllocation *allocate_mmap(GPU *gpu, const CUmemAllocationProp &prop,
                                           size_t size, CUdeviceptr vaddr = 0,
                                           bool peer_enabled = true);
-#endif
       /// @brief Allocate CPU-located memory for the given gpu with the given size and
       /// features
       /// @param gpu GPU this allocation is destined for and for which it's lifetime is
@@ -1357,14 +1335,12 @@ namespace Realm {
                               CUdeviceptr va = 0, size_t offset = 0,
                               bool peer_enabled = false, bool map_host = false);
 
-#if CUDA_VERSION >= 11000
       /// @brief Helper function to return the aligned size for the allocation given the
       /// prop.
       /// @param prop Properties of the memory for which to retrieve alignment for
       /// @param size Requested size of the allocation
       /// @return Aligned size of the request
       static size_t align_size(const CUmemAllocationProp &prop, size_t size);
-#endif
       // -- Deleters --
       typedef void (*DeleterCallback)(GPUAllocation &alloc);
 
@@ -1374,9 +1350,7 @@ namespace Realm {
       static void cuda_malloc_host_free(GPUAllocation &alloc);
       static void cuda_register_free(GPUAllocation &alloc);
       static void cuda_ipc_free(GPUAllocation &alloc);
-#if CUDA_VERSION >= 11000
       static void cuda_memmap_free(GPUAllocation &alloc);
-#endif
 
       // -- Members --
       /// Owning GPU.
@@ -1389,13 +1363,11 @@ namespace Realm {
       size_t size = 0;
       /// The chosen deleter strategy for the underlying allocation mechanism
       DeleterCallback deleter = nullptr;
-#if CUDA_VERSION >= 11000
       /// The generic allocation handle
       CUmemGenericAllocationHandle mmap_handle = 0;
       // True if VA needs to be released for cuMemMap'ed memory
       // or if the registered memory actually needs to be unregistered
       bool owns_va = true;
-#endif
       /// True if GPUAllocation::ipc_handle is a valid handle
       bool has_ipc_handle = false;
       /// The ipc_handle that can be used with cuIpc* APIs.
@@ -1405,11 +1377,6 @@ namespace Realm {
     // Define these APIs locally here if we know the definition isn't in cuda.h.  This
     // allows us to use this driver function even if it is unavailable to our current
     // toolkit
-
-#if CUDA_VERSION < 11030
-#define CU_GET_PROC_ADDRESS_DEFAULT 0
-    CUresult cuGetProcAddress(const char *, void **, int, int);
-#endif
 
 #if CUDA_VERSION < 12050
     CUresult cuCtxRecordEvent(CUcontext hctx, CUevent event);
@@ -1564,27 +1531,6 @@ namespace Realm {
 #define NVML_12_APIS(__op__) __op__(nvmlDeviceGetGpuFabricInfo)
 #else
 #define NVML_12_APIS(__op__)
-#endif
-
-#if CUDA_VERSION < 11040
-    // Define an NVML api that doesn't exist prior to CUDA Toolkit 11.5, but should
-    // exist in systems that require it that we need to support (we'll detect it's
-    // availability later)
-    //
-    // Although these are NVML apis, NVML_API_VERSION doesn't support any way to detect
-    // minor versioning, so we'll use the cuda header's versioning here, which should
-    // coincide with the versions we're looking for
-    typedef enum nvmlIntNvLinkDeviceType_enum
-    {
-      NVML_NVLINK_DEVICE_TYPE_GPU = 0x00,
-      NVML_NVLINK_DEVICE_TYPE_IBMNPU = 0x01,
-      NVML_NVLINK_DEVICE_TYPE_SWITCH = 0x02,
-      NVML_NVLINK_DEVICE_TYPE_UNKNOWN = 0xFF
-    } nvmlIntNvLinkDeviceType_t;
-
-    nvmlReturn_t
-    nvmlDeviceGetNvLinkRemoteDeviceType(nvmlDevice_t device, unsigned int link,
-                                        nvmlIntNvLinkDeviceType_t *pNvLinkDeviceType);
 #endif
 
 #define NVML_APIS(__op__)                                                                \
