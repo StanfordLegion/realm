@@ -555,6 +555,15 @@ namespace Realm {
       const bool do_transpose = (in_lstride > in_pstride) || (out_lstride > out_pstride);
 
       if(do_transpose) {
+        // The transpose kernel works in elements of min_align bytes and divides every
+        // stride by that size, so the plane strides must be multiples of it too.  (A
+        // batched rectangle records its plane stride as a number of lines instead.)
+        // For example, reading an array of 6-byte structures across its elements gives
+        // a plane stride of 6 bytes, while the field, the addresses and the line
+        // strides may all be multiples of 4.
+        min_align = min(min_align, calculate_type_alignment(in_pstride));
+        min_align = min(min_align, calculate_type_alignment(out_pstride));
+
         transpose_info.src = in_base + in_offset;
         transpose_info.dst = out_base + out_offset;
         transpose_info.src_strides[0] = in_lstride;
@@ -857,8 +866,13 @@ namespace Realm {
           bytes_to_fence += bytes;
         }
 
+        // The transpose kernel takes rows of up to CUDA_MAX_FIELD_BYTES, and only as many
+        // elements of min_align bytes as fit across one of its tiles.  Anything else
+        // goes through the 2D copies below.
         if(in_gpu && in_gpu->can_access_peer(out_gpu) && transpose_copy.extents[0] != 0 &&
-           transpose_copy.extents[0] <= CUDA_MAX_FIELD_BYTES) {
+           transpose_copy.extents[0] <= CUDA_MAX_FIELD_BYTES &&
+           stream->get_gpu()->transpose_kernel_fits(transpose_copy.extents[0],
+                                                    min_align)) {
           stream->get_gpu()->launch_transpose_kernel(transpose_copy, min_align, stream);
           bytes_to_fence += transpose_copy.extents[0] * transpose_copy.extents[1] *
                             transpose_copy.extents[2];
