@@ -555,6 +555,15 @@ namespace Realm {
       const bool do_transpose = (in_lstride > in_pstride) || (out_lstride > out_pstride);
 
       if(do_transpose) {
+        // The transpose kernel works in elements of min_align bytes and divides every
+        // stride by that size, so the plane strides must be multiples of it too.  (A
+        // batched rectangle records its plane stride as a number of lines instead.)
+        // For example, reading an array of 6-byte structures across its elements gives
+        // a plane stride of 6 bytes, while the field, the addresses and the line
+        // strides may all be multiples of 4.
+        min_align = min(min_align, calculate_type_alignment(in_pstride));
+        min_align = min(min_align, calculate_type_alignment(out_pstride));
+
         transpose_info.src = in_base + in_offset;
         transpose_info.dst = out_base + out_offset;
         transpose_info.src_strides[0] = in_lstride;
