@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.9.1+48b7f2ed</button>
+     <button class="dropbtn">Version 26.9.1+d985da49</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -182,6 +182,9 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a5c8d0402e509dfea287d2d2a4afeba2b" id="r_a5c8d0402e509dfea287d2d2a4afeba2b"><td class="memItemLeft" align="right" valign="top">std::string&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5c8d0402e509dfea287d2d2a4afeba2b">cfg_gpu_idxs</a></td></tr>
 <tr class="memitem:a64fc9f76a622f79a8f17512080e1d7b9" id="r_a64fc9f76a622f79a8f17512080e1d7b9"><td class="memItemLeft" align="right" valign="top">unsigned&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a64fc9f76a622f79a8f17512080e1d7b9">cfg_task_streams</a> = 12</td></tr>
 <tr class="memitem:a54477b93e421d134c4e8bc773cfaf875" id="r_a54477b93e421d134c4e8bc773cfaf875"><td class="memItemLeft" align="right" valign="top">unsigned&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a54477b93e421d134c4e8bc773cfaf875">cfg_d2d_streams</a> = 4</td></tr>
+<tr class="memitem:a0b6d938fd49a0e9ee48af4b131383f6f" id="r_a0b6d938fd49a0e9ee48af4b131383f6f"><td class="memItemLeft" align="right" valign="top">unsigned&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0b6d938fd49a0e9ee48af4b131383f6f">cfg_p2p_streams</a> = 8</td></tr>
+<tr class="memitem:a1bdcd6af50c40be904e8a03018fa07ef" id="r_a1bdcd6af50c40be904e8a03018fa07ef"><td class="memItemLeft" align="right" valign="top">unsigned&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1bdcd6af50c40be904e8a03018fa07ef">cfg_hd_streams</a> = 2</td></tr>
+<tr class="memitem:af1e67d6b447d349b064a840e2e73d806" id="r_af1e67d6b447d349b064a840e2e73d806"><td class="memItemLeft" align="right" valign="top">unsigned&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af1e67d6b447d349b064a840e2e73d806">cfg_host_copy_blocks_per_sm</a> = 0</td></tr>
 <tr class="memitem:a465ff6725ad7b685f0b030ac02aa9c73" id="r_a465ff6725ad7b685f0b030ac02aa9c73"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a465ff6725ad7b685f0b030ac02aa9c73">cfg_use_worker_threads</a> = false</td></tr>
 <tr class="memitem:aa4c902ed6e540f987fedfe9e5a4726c0" id="r_aa4c902ed6e540f987fedfe9e5a4726c0"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa4c902ed6e540f987fedfe9e5a4726c0">cfg_use_shared_worker</a> = true</td></tr>
 <tr class="memitem:a02f333409aab5d8158caa2944b9e6909" id="r_a02f333409aab5d8158caa2944b9e6909"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a02f333409aab5d8158caa2944b9e6909">cfg_pin_sysmem</a> = true</td></tr>
@@ -196,7 +199,7 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:ae6282feb696aa7b04e40b93377b8dfcf" id="r_ae6282feb696aa7b04e40b93377b8dfcf"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae6282feb696aa7b04e40b93377b8dfcf">cfg_lmem_resize_to_max</a> = false</td></tr>
 <tr class="memitem:a3870e5b7787476c14d1c1a0c6be298ae" id="r_a3870e5b7787476c14d1c1a0c6be298ae"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3870e5b7787476c14d1c1a0c6be298ae">cfg_multithread_dma</a> = false</td></tr>
 <tr class="memitem:ac5e23d277f668d03603a434528ad09c7" id="r_ac5e23d277f668d03603a434528ad09c7"><td class="memItemLeft" align="right" valign="top">size_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac5e23d277f668d03603a434528ad09c7">cfg_hostreg_limit</a> = 1 &lt;&lt; 30</td></tr>
-<tr class="memitem:a57f9d8094148f25da55eca1345bfa66f" id="r_a57f9d8094148f25da55eca1345bfa66f"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a57f9d8094148f25da55eca1345bfa66f">cfg_d2d_stream_priority</a> = -1</td></tr>
+<tr class="memitem:a6337126d843450e446e1ee2690c0601f" id="r_a6337126d843450e446e1ee2690c0601f"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6337126d843450e446e1ee2690c0601f">cfg_dma_stream_priority</a> = -1</td></tr>
 <tr class="memitem:adcd7fd0baa5762d16e4e9c255aa40ff0" id="r_adcd7fd0baa5762d16e4e9c255aa40ff0"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adcd7fd0baa5762d16e4e9c255aa40ff0">cfg_use_cuda_ipc</a> = true</td></tr>
 <tr class="memitem:a79fddce6e51a23bdc316196465223a51" id="r_a79fddce6e51a23bdc316196465223a51"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a79fddce6e51a23bdc316196465223a51">cfg_pageable_access</a> = 0</td></tr>
 <tr class="memitem:a488eced8fd728327caefab1ea9a7abde" id="r_a488eced8fd728327caefab1ea9a7abde"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a488eced8fd728327caefab1ea9a7abde">cfg_enable_cupti</a> = false</td></tr>
@@ -368,20 +371,6 @@ Additional Inherited Members</h2></td></tr>
 </div>
 </div>
 <a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
-<a id="a57f9d8094148f25da55eca1345bfa66f" name="a57f9d8094148f25da55eca1345bfa66f"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a57f9d8094148f25da55eca1345bfa66f">&#9670;&#160;</a></span>cfg_d2d_stream_priority</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">int <a class="el" href="classRealm_1_1Cuda_1_1CudaModuleConfig.html#a57f9d8094148f25da55eca1345bfa66f">Realm::Cuda::CudaModuleConfig::cfg_d2d_stream_priority</a> = -1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="a54477b93e421d134c4e8bc773cfaf875" name="a54477b93e421d134c4e8bc773cfaf875"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a54477b93e421d134c4e8bc773cfaf875">&#9670;&#160;</a></span>cfg_d2d_streams</h2>
 
@@ -390,6 +379,20 @@ Additional Inherited Members</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">unsigned <a class="el" href="classRealm_1_1Cuda_1_1CudaModuleConfig.html#a54477b93e421d134c4e8bc773cfaf875">Realm::Cuda::CudaModuleConfig::cfg_d2d_streams</a> = 4</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a6337126d843450e446e1ee2690c0601f" name="a6337126d843450e446e1ee2690c0601f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6337126d843450e446e1ee2690c0601f">&#9670;&#160;</a></span>cfg_dma_stream_priority</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int <a class="el" href="classRealm_1_1Cuda_1_1CudaModuleConfig.html#a6337126d843450e446e1ee2690c0601f">Realm::Cuda::CudaModuleConfig::cfg_dma_stream_priority</a> = -1</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -494,6 +497,20 @@ Additional Inherited Members</h2></td></tr>
 
 </div>
 </div>
+<a id="a1bdcd6af50c40be904e8a03018fa07ef" name="a1bdcd6af50c40be904e8a03018fa07ef"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1bdcd6af50c40be904e8a03018fa07ef">&#9670;&#160;</a></span>cfg_hd_streams</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">unsigned <a class="el" href="classRealm_1_1Cuda_1_1CudaModuleConfig.html#a1bdcd6af50c40be904e8a03018fa07ef">Realm::Cuda::CudaModuleConfig::cfg_hd_streams</a> = 2</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="ace22793ec9010f638cb387230a7eb30e" name="ace22793ec9010f638cb387230a7eb30e"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ace22793ec9010f638cb387230a7eb30e">&#9670;&#160;</a></span>cfg_hijack_nongpu_sync</h2>
 
@@ -502,6 +519,20 @@ Additional Inherited Members</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">int <a class="el" href="classRealm_1_1Cuda_1_1CudaModuleConfig.html#ace22793ec9010f638cb387230a7eb30e">Realm::Cuda::CudaModuleConfig::cfg_hijack_nongpu_sync</a> = 2</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="af1e67d6b447d349b064a840e2e73d806" name="af1e67d6b447d349b064a840e2e73d806"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af1e67d6b447d349b064a840e2e73d806">&#9670;&#160;</a></span>cfg_host_copy_blocks_per_sm</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">unsigned <a class="el" href="classRealm_1_1Cuda_1_1CudaModuleConfig.html#af1e67d6b447d349b064a840e2e73d806">Realm::Cuda::CudaModuleConfig::cfg_host_copy_blocks_per_sm</a> = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -586,6 +617,20 @@ Additional Inherited Members</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">int <a class="el" href="classRealm_1_1Cuda_1_1CudaModuleConfig.html#ae0ec1acaf09c5f85ecf928b2cf5598b5">Realm::Cuda::CudaModuleConfig::cfg_num_gpus</a> = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a0b6d938fd49a0e9ee48af4b131383f6f" name="a0b6d938fd49a0e9ee48af4b131383f6f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0b6d938fd49a0e9ee48af4b131383f6f">&#9670;&#160;</a></span>cfg_p2p_streams</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">unsigned <a class="el" href="classRealm_1_1Cuda_1_1CudaModuleConfig.html#a0b6d938fd49a0e9ee48af4b131383f6f">Realm::Cuda::CudaModuleConfig::cfg_p2p_streams</a> = 8</td>
         </tr>
       </table>
 </div><div class="memdoc">

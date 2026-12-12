@@ -1,6 +1,10 @@
 <map id="Realm::Hip::GPU::HipIpcMapping" name="Realm::Hip::GPU::HipIpcMapping">
-<area shape="rect" id="Node000001" title=" " alt="" coords="5,106,240,134"/>
-<area shape="rect" id="Node000002" href="$classRealm_1_1Memory.html" title=" " alt="" coords="60,5,185,33"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="125,47,125,106,120,104,120,50"/>
-<area shape="poly" id="edge2_Node000002_Node000002" title=" " alt="" coords="201,10,212,19,204,28,186,31,185,26,201,23,207,19,200,15"/>
+<area shape="rect" id="Node000001" title=" " alt="" coords="105,207,340,234"/>
+<area shape="rect" id="Node000002" href="$structRealm_1_1Hip_1_1GPU_1_1IpcStreamPool.html" title=" " alt="" coords="5,106,237,134"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="146,142,186,181,211,206,206,206,182,185,144,147"/>
+<area shape="rect" id="Node000003" href="$classRealm_1_1atomic.html" title=" " alt="" coords="18,5,224,33"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="122,46,124,106,118,105,120,51"/>
+<area shape="rect" id="Node000004" href="$classRealm_1_1Memory.html" title=" " alt="" coords="261,106,386,134"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="308,145,275,185,244,208,242,204,271,181,303,147"/>
+<area shape="poly" id="edge4_Node000004_Node000004" title=" " alt="" coords="402,110,413,120,405,128,387,132,386,126,402,124,408,120,401,116"/>
 </map>

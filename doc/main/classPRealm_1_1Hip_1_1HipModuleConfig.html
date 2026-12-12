@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.9.1+48b7f2ed</button>
+     <button class="dropbtn">Version 26.9.1+d985da49</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -182,6 +182,9 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a3d6653f8b3cba47014ad702a0b382087" id="r_a3d6653f8b3cba47014ad702a0b382087"><td class="memItemLeft" align="right" valign="top">std::string&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3d6653f8b3cba47014ad702a0b382087">cfg_gpu_idxs</a></td></tr>
 <tr class="memitem:a99eca0353ca9b4cd62d576ce4afb3e8f" id="r_a99eca0353ca9b4cd62d576ce4afb3e8f"><td class="memItemLeft" align="right" valign="top">unsigned&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a99eca0353ca9b4cd62d576ce4afb3e8f">cfg_task_streams</a> = 12</td></tr>
 <tr class="memitem:ab1b8ec5869ef5769010cfc95c2c98882" id="r_ab1b8ec5869ef5769010cfc95c2c98882"><td class="memItemLeft" align="right" valign="top">unsigned&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab1b8ec5869ef5769010cfc95c2c98882">cfg_d2d_streams</a> = 4</td></tr>
+<tr class="memitem:a87da0051d7d4583fbb50d41b56433df3" id="r_a87da0051d7d4583fbb50d41b56433df3"><td class="memItemLeft" align="right" valign="top">unsigned&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a87da0051d7d4583fbb50d41b56433df3">cfg_p2p_streams</a> = 4</td></tr>
+<tr class="memitem:a10d3ea6cc08e4cabe4bee7f426bba17e" id="r_a10d3ea6cc08e4cabe4bee7f426bba17e"><td class="memItemLeft" align="right" valign="top">unsigned&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a10d3ea6cc08e4cabe4bee7f426bba17e">cfg_hd_streams</a> = 2</td></tr>
+<tr class="memitem:a8e73f4831e9ebd9b3fce41f25d7e42c5" id="r_a8e73f4831e9ebd9b3fce41f25d7e42c5"><td class="memItemLeft" align="right" valign="top">unsigned&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8e73f4831e9ebd9b3fce41f25d7e42c5">cfg_host_copy_blocks</a> = 16</td></tr>
 <tr class="memitem:a340a284c29ca94588b96d788e62dd074" id="r_a340a284c29ca94588b96d788e62dd074"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a340a284c29ca94588b96d788e62dd074">cfg_use_worker_threads</a> = false</td></tr>
 <tr class="memitem:addc2167f166f4c5925259360e75d9e2d" id="r_addc2167f166f4c5925259360e75d9e2d"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#addc2167f166f4c5925259360e75d9e2d">cfg_use_shared_worker</a> = true</td></tr>
 <tr class="memitem:a09aadabc8785886b2850d6c25f832c4f" id="r_a09aadabc8785886b2850d6c25f832c4f"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a09aadabc8785886b2850d6c25f832c4f">cfg_pin_sysmem</a> = true</td></tr>
@@ -193,7 +196,7 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a07c6d42fa1cd93f3998eac3225accc6a" id="r_a07c6d42fa1cd93f3998eac3225accc6a"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a07c6d42fa1cd93f3998eac3225accc6a">cfg_max_ctxsync_threads</a> = 4</td></tr>
 <tr class="memitem:a66d3f80e9754a9693bbcb49df8358b69" id="r_a66d3f80e9754a9693bbcb49df8358b69"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a66d3f80e9754a9693bbcb49df8358b69">cfg_multithread_dma</a> = false</td></tr>
 <tr class="memitem:a16952cfdbc71b7e831b5ce3641365bdc" id="r_a16952cfdbc71b7e831b5ce3641365bdc"><td class="memItemLeft" align="right" valign="top">size_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a16952cfdbc71b7e831b5ce3641365bdc">cfg_hostreg_limit</a> = 1 &lt;&lt; 30</td></tr>
-<tr class="memitem:a1269b3866393dbf6908d03a6c0e1627d" id="r_a1269b3866393dbf6908d03a6c0e1627d"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1269b3866393dbf6908d03a6c0e1627d">cfg_d2d_stream_priority</a> = -1</td></tr>
+<tr class="memitem:afcb06be8d863db2a180a91461a4fc84b" id="r_afcb06be8d863db2a180a91461a4fc84b"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afcb06be8d863db2a180a91461a4fc84b">cfg_dma_stream_priority</a> = -1</td></tr>
 <tr class="memitem:a9473173b196cf665e6670a1920829657" id="r_a9473173b196cf665e6670a1920829657"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9473173b196cf665e6670a1920829657">cfg_use_hip_ipc</a> = true</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-static-attribs" class="groupheader"><a id="pub-static-attribs" name="pub-static-attribs"></a>
@@ -361,20 +364,6 @@ Additional Inherited Members</h2></td></tr>
 </div>
 </div>
 <a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
-<a id="a1269b3866393dbf6908d03a6c0e1627d" name="a1269b3866393dbf6908d03a6c0e1627d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1269b3866393dbf6908d03a6c0e1627d">&#9670;&#160;</a></span>cfg_d2d_stream_priority</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">int <a class="el" href="classRealm_1_1Hip_1_1HipModuleConfig.html#a1269b3866393dbf6908d03a6c0e1627d">Realm::Hip::HipModuleConfig::cfg_d2d_stream_priority</a> = -1</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="ab1b8ec5869ef5769010cfc95c2c98882" name="ab1b8ec5869ef5769010cfc95c2c98882"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ab1b8ec5869ef5769010cfc95c2c98882">&#9670;&#160;</a></span>cfg_d2d_streams</h2>
 
@@ -383,6 +372,20 @@ Additional Inherited Members</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">unsigned <a class="el" href="classRealm_1_1Hip_1_1HipModuleConfig.html#ab1b8ec5869ef5769010cfc95c2c98882">Realm::Hip::HipModuleConfig::cfg_d2d_streams</a> = 4</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="afcb06be8d863db2a180a91461a4fc84b" name="afcb06be8d863db2a180a91461a4fc84b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afcb06be8d863db2a180a91461a4fc84b">&#9670;&#160;</a></span>cfg_dma_stream_priority</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int <a class="el" href="classRealm_1_1Hip_1_1HipModuleConfig.html#afcb06be8d863db2a180a91461a4fc84b">Realm::Hip::HipModuleConfig::cfg_dma_stream_priority</a> = -1</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -459,6 +462,34 @@ Additional Inherited Members</h2></td></tr>
 
 </div>
 </div>
+<a id="a10d3ea6cc08e4cabe4bee7f426bba17e" name="a10d3ea6cc08e4cabe4bee7f426bba17e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a10d3ea6cc08e4cabe4bee7f426bba17e">&#9670;&#160;</a></span>cfg_hd_streams</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">unsigned <a class="el" href="classRealm_1_1Hip_1_1HipModuleConfig.html#a10d3ea6cc08e4cabe4bee7f426bba17e">Realm::Hip::HipModuleConfig::cfg_hd_streams</a> = 2</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a8e73f4831e9ebd9b3fce41f25d7e42c5" name="a8e73f4831e9ebd9b3fce41f25d7e42c5"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8e73f4831e9ebd9b3fce41f25d7e42c5">&#9670;&#160;</a></span>cfg_host_copy_blocks</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">unsigned <a class="el" href="classRealm_1_1Hip_1_1HipModuleConfig.html#a8e73f4831e9ebd9b3fce41f25d7e42c5">Realm::Hip::HipModuleConfig::cfg_host_copy_blocks</a> = 16</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a16952cfdbc71b7e831b5ce3641365bdc" name="a16952cfdbc71b7e831b5ce3641365bdc"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a16952cfdbc71b7e831b5ce3641365bdc">&#9670;&#160;</a></span>cfg_hostreg_limit</h2>
 
@@ -523,6 +554,20 @@ Additional Inherited Members</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">int <a class="el" href="classRealm_1_1Hip_1_1HipModuleConfig.html#ab58d4a7342ec3fab486dbf5e5432c452">Realm::Hip::HipModuleConfig::cfg_num_gpus</a> = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a87da0051d7d4583fbb50d41b56433df3" name="a87da0051d7d4583fbb50d41b56433df3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a87da0051d7d4583fbb50d41b56433df3">&#9670;&#160;</a></span>cfg_p2p_streams</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">unsigned <a class="el" href="classRealm_1_1Hip_1_1HipModuleConfig.html#a87da0051d7d4583fbb50d41b56433df3">Realm::Hip::HipModuleConfig::cfg_p2p_streams</a> = 4</td>
         </tr>
       </table>
 </div><div class="memdoc">

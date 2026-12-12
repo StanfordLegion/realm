@@ -12,6 +12,7 @@ var hip__internal_8h =
     [ "Realm::Hip::ContextSynchronizer", "classRealm_1_1Hip_1_1ContextSynchronizer.html", "classRealm_1_1Hip_1_1ContextSynchronizer" ],
     [ "Realm::Hip::GPU", "classRealm_1_1Hip_1_1GPU.html", "classRealm_1_1Hip_1_1GPU" ],
     [ "Realm::Hip::GPU::GPUFuncInfo", "structRealm_1_1Hip_1_1GPU_1_1GPUFuncInfo.html", "structRealm_1_1Hip_1_1GPU_1_1GPUFuncInfo" ],
+    [ "Realm::Hip::GPU::IpcStreamPool", "structRealm_1_1Hip_1_1GPU_1_1IpcStreamPool.html", "structRealm_1_1Hip_1_1GPU_1_1IpcStreamPool" ],
     [ "Realm::Hip::GPU::HipIpcMapping", "structRealm_1_1Hip_1_1GPU_1_1HipIpcMapping.html", "structRealm_1_1Hip_1_1GPU_1_1HipIpcMapping" ],
     [ "Realm::Hip::AutoGPUContext", "classRealm_1_1Hip_1_1AutoGPUContext.html", "classRealm_1_1Hip_1_1AutoGPUContext" ],
     [ "Realm::Hip::GPUProcessor", "classRealm_1_1Hip_1_1GPUProcessor.html", "classRealm_1_1Hip_1_1GPUProcessor" ],

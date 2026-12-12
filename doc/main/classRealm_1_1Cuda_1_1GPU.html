@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.9.1+48b7f2ed</button>
+     <button class="dropbtn">Version 26.9.1+d985da49</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -139,14 +139,19 @@ $(function(){initNavTree('classRealm_1_1Cuda_1_1GPU.html','','classRealm_1_1Cuda
 <div class="dynheader">
 Collaboration diagram for Realm::Cuda::GPU:</div>
 <div class="dyncontent">
-<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="classRealm_1_1Cuda_1_1GPU__coll__graph.svg" width="3174" height="2130"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="classRealm_1_1Cuda_1_1GPU__coll__graph.svg" width="3174" height="2136"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
 <center><span class="legend">[<a target="top" href="graph_legend.html">legend</a>]</span></center></div>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
 Classes</h2></td></tr>
 <tr class="memitem:GPUFuncInfo" id="r_GPUFuncInfo"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structRealm_1_1Cuda_1_1GPU_1_1GPUFuncInfo.html">GPUFuncInfo</a></td></tr>
+<tr class="memitem:IpcStreamPool" id="r_IpcStreamPool"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structRealm_1_1Cuda_1_1GPU_1_1IpcStreamPool.html">IpcStreamPool</a></td></tr>
 <tr class="memitem:CudaIpcMapping" id="r_CudaIpcMapping"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structRealm_1_1Cuda_1_1GPU_1_1CudaIpcMapping.html">CudaIpcMapping</a></td></tr>
 <tr class="memitem:GPUReductionOpEntry" id="r_GPUReductionOpEntry"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structRealm_1_1Cuda_1_1GPU_1_1GPUReductionOpEntry.html">GPUReductionOpEntry</a></td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-pub-types" class="groupheader"><a id="pub-types" name="pub-types"></a>
+Public Types</h2></td></tr>
+<tr class="memitem:af5356b7c0a49de962fceac291bc5c965" id="r_af5356b7c0a49de962fceac291bc5c965"><td class="memItemLeft" align="right" valign="top">using&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af5356b7c0a49de962fceac291bc5c965">IpcStreamKey</a> = std::pair&lt;<a class="el" href="namespaceRealm.html#a4ae47f41d88cffb2debee742cbbfe2dd">NodeID</a>, std::array&lt;char, sizeof(CUuuid)&gt;&gt;</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
@@ -164,8 +169,11 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a26ab77f2a38c399bb9757eaaa2f1fbd1" id="r_a26ab77f2a38c399bb9757eaaa2f1fbd1"><td class="memItemLeft" align="right" valign="top"><a class="el" href="compiler__support_8h.html#a0fcea358ba9f4a1ddd8bf87ae21772f7">REALM_INTERNAL_API_EXTERNAL_LINKAGE</a> <a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a26ab77f2a38c399bb9757eaaa2f1fbd1">get_null_task_stream</a> (void) const</td></tr>
 <tr class="memitem:a8545a866ef5c94871ce4ab4fc268ce21" id="r_a8545a866ef5c94871ce4ab4fc268ce21"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8545a866ef5c94871ce4ab4fc268ce21">get_next_task_stream</a> (bool create=false)</td></tr>
 <tr class="memitem:a5490d12c87d66178f869ea6df27e3fdb" id="r_a5490d12c87d66178f869ea6df27e3fdb"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5490d12c87d66178f869ea6df27e3fdb">get_next_d2d_stream</a> ()</td></tr>
+<tr class="memitem:a72d052f9f633ed599b3479c1d4c3cf0a" id="r_a72d052f9f633ed599b3479c1d4c3cf0a"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a72d052f9f633ed599b3479c1d4c3cf0a">get_next_p2p_stream</a> (int target_index)</td></tr>
+<tr class="memitem:a8553e362a2b776d6546198f2e59fca22" id="r_a8553e362a2b776d6546198f2e59fca22"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8553e362a2b776d6546198f2e59fca22">get_next_h2d_stream</a> ()</td></tr>
+<tr class="memitem:ae680c7f3bc96c06caae9547dc7a7e3e6" id="r_ae680c7f3bc96c06caae9547dc7a7e3e6"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae680c7f3bc96c06caae9547dc7a7e3e6">get_next_d2h_stream</a> ()</td></tr>
 <tr class="memitem:aaffdf2a60daa75d8cca1346f9bebecb7" id="r_aaffdf2a60daa75d8cca1346f9bebecb7"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aaffdf2a60daa75d8cca1346f9bebecb7">launch_batch_affine_fill_kernel</a> (void *fill_info, size_t dim, size_t elemSize, size_t volume, <a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *stream)</td></tr>
-<tr class="memitem:a1f712010dbe2b8b76436a61cf0895324" id="r_a1f712010dbe2b8b76436a61cf0895324"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1f712010dbe2b8b76436a61cf0895324">launch_batch_affine_kernel</a> (void *copy_info, size_t dim, size_t elemSize, size_t volume, bool multified_optimized, <a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *stream)</td></tr>
+<tr class="memitem:a56a931291d6404db6d34b24b4bd47376" id="r_a56a931291d6404db6d34b24b4bd47376"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a56a931291d6404db6d34b24b4bd47376">launch_batch_affine_kernel</a> (void *copy_info, size_t dim, size_t elemSize, size_t volume, bool multifield_optimized, <a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *stream, uint64_t max_blocks)</td></tr>
 <tr class="memitem:a0c27c69b930e9470de0297c598c5fad5" id="r_a0c27c69b930e9470de0297c598c5fad5"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0c27c69b930e9470de0297c598c5fad5">launch_transpose_kernel</a> (<a class="el" href="structRealm_1_1Cuda_1_1MemcpyTransposeInfo.html">MemcpyTransposeInfo</a>&lt; size_t &gt; &amp;copy_info, size_t elemSize, <a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *stream)</td></tr>
 <tr class="memitem:a86401309baa87373f932d0ba11c6972a" id="r_a86401309baa87373f932d0ba11c6972a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a86401309baa87373f932d0ba11c6972a">launch_indirect_copy_kernel</a> (void *copy_info, size_t dim, size_t addr_size, size_t field_size, size_t volume, <a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *stream)</td></tr>
 <tr class="memitem:adb1a7b0c3e96590ea8f9a7adacf962b6" id="r_adb1a7b0c3e96590ea8f9a7adacf962b6"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adb1a7b0c3e96590ea8f9a7adacf962b6">is_accessible_host_mem</a> (const <a class="el" href="classRealm_1_1MemoryImpl.html">MemoryImpl</a> *mem) const</td></tr>
@@ -191,25 +199,31 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a826ceb8b9c8d2ae0ad91f07076dda9a5" id="r_a826ceb8b9c8d2ae0ad91f07076dda9a5"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structRealm_1_1Cuda_1_1GPU_1_1GPUFuncInfo.html">GPUFuncInfo</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a826ceb8b9c8d2ae0ad91f07076dda9a5">batch_fill_affine_kernels</a> [<a class="el" href="realm__config_8h.html#a0734de92aef351d235bacd69ca16f258">REALM_MAX_DIM</a>][<a class="el" href="#a8340f6e6c1b66111eca12c3c0cc58c45">CUDA_MEMCPY_KERNEL_MAX2_LOG2_BYTES</a>]</td></tr>
 <tr class="memitem:a195ffcc2d62252e91a9e254ae0b2f504" id="r_a195ffcc2d62252e91a9e254ae0b2f504"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structRealm_1_1Cuda_1_1GPU_1_1GPUFuncInfo.html">GPUFuncInfo</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a195ffcc2d62252e91a9e254ae0b2f504">fill_affine_large_kernels</a> [<a class="el" href="realm__config_8h.html#a0734de92aef351d235bacd69ca16f258">REALM_MAX_DIM</a>][<a class="el" href="#a8340f6e6c1b66111eca12c3c0cc58c45">CUDA_MEMCPY_KERNEL_MAX2_LOG2_BYTES</a>]</td></tr>
 <tr class="memitem:a25dbbbdc59821c106f30ce7e5a4d2915" id="r_a25dbbbdc59821c106f30ce7e5a4d2915"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structRealm_1_1Cuda_1_1GPU_1_1GPUFuncInfo.html">GPUFuncInfo</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a25dbbbdc59821c106f30ce7e5a4d2915">transpose_kernels</a> [<a class="el" href="#a8340f6e6c1b66111eca12c3c0cc58c45">CUDA_MEMCPY_KERNEL_MAX2_LOG2_BYTES</a>]</td></tr>
+<tr class="memitem:a36baaa9a3d7c6b816f115d2b58a2e770" id="r_a36baaa9a3d7c6b816f115d2b58a2e770"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a36baaa9a3d7c6b816f115d2b58a2e770">host_copy_max_blocks</a> = 0</td></tr>
 <tr class="memitem:a152d2d8445644d4a4a97cae7fcf62fa9" id="r_a152d2d8445644d4a4a97cae7fcf62fa9"><td class="memItemLeft" align="right" valign="top">CUdeviceptr&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a152d2d8445644d4a4a97cae7fcf62fa9">fbmem_base</a> = 0</td></tr>
 <tr class="memitem:a9d0c9bd632a0b1ba6b73b38f377abc05" id="r_a9d0c9bd632a0b1ba6b73b38f377abc05"><td class="memItemLeft" align="right" valign="top">CUdeviceptr&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9d0c9bd632a0b1ba6b73b38f377abc05">fb_ibmem_base</a> = 0</td></tr>
 <tr class="memitem:a82262831bfe6148887fca9d0c86ba803" id="r_a82262831bfe6148887fca9d0c86ba803"><td class="memItemLeft" align="right" valign="top">std::set&lt; <a class="el" href="classRealm_1_1Memory.html">Memory</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a82262831bfe6148887fca9d0c86ba803">pinned_sysmems</a></td></tr>
 <tr class="memitem:a5145c8a8ae963d596206cdd08be11c5a" id="r_a5145c8a8ae963d596206cdd08be11c5a"><td class="memItemLeft" align="right" valign="top">std::set&lt; <a class="el" href="classRealm_1_1Memory.html">Memory</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5145c8a8ae963d596206cdd08be11c5a">managed_mems</a></td></tr>
 <tr class="memitem:af352fdc07617e5ae29d8d04697e42866" id="r_af352fdc07617e5ae29d8d04697e42866"><td class="memItemLeft" align="right" valign="top">std::set&lt; <a class="el" href="classRealm_1_1Memory.html">Memory</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af352fdc07617e5ae29d8d04697e42866">peer_fbs</a></td></tr>
-<tr class="memitem:a53c1821cc8be76878697efbc991ef390" id="r_a53c1821cc8be76878697efbc991ef390"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a53c1821cc8be76878697efbc991ef390">host_to_device_stream</a> = <a class="el" href="module__nullptr.html">nullptr</a></td></tr>
-<tr class="memitem:a2908ceffb652a88f324b17133f517f0b" id="r_a2908ceffb652a88f324b17133f517f0b"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2908ceffb652a88f324b17133f517f0b">device_to_host_stream</a> = <a class="el" href="module__nullptr.html">nullptr</a></td></tr>
+<tr class="memitem:ae6738f384929e599fc3c405dee91f216" id="r_ae6738f384929e599fc3c405dee91f216"><td class="memItemLeft" align="right" valign="top">std::vector&lt; <a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> * &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae6738f384929e599fc3c405dee91f216">host_to_device_streams</a></td></tr>
+<tr class="memitem:a53f9e8d16ac311a73fd483872a75da7f" id="r_a53f9e8d16ac311a73fd483872a75da7f"><td class="memItemLeft" align="right" valign="top">std::vector&lt; <a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> * &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a53f9e8d16ac311a73fd483872a75da7f">device_to_host_streams</a></td></tr>
+<tr class="memitem:ae4fe7fccc75957f2198c56fecc17d640" id="r_ae4fe7fccc75957f2198c56fecc17d640"><td class="memItemLeft" align="right" valign="top">unsigned&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae4fe7fccc75957f2198c56fecc17d640">hd_streams_per_dir</a> = 1</td></tr>
+<tr class="memitem:aa96b10f54b9adcfebd15aef2c621ab53" id="r_aa96b10f54b9adcfebd15aef2c621ab53"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classRealm_1_1atomic.html">atomic</a>&lt; unsigned &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa96b10f54b9adcfebd15aef2c621ab53">next_h2d_stream</a> = <a class="el" href="classRealm_1_1atomic.html">atomic</a>&lt;unsigned&gt;(0)</td></tr>
+<tr class="memitem:ad99eb713580508105429d678477bc3c9" id="r_ad99eb713580508105429d678477bc3c9"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classRealm_1_1atomic.html">atomic</a>&lt; unsigned &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad99eb713580508105429d678477bc3c9">next_d2h_stream</a> = <a class="el" href="classRealm_1_1atomic.html">atomic</a>&lt;unsigned&gt;(0)</td></tr>
 <tr class="memitem:a69cdd7f725b9830b8921dc996a3b692c" id="r_a69cdd7f725b9830b8921dc996a3b692c"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a69cdd7f725b9830b8921dc996a3b692c">device_to_device_stream</a> = <a class="el" href="module__nullptr.html">nullptr</a></td></tr>
 <tr class="memitem:ad3f2c92d983f82ac1ec703d151b44f66" id="r_ad3f2c92d983f82ac1ec703d151b44f66"><td class="memItemLeft" align="right" valign="top">std::vector&lt; <a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> * &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad3f2c92d983f82ac1ec703d151b44f66">device_to_device_streams</a></td></tr>
 <tr class="memitem:ade7177d7cd6068a54bea751600d85a9f" id="r_ade7177d7cd6068a54bea751600d85a9f"><td class="memItemLeft" align="right" valign="top">std::vector&lt; <a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> * &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ade7177d7cd6068a54bea751600d85a9f">peer_to_peer_streams</a></td></tr>
+<tr class="memitem:a1bb0d1cbb4610a50c57b3130f0a75f69" id="r_a1bb0d1cbb4610a50c57b3130f0a75f69"><td class="memItemLeft" align="right" valign="top">unsigned&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1bb0d1cbb4610a50c57b3130f0a75f69">p2p_streams_per_peer</a> = 1</td></tr>
 <tr class="memitem:a3deb8ea520eacdfe37a14f4f582beb5f" id="r_a3deb8ea520eacdfe37a14f4f582beb5f"><td class="memItemLeft" align="right" valign="top">std::vector&lt; <a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> * &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3deb8ea520eacdfe37a14f4f582beb5f">task_streams</a></td></tr>
 <tr class="memitem:ad598c7c2cf337ef0e2572b02eb7e6e40" id="r_ad598c7c2cf337ef0e2572b02eb7e6e40"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classRealm_1_1atomic.html">atomic</a>&lt; unsigned &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad598c7c2cf337ef0e2572b02eb7e6e40">next_task_stream</a> = <a class="el" href="classRealm_1_1atomic.html">atomic</a>&lt;unsigned&gt;(0)</td></tr>
 <tr class="memitem:af4a9d5c8a8ebdd72af98b593125cead1" id="r_af4a9d5c8a8ebdd72af98b593125cead1"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classRealm_1_1atomic.html">atomic</a>&lt; unsigned &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af4a9d5c8a8ebdd72af98b593125cead1">next_d2d_stream</a> = <a class="el" href="classRealm_1_1atomic.html">atomic</a>&lt;unsigned&gt;(0)</td></tr>
+<tr class="memitem:a0536f7fd3d4f66ac4c71101ab016cff0" id="r_a0536f7fd3d4f66ac4c71101ab016cff0"><td class="memItemLeft" align="right" valign="top">std::vector&lt; <a class="el" href="classRealm_1_1atomic.html">atomic</a>&lt; unsigned &gt; &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0536f7fd3d4f66ac4c71101ab016cff0">next_p2p_stream</a></td></tr>
 <tr class="memitem:a6f2a2ae2d8e2f8c8a44cc13e91b35e10" id="r_a6f2a2ae2d8e2f8c8a44cc13e91b35e10"><td class="memItemLeft" align="right" valign="top">size_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6f2a2ae2d8e2f8c8a44cc13e91b35e10">cupti_activity_refcount</a> = 0</td></tr>
 <tr class="memitem:ab4669d81f9f18e7718a6aab7c00f7e5a" id="r_ab4669d81f9f18e7718a6aab7c00f7e5a"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classRealm_1_1Cuda_1_1GPUEventPool.html">GPUEventPool</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab4669d81f9f18e7718a6aab7c00f7e5a">event_pool</a></td></tr>
 <tr class="memitem:a99f843735c13170f814ce70d4bdaf6aa" id="r_a99f843735c13170f814ce70d4bdaf6aa"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a99f843735c13170f814ce70d4bdaf6aa">least_stream_priority</a></td></tr>
 <tr class="memitem:ab35f05c0681bba73fbfde20104432514" id="r_ab35f05c0681bba73fbfde20104432514"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab35f05c0681bba73fbfde20104432514">greatest_stream_priority</a></td></tr>
 <tr class="memitem:a1ab3a1adb2af44a0ffc3bd24f6e198a6" id="r_a1ab3a1adb2af44a0ffc3bd24f6e198a6"><td class="memItemLeft" align="right" valign="top">std::vector&lt; <a class="el" href="structRealm_1_1Cuda_1_1GPU_1_1CudaIpcMapping.html">CudaIpcMapping</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1ab3a1adb2af44a0ffc3bd24f6e198a6">cudaipc_mappings</a></td></tr>
-<tr class="memitem:a732d40b65943976ecf627037f5f21404" id="r_a732d40b65943976ecf627037f5f21404"><td class="memItemLeft" align="right" valign="top">std::map&lt; <a class="el" href="namespaceRealm.html#a4ae47f41d88cffb2debee742cbbfe2dd">NodeID</a>, <a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> * &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a732d40b65943976ecf627037f5f21404">cudaipc_streams</a></td></tr>
+<tr class="memitem:ad2271ffe117fc51481e9059d828ae27e" id="r_ad2271ffe117fc51481e9059d828ae27e"><td class="memItemLeft" align="right" valign="top">std::map&lt; <a class="el" href="#af5356b7c0a49de962fceac291bc5c965">IpcStreamKey</a>, <a class="el" href="structRealm_1_1Cuda_1_1GPU_1_1IpcStreamPool.html">IpcStreamPool</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad2271ffe117fc51481e9059d828ae27e">cudaipc_streams</a></td></tr>
 <tr class="memitem:a4c9b2e9dd8e15c915f6af9a10e4a74a7" id="r_a4c9b2e9dd8e15c915f6af9a10e4a74a7"><td class="memItemLeft" align="right" valign="top"><a class="el" href="namespaceRealm.html#a4713e57139284efc3da66bd4bbc20ebe">Mutex</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4c9b2e9dd8e15c915f6af9a10e4a74a7">alloc_mutex</a></td></tr>
 <tr class="memitem:a266c3d1759b1a7869d250c89731917a3" id="r_a266c3d1759b1a7869d250c89731917a3"><td class="memItemLeft" align="right" valign="top">std::unordered_map&lt; <a class="el" href="namespaceRealm.html#ac4b330dde1ad1a2988e6241e3ad39d2d">ReductionOpID</a>, <a class="el" href="structRealm_1_1Cuda_1_1GPU_1_1GPUReductionOpEntry.html">GPUReductionOpEntry</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a266c3d1759b1a7869d250c89731917a3">gpu_reduction_table</a></td></tr>
 </table><table class="memberdecls">
@@ -221,6 +235,21 @@ Static Public Attributes</h2></td></tr>
 Protected Member Functions</h2></td></tr>
 <tr class="memitem:a9888950fdfb5a88a27f5319f9fbb6e0b" id="r_a9888950fdfb5a88a27f5319f9fbb6e0b"><td class="memItemLeft" align="right" valign="top">CUmodule&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9888950fdfb5a88a27f5319f9fbb6e0b">load_cuda_module</a> (const void *data)</td></tr>
 </table>
+<a name="doc-typedef-members" id="doc-typedef-members"></a><h2 id="header-doc-typedef-members" class="groupheader">Member Typedef Documentation</h2>
+<a id="af5356b7c0a49de962fceac291bc5c965" name="af5356b7c0a49de962fceac291bc5c965"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af5356b7c0a49de962fceac291bc5c965">&#9670;&#160;</a></span>IpcStreamKey</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">using <a class="el" href="#af5356b7c0a49de962fceac291bc5c965">Realm::Cuda::GPU::IpcStreamKey</a> = std::pair&lt;<a class="el" href="namespaceRealm.html#a4ae47f41d88cffb2debee742cbbfe2dd">NodeID</a>, std::array&lt;char, sizeof(CUuuid)&gt;&gt;</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="acdf2edac0a6dd344b992d98342375071" name="acdf2edac0a6dd344b992d98342375071"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#acdf2edac0a6dd344b992d98342375071">&#9670;&#160;</a></span>GPU()</h2>
@@ -441,6 +470,57 @@ Protected Member Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="ae680c7f3bc96c06caae9547dc7a7e3e6" name="ae680c7f3bc96c06caae9547dc7a7e3e6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae680c7f3bc96c06caae9547dc7a7e3e6">&#9670;&#160;</a></span>get_next_d2h_stream()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> * Realm::Cuda::GPU::get_next_d2h_stream </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a8553e362a2b776d6546198f2e59fca22" name="a8553e362a2b776d6546198f2e59fca22"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8553e362a2b776d6546198f2e59fca22">&#9670;&#160;</a></span>get_next_h2d_stream()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> * Realm::Cuda::GPU::get_next_h2d_stream </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a72d052f9f633ed599b3479c1d4c3cf0a" name="a72d052f9f633ed599b3479c1d4c3cf0a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a72d052f9f633ed599b3479c1d4c3cf0a">&#9670;&#160;</a></span>get_next_p2p_stream()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> * Realm::Cuda::GPU::get_next_p2p_stream </td>
+          <td>(</td>
+          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>target_index</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a8545a866ef5c94871ce4ab4fc268ce21" name="a8545a866ef5c94871ce4ab4fc268ce21"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a8545a866ef5c94871ce4ab4fc268ce21">&#9670;&#160;</a></span>get_next_task_stream()</h2>
 
@@ -545,8 +625,8 @@ Protected Member Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="a1f712010dbe2b8b76436a61cf0895324" name="a1f712010dbe2b8b76436a61cf0895324"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1f712010dbe2b8b76436a61cf0895324">&#9670;&#160;</a></span>launch_batch_affine_kernel()</h2>
+<a id="a56a931291d6404db6d34b24b4bd47376" name="a56a931291d6404db6d34b24b4bd47376"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a56a931291d6404db6d34b24b4bd47376">&#9670;&#160;</a></span>launch_batch_affine_kernel()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -574,12 +654,17 @@ Protected Member Functions</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>multified_optimized</em></span>, </td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>multifield_optimized</em></span>, </td>
         </tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype"><a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *</td>          <td class="paramname"><span class="paramname"><em>stream</em></span>&#160;)</td>
+          <td class="paramtype"><a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *</td>          <td class="paramname"><span class="paramname"><em>stream</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>max_blocks</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -909,14 +994,14 @@ Protected Member Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="a732d40b65943976ecf627037f5f21404" name="a732d40b65943976ecf627037f5f21404"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a732d40b65943976ecf627037f5f21404">&#9670;&#160;</a></span>cudaipc_streams</h2>
+<a id="ad2271ffe117fc51481e9059d828ae27e" name="ad2271ffe117fc51481e9059d828ae27e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad2271ffe117fc51481e9059d828ae27e">&#9670;&#160;</a></span>cudaipc_streams</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">std::map&lt;<a class="el" href="namespaceRealm.html#a4ae47f41d88cffb2debee742cbbfe2dd">NodeID</a>, <a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *&gt; Realm::Cuda::GPU::cudaipc_streams</td>
+          <td class="memname">std::map&lt;<a class="el" href="#af5356b7c0a49de962fceac291bc5c965">IpcStreamKey</a>, <a class="el" href="structRealm_1_1Cuda_1_1GPU_1_1IpcStreamPool.html">IpcStreamPool</a>&gt; Realm::Cuda::GPU::cudaipc_streams</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -979,14 +1064,14 @@ Protected Member Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="a2908ceffb652a88f324b17133f517f0b" name="a2908ceffb652a88f324b17133f517f0b"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a2908ceffb652a88f324b17133f517f0b">&#9670;&#160;</a></span>device_to_host_stream</h2>
+<a id="a53f9e8d16ac311a73fd483872a75da7f" name="a53f9e8d16ac311a73fd483872a75da7f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a53f9e8d16ac311a73fd483872a75da7f">&#9670;&#160;</a></span>device_to_host_streams</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname"><a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a>* Realm::Cuda::GPU::device_to_host_stream = <a class="el" href="module__nullptr.html">nullptr</a></td>
+          <td class="memname">std::vector&lt;<a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *&gt; Realm::Cuda::GPU::device_to_host_streams</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -1119,14 +1204,42 @@ Protected Member Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="a53c1821cc8be76878697efbc991ef390" name="a53c1821cc8be76878697efbc991ef390"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a53c1821cc8be76878697efbc991ef390">&#9670;&#160;</a></span>host_to_device_stream</h2>
+<a id="ae4fe7fccc75957f2198c56fecc17d640" name="ae4fe7fccc75957f2198c56fecc17d640"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae4fe7fccc75957f2198c56fecc17d640">&#9670;&#160;</a></span>hd_streams_per_dir</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname"><a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a>* Realm::Cuda::GPU::host_to_device_stream = <a class="el" href="module__nullptr.html">nullptr</a></td>
+          <td class="memname">unsigned Realm::Cuda::GPU::hd_streams_per_dir = 1</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a36baaa9a3d7c6b816f115d2b58a2e770" name="a36baaa9a3d7c6b816f115d2b58a2e770"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a36baaa9a3d7c6b816f115d2b58a2e770">&#9670;&#160;</a></span>host_copy_max_blocks</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t Realm::Cuda::GPU::host_copy_max_blocks = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ae6738f384929e599fc3c405dee91f216" name="ae6738f384929e599fc3c405dee91f216"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae6738f384929e599fc3c405dee91f216">&#9670;&#160;</a></span>host_to_device_streams</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::vector&lt;<a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *&gt; Realm::Cuda::GPU::host_to_device_streams</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -1217,6 +1330,48 @@ Protected Member Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="ad99eb713580508105429d678477bc3c9" name="ad99eb713580508105429d678477bc3c9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad99eb713580508105429d678477bc3c9">&#9670;&#160;</a></span>next_d2h_stream</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="classRealm_1_1atomic.html">atomic</a>&lt;unsigned&gt; Realm::Cuda::GPU::next_d2h_stream = <a class="el" href="classRealm_1_1atomic.html">atomic</a>&lt;unsigned&gt;(0)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aa96b10f54b9adcfebd15aef2c621ab53" name="aa96b10f54b9adcfebd15aef2c621ab53"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa96b10f54b9adcfebd15aef2c621ab53">&#9670;&#160;</a></span>next_h2d_stream</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="classRealm_1_1atomic.html">atomic</a>&lt;unsigned&gt; Realm::Cuda::GPU::next_h2d_stream = <a class="el" href="classRealm_1_1atomic.html">atomic</a>&lt;unsigned&gt;(0)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a0536f7fd3d4f66ac4c71101ab016cff0" name="a0536f7fd3d4f66ac4c71101ab016cff0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0536f7fd3d4f66ac4c71101ab016cff0">&#9670;&#160;</a></span>next_p2p_stream</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::vector&lt;<a class="el" href="classRealm_1_1atomic.html">atomic</a>&lt;unsigned&gt; &gt; Realm::Cuda::GPU::next_p2p_stream</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="ad598c7c2cf337ef0e2572b02eb7e6e40" name="ad598c7c2cf337ef0e2572b02eb7e6e40"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ad598c7c2cf337ef0e2572b02eb7e6e40">&#9670;&#160;</a></span>next_task_stream</h2>
 
@@ -1225,6 +1380,20 @@ Protected Member Functions</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname"><a class="el" href="classRealm_1_1atomic.html">atomic</a>&lt;unsigned&gt; Realm::Cuda::GPU::next_task_stream = <a class="el" href="classRealm_1_1atomic.html">atomic</a>&lt;unsigned&gt;(0)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a1bb0d1cbb4610a50c57b3130f0a75f69" name="a1bb0d1cbb4610a50c57b3130f0a75f69"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1bb0d1cbb4610a50c57b3130f0a75f69">&#9670;&#160;</a></span>p2p_streams_per_peer</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">unsigned Realm::Cuda::GPU::p2p_streams_per_peer = 1</td>
         </tr>
       </table>
 </div><div class="memdoc">

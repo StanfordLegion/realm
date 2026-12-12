@@ -12,6 +12,7 @@ var cuda__internal_8h =
     [ "Realm::Cuda::ContextSynchronizer", "classRealm_1_1Cuda_1_1ContextSynchronizer.html", "classRealm_1_1Cuda_1_1ContextSynchronizer" ],
     [ "Realm::Cuda::GPU", "classRealm_1_1Cuda_1_1GPU.html", "classRealm_1_1Cuda_1_1GPU" ],
     [ "Realm::Cuda::GPU::GPUFuncInfo", "structRealm_1_1Cuda_1_1GPU_1_1GPUFuncInfo.html", "structRealm_1_1Cuda_1_1GPU_1_1GPUFuncInfo" ],
+    [ "Realm::Cuda::GPU::IpcStreamPool", "structRealm_1_1Cuda_1_1GPU_1_1IpcStreamPool.html", "structRealm_1_1Cuda_1_1GPU_1_1IpcStreamPool" ],
     [ "Realm::Cuda::GPU::CudaIpcMapping", "structRealm_1_1Cuda_1_1GPU_1_1CudaIpcMapping.html", "structRealm_1_1Cuda_1_1GPU_1_1CudaIpcMapping" ],
     [ "Realm::Cuda::GPU::GPUReductionOpEntry", "structRealm_1_1Cuda_1_1GPU_1_1GPUReductionOpEntry.html", "structRealm_1_1Cuda_1_1GPU_1_1GPUReductionOpEntry" ],
     [ "Realm::Cuda::AutoGPUContext", "classRealm_1_1Cuda_1_1AutoGPUContext.html", "classRealm_1_1Cuda_1_1AutoGPUContext" ],

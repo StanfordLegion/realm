@@ -589,6 +589,8 @@ var hierarchy =
     [ "Realm::IntrusivePriorityListLink&lt; T &gt;", "structRealm_1_1IntrusivePriorityListLink.html", null ],
     [ "Realm::TransferGraph::XDTemplate::IO", "structRealm_1_1TransferGraph_1_1XDTemplate_1_1IO.html", null ],
     [ "Realm::ProfilingMeasurements::IPCPerfCounters", "structRealm_1_1ProfilingMeasurements_1_1IPCPerfCounters.html", null ],
+    [ "Realm::Cuda::GPU::IpcStreamPool", "structRealm_1_1Cuda_1_1GPU_1_1IpcStreamPool.html", null ],
+    [ "Realm::Hip::GPU::IpcStreamPool", "structRealm_1_1Hip_1_1GPU_1_1IpcStreamPool.html", null ],
     [ "is_copy_serializable", "structis__copy__serializable.html", null ],
     [ "Realm::Cuda::KernelVariantDesc", "structRealm_1_1Cuda_1_1KernelVariantDesc.html", null ],
     [ "Realm::Runtime::KeyValueStoreVtable", "structRealm_1_1Runtime_1_1KeyValueStoreVtable.html", null ],

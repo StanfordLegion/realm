@@ -87,7 +87,8 @@ var searchData=
   ['intrusiveprioritylistlink_3c_20realm_3a_3axferdes_20_3e_84',['IntrusivePriorityListLink&lt; Realm::XferDes &gt;',['../structRealm_1_1IntrusivePriorityListLink.html',1,'Realm']]],
   ['io_85',['IO',['../structRealm_1_1TransferGraph_1_1XDTemplate_1_1IO.html',1,'Realm::TransferGraph::XDTemplate']]],
   ['ipcperfcounters_86',['IPCPerfCounters',['../structRealm_1_1ProfilingMeasurements_1_1IPCPerfCounters.html',1,'Realm::ProfilingMeasurements']]],
-  ['is_5fcopy_5fserializable_87',['is_copy_serializable',['../structis__copy__serializable.html',1,'']]],
-  ['is_5fwrapped_5fwith_5ffrag_5finfo_88',['is_wrapped_with_frag_info',['../structRealm_1_1is__wrapped__with__frag__info.html',1,'Realm']]],
-  ['is_5fwrapped_5fwith_5ffrag_5finfo_3c_20wrappedwithfraginfo_3c_20u_20_3e_20_3e_89',['is_wrapped_with_frag_info&lt; WrappedWithFragInfo&lt; U &gt; &gt;',['../structRealm_1_1is__wrapped__with__frag__info_3_01WrappedWithFragInfo_3_01U_01_4_01_4.html',1,'Realm']]]
+  ['ipcstreampool_87',['IpcStreamPool',['../structRealm_1_1Cuda_1_1GPU_1_1IpcStreamPool.html',1,'Realm::Cuda::GPU::IpcStreamPool'],['../structRealm_1_1Hip_1_1GPU_1_1IpcStreamPool.html',1,'Realm::Hip::GPU::IpcStreamPool']]],
+  ['is_5fcopy_5fserializable_88',['is_copy_serializable',['../structis__copy__serializable.html',1,'']]],
+  ['is_5fwrapped_5fwith_5ffrag_5finfo_89',['is_wrapped_with_frag_info',['../structRealm_1_1is__wrapped__with__frag__info.html',1,'Realm']]],
+  ['is_5fwrapped_5fwith_5ffrag_5finfo_3c_20wrappedwithfraginfo_3c_20u_20_3e_20_3e_90',['is_wrapped_with_frag_info&lt; WrappedWithFragInfo&lt; U &gt; &gt;',['../structRealm_1_1is__wrapped__with__frag__info_3_01WrappedWithFragInfo_3_01U_01_4_01_4.html',1,'Realm']]]
 ];

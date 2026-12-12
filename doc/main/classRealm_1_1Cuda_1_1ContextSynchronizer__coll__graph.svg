@@ -6,14 +6,14 @@
 <!-- Title: Realm::Cuda::ContextSynchronizer Pages: 1 -->
 <svg width="2388pt" height="1604pt"
  viewBox="0.00 0.00 2388.00 1604.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
-<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 1599.95)">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 1599.75)">
 <title>Realm::Cuda::ContextSynchronizer</title>
 <!-- Node1 -->
 <g id="Node000001" class="node">
 <title>Node1</title>
 <g id="a_Node000001"><a xlink:title=" ">
-<polygon fill="#999999" stroke="#666666" points="1673.5,-638.79 1488,-638.79 1488,-618.04 1673.5,-618.04 1673.5,-638.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1580.75" y="-625.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::ContextSynchronizer</text>
+<polygon fill="#999999" stroke="#666666" points="1673.5,-647.59 1488,-647.59 1488,-626.84 1673.5,-626.84 1673.5,-647.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1580.75" y="-634.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::ContextSynchronizer</text>
 </a>
 </g>
 </g>
@@ -21,8 +21,8 @@
 <g id="Node000002" class="node">
 <title>Node2</title>
 <g id="a_Node000002"><a xlink:href="classRealm_1_1Cuda_1_1GPU.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="1981.62,-657.79 1876.38,-657.79 1876.38,-637.04 1981.62,-637.04 1981.62,-657.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1929" y="-644.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPU</text>
+<polygon fill="white" stroke="#666666" points="1981.62,-663.59 1876.38,-663.59 1876.38,-642.84 1981.62,-642.84 1981.62,-663.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1929" y="-650.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPU</text>
 </a>
 </g>
 </g>
@@ -30,28 +30,28 @@
 <g id="edge2_Node000002_Node000001" class="edge">
 <title>Node1&#45;&gt;Node2</title>
 <g id="a_edge2_Node000002_Node000001"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1633.13,-615.08C1683.42,-604.05 1761.98,-592.19 1828.75,-605.66 1858.07,-611.58 1889.51,-626.41 1908.97,-636.7"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1632.37,-611.67 1623.39,-617.3 1633.92,-618.5 1632.37,-611.67"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1631.33,-623.76C1681.49,-612.13 1761.08,-599.11 1828.75,-612.46 1857.62,-618.16 1888.66,-632.35 1908.2,-642.37"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1630.54,-620.35 1621.63,-626.08 1632.18,-627.15 1630.54,-620.35"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1741.38" y="-611.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">ctxsync</text>
+<text xml:space="preserve" text-anchor="start" x="1741.38" y="-618.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">ctxsync</text>
 </g>
 <!-- Node2&#45;&gt;Node1 -->
 <g id="edge1_Node000001_Node000002" class="edge">
 <title>Node2&#45;&gt;Node1</title>
 <g id="a_edge1_Node000001_Node000002"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1864.82,-637.54C1852.87,-635.99 1840.45,-634.59 1828.75,-633.66 1777.66,-629.59 1720.44,-628.18 1673.95,-627.83"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1864.22,-640.99 1874.6,-638.86 1865.16,-634.05 1864.22,-640.99"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1864.83,-643.22C1852.88,-641.68 1840.45,-640.32 1828.75,-639.46 1777.64,-635.7 1720.43,-634.97 1673.94,-635.24"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1864.23,-646.67 1874.61,-644.54 1865.17,-639.74 1864.23,-646.67"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1751.12" y="-639.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">gpu</text>
+<text xml:space="preserve" text-anchor="start" x="1751.12" y="-645.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">gpu</text>
 </g>
 <!-- Node54 -->
 <g id="Node000054" class="node">
 <title>Node54</title>
 <g id="a_Node000054"><a xlink:href="classRealm_1_1Cuda_1_1GPUProcessor.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="2355,-845.79 2202.5,-845.79 2202.5,-825.04 2355,-825.04 2355,-845.79"/>
-<text xml:space="preserve" text-anchor="middle" x="2278.75" y="-832.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPUProcessor</text>
+<polygon fill="white" stroke="#666666" points="2355,-852.59 2202.5,-852.59 2202.5,-831.84 2355,-831.84 2355,-852.59"/>
+<text xml:space="preserve" text-anchor="middle" x="2278.75" y="-839.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPUProcessor</text>
 </a>
 </g>
 </g>
@@ -59,18 +59,18 @@
 <g id="edge45_Node000054_Node000002" class="edge">
 <title>Node2&#45;&gt;Node54</title>
 <g id="a_edge45_Node000054_Node000002"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1939.42,-668.53C1954.07,-698.8 1985.26,-754 2029.25,-782.41 2080.85,-815.74 2149.84,-828.49 2202.03,-833.19"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1942.66,-667.21 1935.26,-659.63 1936.32,-670.17 1942.66,-667.21"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1939.43,-674.31C1954.1,-704.55 1985.32,-759.72 2029.25,-788.21 2080.83,-821.67 2149.82,-834.7 2202.02,-839.64"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1942.68,-672.99 1935.27,-665.41 1936.34,-675.95 1942.68,-672.99"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="2085.5" y="-833.79" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">gpu</text>
+<text xml:space="preserve" text-anchor="start" x="2085.5" y="-840.04" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">gpu</text>
 </g>
 <!-- Node81 -->
 <g id="Node000081" class="node">
 <title>Node81</title>
 <g id="a_Node000081"><a xlink:href="classRealm_1_1Cuda_1_1GPUFBMemory.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="2358,-512.79 2199.5,-512.79 2199.5,-492.04 2358,-492.04 2358,-512.79"/>
-<text xml:space="preserve" text-anchor="middle" x="2278.75" y="-499.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPUFBMemory</text>
+<polygon fill="white" stroke="#666666" points="2358,-534.59 2199.5,-534.59 2199.5,-513.84 2358,-513.84 2358,-534.59"/>
+<text xml:space="preserve" text-anchor="middle" x="2278.75" y="-521.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPUFBMemory</text>
 </a>
 </g>
 </g>
@@ -78,18 +78,18 @@
 <g id="edge69_Node000081_Node000002" class="edge">
 <title>Node2&#45;&gt;Node81</title>
 <g id="a_edge69_Node000081_Node000002"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1993.51,-652.9C2041.5,-654.38 2107.77,-650.57 2159.75,-625.41 2213.55,-599.37 2255.92,-537.84 2271.4,-513.05"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1993.67,-649.4 1983.54,-652.49 1993.39,-656.39 1993.67,-649.4"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1993.48,-657.66C2041.19,-658.56 2107.1,-654.47 2159.75,-631.21 2209.84,-609.08 2253.03,-557.18 2270.04,-534.79"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1993.68,-654.16 1983.59,-657.39 1993.49,-661.16 1993.68,-654.16"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="2085.5" y="-658.99" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">gpu</text>
+<text xml:space="preserve" text-anchor="start" x="2085.5" y="-663.42" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">gpu</text>
 </g>
 <!-- Node127 -->
 <g id="Node000127" class="node">
 <title>Node127</title>
 <g id="a_Node000127"><a xlink:href="classRealm_1_1Cuda_1_1GPUDynamicFBMemory.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="2379.75,-83.79 2177.75,-83.79 2177.75,-63.04 2379.75,-63.04 2379.75,-83.79"/>
-<text xml:space="preserve" text-anchor="middle" x="2278.75" y="-70.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPUDynamicFBMemory</text>
+<polygon fill="white" stroke="#666666" points="2379.75,-83.59 2177.75,-83.59 2177.75,-62.84 2379.75,-62.84 2379.75,-83.59"/>
+<text xml:space="preserve" text-anchor="middle" x="2278.75" y="-70.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPUDynamicFBMemory</text>
 </a>
 </g>
 </g>
@@ -97,18 +97,18 @@
 <g id="edge73_Node000127_Node000002" class="edge">
 <title>Node2&#45;&gt;Node127</title>
 <g id="a_edge73_Node000127_Node000002"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1935.2,-625.44C1945.7,-586.25 1973.35,-504.66 2029.25,-464.66 2077.1,-430.43 2116.66,-482.47 2159.75,-442.41 2184.22,-419.66 2168.39,-401.49 2177.75,-369.41 2210.71,-256.41 2259.64,-122.3 2273.79,-84.06"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1931.82,-624.55 1932.75,-635.1 1938.6,-626.27 1931.82,-624.55"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1935.66,-631.64C1946.74,-593.93 1975.12,-516.42 2029.25,-478.46 2077.42,-444.68 2117.33,-496.98 2159.75,-456.21 2187.59,-429.46 2167.59,-408.47 2177.75,-371.21 2208.9,-256.96 2259.09,-122.28 2273.66,-83.9"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1932.38,-630.36 1933.06,-640.93 1939.12,-632.24 1932.38,-630.36"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="2085.5" y="-470.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">gpu</text>
+<text xml:space="preserve" text-anchor="start" x="2085.5" y="-484.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">gpu</text>
 </g>
 <!-- Node128 -->
 <g id="Node000128" class="node">
 <title>Node128</title>
 <g id="a_Node000128"><a xlink:href="classRealm_1_1Cuda_1_1GPUFBIBMemory.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="2362.88,-398.79 2194.62,-398.79 2194.62,-378.04 2362.88,-378.04 2362.88,-398.79"/>
-<text xml:space="preserve" text-anchor="middle" x="2278.75" y="-385.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPUFBIBMemory</text>
+<polygon fill="white" stroke="#666666" points="2362.88,-400.59 2194.62,-400.59 2194.62,-379.84 2362.88,-379.84 2362.88,-400.59"/>
+<text xml:space="preserve" text-anchor="middle" x="2278.75" y="-387.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPUFBIBMemory</text>
 </a>
 </g>
 </g>
@@ -116,37 +116,37 @@
 <g id="edge82_Node000128_Node000002" class="edge">
 <title>Node2&#45;&gt;Node128</title>
 <g id="a_edge82_Node000128_Node000002"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1939.5,-626.62C1954.24,-596.82 1985.57,-542.5 2029.25,-514.66 2079.22,-482.82 2106.45,-513.29 2159.75,-487.41 2206.42,-464.76 2250.12,-419.58 2268.55,-399.03"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1936.47,-624.84 1935.32,-635.37 1942.79,-627.86 1936.47,-624.84"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1939.49,-632.68C1954.24,-603.28 1985.55,-549.86 2029.25,-523.46 2079.61,-493.04 2107.08,-527.43 2159.75,-501.21 2209.6,-476.4 2252.93,-423.57 2270,-400.9"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1936.53,-630.77 1935.32,-641.3 1942.83,-633.82 1936.53,-630.77"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="2085.5" y="-520.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">gpu</text>
+<text xml:space="preserve" text-anchor="start" x="2085.5" y="-529.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">gpu</text>
 </g>
 <!-- Node132 -->
 <g id="Node000132" class="node">
 <title>Node132</title>
 <g id="a_Node000132"><a xlink:href="classRealm_1_1Cuda_1_1GPUStream.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="2349,-1025.79 2208.5,-1025.79 2208.5,-1005.04 2349,-1005.04 2349,-1025.79"/>
-<text xml:space="preserve" text-anchor="middle" x="2278.75" y="-1012.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPUStream</text>
+<polygon fill="white" stroke="#666666" points="2349,-1015.59 2208.5,-1015.59 2208.5,-994.84 2349,-994.84 2349,-1015.59"/>
+<text xml:space="preserve" text-anchor="middle" x="2278.75" y="-1002.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPUStream</text>
 </a>
 </g>
 </g>
 <!-- Node2&#45;&gt;Node132 -->
-<g id="edge86_Node000132_Node000002" class="edge">
+<g id="edge87_Node000132_Node000002" class="edge">
 <title>Node2&#45;&gt;Node132</title>
-<g id="a_edge86_Node000132_Node000002"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1930.28,-669.68C1932.25,-726.02 1945.53,-875.29 2029.25,-953.41 2077.36,-998.31 2152.9,-1012.02 2208.07,-1015.59"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1933.78,-669.71 1930.04,-659.8 1926.78,-669.88 1933.78,-669.71"/>
+<g id="a_edge87_Node000132_Node000002"><a xlink:title=" ">
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1930.83,-675.23C1934.07,-729.05 1950.11,-868.15 2029.25,-941.21 2077.7,-985.94 2153.18,-1000.34 2208.25,-1004.53"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1934.33,-675.34 1930.34,-665.53 1927.34,-675.69 1934.33,-675.34"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="2085.5" y="-1016.2" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">gpu</text>
+<text xml:space="preserve" text-anchor="start" x="2085.5" y="-1004.64" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">gpu</text>
 </g>
 <!-- Node3 -->
 <g id="Node000003" class="node">
 <title>Node3</title>
 <g id="a_Node000003"><a xlink:href="structRealm_1_1Cuda_1_1GPUInfo.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="1642.75,-682.79 1518.75,-682.79 1518.75,-662.04 1642.75,-662.04 1642.75,-682.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1580.75" y="-669.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPUInfo</text>
+<polygon fill="white" stroke="#666666" points="1642.75,-687.59 1518.75,-687.59 1518.75,-666.84 1642.75,-666.84 1642.75,-687.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1580.75" y="-674.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPUInfo</text>
 </a>
 </g>
 </g>
@@ -154,18 +154,18 @@
 <g id="edge3_Node000002_Node000003" class="edge">
 <title>Node3&#45;&gt;Node2</title>
 <g id="a_edge3_Node000002_Node000003"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1654.05,-667.19C1720.36,-662.4 1816.97,-655.43 1875.98,-651.17"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1654.09,-663.68 1644.37,-667.89 1654.59,-670.66 1654.09,-663.68"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1654.05,-672.2C1720.36,-667.6 1816.97,-660.91 1875.98,-656.82"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1654.1,-668.69 1644.37,-672.87 1654.58,-675.67 1654.1,-668.69"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1750.75" y="-670.58" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">info</text>
+<text xml:space="preserve" text-anchor="start" x="1750.75" y="-675.7" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">info</text>
 </g>
 <!-- Node4 -->
 <g id="Node000004" class="node">
 <title>Node4</title>
 <g id="a_Node000004"><a xlink:href="classRealm_1_1Cuda_1_1GPUWorker.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="1650.25,-1017.79 1511.25,-1017.79 1511.25,-997.04 1650.25,-997.04 1650.25,-1017.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1580.75" y="-1004.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPUWorker</text>
+<polygon fill="white" stroke="#666666" points="1650.25,-1016.59 1511.25,-1016.59 1511.25,-995.84 1650.25,-995.84 1650.25,-1016.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1580.75" y="-1003.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPUWorker</text>
 </a>
 </g>
 </g>
@@ -173,28 +173,28 @@
 <g id="edge4_Node000002_Node000004" class="edge">
 <title>Node4&#45;&gt;Node2</title>
 <g id="a_edge4_Node000002_Node000004"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1638.39,-993.5C1693.63,-977.27 1776.71,-945.37 1828.75,-890.41 1896.43,-818.94 1920.56,-695.08 1926.44,-658.12"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1637.5,-990.12 1628.84,-996.22 1639.42,-996.85 1637.5,-990.12"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1644.29,-992.43C1699.38,-977.34 1778.47,-948.09 1828.75,-896.21 1897.26,-825.53 1920.82,-701.13 1926.51,-663.98"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1643.49,-989.02 1634.72,-994.96 1645.29,-995.79 1643.49,-989.02"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1743.62" y="-981.2" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">worker</text>
+<text xml:space="preserve" text-anchor="start" x="1743.62" y="-983.33" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">worker</text>
 </g>
 <!-- Node4&#45;&gt;Node132 -->
-<g id="edge87_Node000132_Node000004" class="edge">
+<g id="edge88_Node000132_Node000004" class="edge">
 <title>Node4&#45;&gt;Node132</title>
-<g id="a_edge87_Node000132_Node000004"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1661.48,-1016.64C1773.04,-1028.23 1982.02,-1045.15 2159.75,-1032.41 2177.5,-1031.14 2196.65,-1028.8 2214.24,-1026.26"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1662.15,-1013.19 1651.84,-1015.62 1661.42,-1020.15 1662.15,-1013.19"/>
+<g id="a_edge88_Node000132_Node000004"><a xlink:title=" ">
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1661.49,-1012.98C1773.07,-1021.37 1982.07,-1033.2 2159.75,-1021.21 2175.84,-1020.13 2193.08,-1018.22 2209.27,-1016.09"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1662.09,-1009.51 1651.86,-1012.24 1661.56,-1016.49 1662.09,-1009.51"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1912.5" y="-1043.18" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">worker</text>
+<text xml:space="preserve" text-anchor="start" x="1912.5" y="-1032.56" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">worker</text>
 </g>
 <!-- Node5 -->
 <g id="Node000005" class="node">
 <title>Node5</title>
 <g id="a_Node000005"><a xlink:href="classRealm_1_1BackgroundWorkItem.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="1360.5,-1372.79 1202,-1372.79 1202,-1352.04 1360.5,-1352.04 1360.5,-1372.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-1359.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::BackgroundWorkItem</text>
+<polygon fill="white" stroke="#666666" points="1360.5,-1404.59 1202,-1404.59 1202,-1383.84 1360.5,-1383.84 1360.5,-1404.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-1391.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::BackgroundWorkItem</text>
 </a>
 </g>
 </g>
@@ -202,8 +202,8 @@
 <g id="edge5_Node000004_Node000005" class="edge">
 <title>Node5&#45;&gt;Node4</title>
 <g id="a_edge5_Node000004_Node000005"><a xlink:title=" ">
-<path fill="none" stroke="#63b8ff" d="M1371.75,-1349.82C1406.11,-1340.98 1443.43,-1325.96 1470,-1300.41 1556.15,-1217.59 1575.28,-1060.73 1578.96,-1018.25"/>
-<polygon fill="#63b8ff" stroke="#63b8ff" points="1371.08,-1346.37 1362.18,-1352.12 1372.72,-1353.18 1371.08,-1346.37"/>
+<path fill="none" stroke="#63b8ff" d="M1346.09,-1380.23C1387.05,-1368.07 1438.32,-1346.38 1470,-1309.21 1549.85,-1215.54 1573.51,-1059.09 1578.59,-1016.95"/>
+<polygon fill="#63b8ff" stroke="#63b8ff" points="1345.23,-1376.84 1336.56,-1382.93 1347.14,-1383.57 1345.23,-1376.84"/>
 </a>
 </g>
 </g>
@@ -211,8 +211,8 @@
 <g id="Node000006" class="node">
 <title>Node6</title>
 <g id="a_Node000006"><a xlink:href="classRealm_1_1BackgroundWorkManager.html" target="_top" xlink:title=" ">
-<polygon fill="#fff0f0" stroke="red" points="999.62,-1362.79 820.88,-1362.79 820.88,-1342.04 999.62,-1342.04 999.62,-1362.79"/>
-<text xml:space="preserve" text-anchor="middle" x="910.25" y="-1349.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::BackgroundWorkManager</text>
+<polygon fill="#fff0f0" stroke="red" points="999.62,-1362.59 820.88,-1362.59 820.88,-1341.84 999.62,-1341.84 999.62,-1362.59"/>
+<text xml:space="preserve" text-anchor="middle" x="910.25" y="-1349.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::BackgroundWorkManager</text>
 </a>
 </g>
 </g>
@@ -220,28 +220,28 @@
 <g id="edge15_Node000006_Node000005" class="edge">
 <title>Node5&#45;&gt;Node6</title>
 <g id="a_edge15_Node000006_Node000005"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1199.16,-1379.13C1197.81,-1380.16 1196.5,-1381.26 1195.25,-1382.41 1176.04,-1400.15 1198.38,-1423.01 1177.25,-1438.41 1149.6,-1458.57 1051.74,-1457.37 1023.25,-1438.41 1006,-1426.93 1019.66,-1410.3 1005.25,-1395.41 990.52,-1380.2 969.4,-1369.87 950.91,-1363.16"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1200.82,-1382.22 1207.42,-1373.94 1197.09,-1376.3 1200.82,-1382.22"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1203.36,-1409.55C1200.55,-1410.97 1197.84,-1412.52 1195.25,-1414.21 1184.09,-1421.51 1189.18,-1432.25 1177.25,-1438.21 1116.03,-1468.82 1079,-1477.91 1023.25,-1438.21 1003.33,-1424.03 1022.42,-1403.62 1005.25,-1386.21 994.65,-1375.46 980.4,-1368.09 966.2,-1363.05"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1204.7,-1412.79 1212.45,-1405.57 1201.89,-1406.37 1204.7,-1412.79"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1071.75" y="-1459.33" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">work_items</text>
+<text xml:space="preserve" text-anchor="start" x="1071.75" y="-1470.93" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">work_items</text>
 </g>
 <!-- Node6&#45;&gt;Node5 -->
 <g id="edge6_Node000005_Node000006" class="edge">
 <title>Node6&#45;&gt;Node5</title>
 <g id="a_edge6_Node000005_Node000006"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M943.5,-1367.96C970.62,-1380.71 1007.43,-1397.16 1023.25,-1400.41 1090.3,-1414.17 1114.02,-1426.61 1177.25,-1400.41 1187.7,-1396.08 1185.37,-1387.92 1195.25,-1382.41 1201.87,-1378.72 1209.15,-1375.71 1216.57,-1373.26"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="945.19,-1364.89 934.65,-1363.77 942.19,-1371.21 945.19,-1364.89"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M960.08,-1366.61C975.01,-1371.86 991.19,-1378.46 1005.25,-1386.21 1014.12,-1391.11 1013.66,-1396.92 1023.25,-1400.21 1092.9,-1424.11 1179.53,-1414.71 1232.32,-1405.01"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="961.51,-1363.4 950.92,-1363.51 959.27,-1370.03 961.51,-1363.4"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1078.5" y="-1421.99" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">manager</text>
+<text xml:space="preserve" text-anchor="start" x="1078.5" y="-1421.52" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">manager</text>
 </g>
 <!-- Node90 -->
 <g id="Node000090" class="node">
 <title>Node90</title>
 <g id="a_Node000090"><a xlink:href="classRealm_1_1RuntimeImpl.html" target="_top" xlink:title=" ">
-<polygon fill="#fff0f0" stroke="red" points="1339.5,-606.79 1223,-606.79 1223,-586.04 1339.5,-586.04 1339.5,-606.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-593.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::RuntimeImpl</text>
+<polygon fill="#fff0f0" stroke="red" points="1339.5,-606.59 1223,-606.59 1223,-585.84 1339.5,-585.84 1339.5,-606.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-593.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::RuntimeImpl</text>
 </a>
 </g>
 </g>
@@ -249,19 +249,19 @@
 <g id="edge64_Node000090_Node000006" class="edge">
 <title>Node6&#45;&gt;Node90</title>
 <g id="a_edge64_Node000090_Node000006"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1003.09,-1334.72C1003.83,-1333.98 1004.55,-1333.21 1005.25,-1332.41 1040.4,-1292.18 997.07,-1139.23 1023.25,-1092.66 1064.5,-1019.29 1136.92,-1056.3 1177.25,-982.41 1196.54,-947.06 1170.16,-651.91 1195.25,-620.41 1202.22,-611.66 1212.13,-605.94 1222.73,-602.25"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1001.17,-1331.78 995.57,-1340.77 1005.56,-1337.23 1001.17,-1331.78"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1003.09,-1334.52C1003.83,-1333.78 1004.55,-1333.01 1005.25,-1332.21 1040.4,-1291.98 997.07,-1139.03 1023.25,-1092.46 1064.5,-1019.09 1136.92,-1056.1 1177.25,-982.21 1196.54,-946.86 1170.16,-651.71 1195.25,-620.21 1202.22,-611.46 1212.13,-605.74 1222.73,-602.05"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1001.17,-1331.58 995.57,-1340.57 1005.56,-1337.03 1001.17,-1331.58"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1082.25" y="-1098.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">bgwork</text>
+<text xml:space="preserve" text-anchor="start" x="1082.25" y="-1098.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">bgwork</text>
 </g>
 <!-- Node7 -->
 <g id="Node000007" class="node">
 <title>Node7</title>
 <g id="a_Node000007"><a xlink:href="structRealm_1_1BackgroundWorkManager_1_1Config.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="666.75,-1408.16 488,-1408.16 488,-1374.66 666.75,-1374.66 666.75,-1408.16"/>
-<text xml:space="preserve" text-anchor="start" x="496" y="-1394.66" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::BackgroundWorkManager</text>
-<text xml:space="preserve" text-anchor="middle" x="577.38" y="-1381.91" font-family="Helvetica,sans-Serif" font-size="10.00">::Config</text>
+<polygon fill="white" stroke="#666666" points="666.75,-1407.96 488,-1407.96 488,-1374.46 666.75,-1374.46 666.75,-1407.96"/>
+<text xml:space="preserve" text-anchor="start" x="496" y="-1394.46" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::BackgroundWorkManager</text>
+<text xml:space="preserve" text-anchor="middle" x="577.38" y="-1381.71" font-family="Helvetica,sans-Serif" font-size="10.00">::Config</text>
 </a>
 </g>
 </g>
@@ -269,18 +269,18 @@
 <g id="edge7_Node000006_Node000007" class="edge">
 <title>Node7&#45;&gt;Node6</title>
 <g id="a_edge7_Node000006_Node000007"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M678.2,-1372.58C680.4,-1372.26 682.59,-1371.96 684.75,-1371.66 729.33,-1365.63 779.16,-1361.13 820.53,-1358.01"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="677.93,-1369.08 668.57,-1374.04 678.98,-1376 677.93,-1369.08"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M678.2,-1372.38C680.4,-1372.06 682.59,-1371.76 684.75,-1371.46 729.33,-1365.43 779.16,-1360.93 820.53,-1357.81"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="677.93,-1368.88 668.57,-1373.84 678.98,-1375.8 677.93,-1368.88"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="733.5" y="-1377.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">cfg</text>
+<text xml:space="preserve" text-anchor="start" x="733.5" y="-1377.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">cfg</text>
 </g>
 <!-- Node8 -->
 <g id="Node000008" class="node">
 <title>Node8</title>
 <g id="a_Node000008"><a xlink:href="classRealm_1_1UnfairMutex.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="634.5,-654.79 520.25,-654.79 520.25,-634.04 634.5,-634.04 634.5,-654.79"/>
-<text xml:space="preserve" text-anchor="middle" x="577.38" y="-641.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::UnfairMutex</text>
+<polygon fill="white" stroke="#666666" points="634.5,-655.59 520.25,-655.59 520.25,-634.84 634.5,-634.84 634.5,-655.59"/>
+<text xml:space="preserve" text-anchor="middle" x="577.38" y="-642.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::UnfairMutex</text>
 </a>
 </g>
 </g>
@@ -288,48 +288,48 @@
 <g id="edge93_Node000001_Node000008" class="edge">
 <title>Node8&#45;&gt;Node1</title>
 <g id="a_edge93_Node000001_Node000008"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M637.5,-631.23C768.96,-603.7 1095.35,-545.24 1367.25,-577.41 1431.3,-584.99 1503.99,-604.99 1545.6,-617.58"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="637.05,-627.75 627.99,-633.24 638.5,-634.59 637.05,-627.75"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M634.19,-631.87C763.54,-602.81 1093.64,-539.33 1367.25,-577.21 1434.65,-586.55 1510.74,-611.78 1551.07,-626.38"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="633.49,-628.44 624.51,-634.07 635.04,-635.27 633.49,-628.44"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1084.5" y="-581.12" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">mutex</text>
+<text xml:space="preserve" text-anchor="start" x="1084.5" y="-578.08" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">mutex</text>
 </g>
 <!-- Node8&#45;&gt;Node2 -->
 <g id="edge92_Node000002_Node000008" class="edge">
 <title>Node8&#45;&gt;Node2</title>
 <g id="a_edge92_Node000002_Node000008"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M611.07,-659.86C631.75,-668.99 659.29,-679.98 684.75,-686.41 769.72,-707.88 1394.05,-804.14 1470,-760.41 1483.81,-752.46 1474.71,-738.19 1488,-729.41 1551.66,-687.37 1754.88,-706.5 1828.75,-687.41 1856.27,-680.3 1886.35,-667.4 1906.09,-658.17"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="612.58,-656.7 602.02,-655.78 609.7,-663.08 612.58,-656.7"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M611.07,-660.68C631.75,-669.81 659.29,-680.81 684.75,-687.21 769.73,-708.6 1392.38,-800.88 1470,-760.21 1482.45,-753.69 1475.97,-741.49 1488,-734.21 1553.28,-694.73 1754.8,-710.98 1828.75,-692.21 1855.85,-685.34 1885.51,-673 1905.28,-664.04"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="612.57,-657.52 602.02,-656.59 609.69,-663.9 612.57,-657.52"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1251.25" y="-777.74" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">alloc_mutex</text>
+<text xml:space="preserve" text-anchor="start" x="1251.25" y="-776.54" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">alloc_mutex</text>
 </g>
 <!-- Node8&#45;&gt;Node4 -->
 <g id="edge18_Node000004_Node000008" class="edge">
 <title>Node8&#45;&gt;Node4</title>
 <g id="a_edge18_Node000004_Node000008"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M604.96,-661.72C624.68,-675.85 650.8,-697.5 666.75,-722.41 681.76,-745.86 667.77,-760.35 684.75,-782.41 726.25,-836.32 753.5,-833.87 815.25,-862.41 903.54,-903.22 928.48,-908.55 1023.25,-930.41 1114.72,-951.52 1383.29,-984.42 1510.9,-999.45"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="607.05,-658.91 596.84,-656.09 603.06,-664.66 607.05,-658.91"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M605.32,-662.47C624.99,-676.38 650.9,-697.63 666.75,-722.21 681.84,-745.61 667.77,-760.15 684.75,-782.21 726.25,-836.12 753.43,-833.8 815.25,-862.21 903.5,-902.77 928.57,-907.59 1023.25,-929.21 1114.77,-950.12 1383.32,-983.12 1510.91,-998.21"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="607.43,-659.68 597.2,-656.92 603.48,-665.46 607.43,-659.68"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1090.12" y="-962.51" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">lock</text>
+<text xml:space="preserve" text-anchor="start" x="1090.12" y="-961.19" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">lock</text>
 </g>
 <!-- Node8&#45;&gt;Node6 -->
 <g id="edge8_Node000006_Node000008" class="edge">
 <title>Node8&#45;&gt;Node6</title>
 <g id="a_edge8_Node000006_Node000008"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M596.84,-663.34C618.17,-686.58 652.2,-728.27 666.75,-771.41 681.72,-815.78 657.13,-1154.61 684.75,-1192.41 716.17,-1235.41 762.95,-1192.93 797.25,-1233.66 825.98,-1267.79 784.17,-1300.41 815.25,-1332.41 818.74,-1336 822.7,-1339.03 826.97,-1341.57"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="599.53,-661.09 590.13,-656.2 594.43,-665.88 599.53,-661.09"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M596.84,-663.96C618.17,-686.99 652.19,-728.33 666.75,-771.21 681.8,-815.55 657.13,-1154.41 684.75,-1192.21 716.17,-1235.21 762.95,-1192.72 797.25,-1233.46 825.98,-1267.59 784.17,-1300.21 815.25,-1332.21 818.74,-1335.8 822.7,-1338.83 826.97,-1341.37"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="599.56,-661.73 590.13,-656.89 594.48,-666.55 599.56,-661.73"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="725.25" y="-1239.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">mutex</text>
+<text xml:space="preserve" text-anchor="start" x="725.25" y="-1239.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">mutex</text>
 </g>
 <!-- Node18 -->
 <g id="Node000018" class="node">
 <title>Node18</title>
 <g id="a_Node000018"><a xlink:href="classRealm_1_1UnfairCondVar.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="972.25,-684.79 848.25,-684.79 848.25,-664.04 972.25,-664.04 972.25,-684.79"/>
-<text xml:space="preserve" text-anchor="middle" x="910.25" y="-671.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::UnfairCondVar</text>
+<polygon fill="white" stroke="#666666" points="972.25,-685.59 848.25,-685.59 848.25,-664.84 972.25,-664.84 972.25,-685.59"/>
+<text xml:space="preserve" text-anchor="middle" x="910.25" y="-672.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::UnfairCondVar</text>
 </a>
 </g>
 </g>
@@ -337,18 +337,18 @@
 <g id="edge21_Node000018_Node000008" class="edge">
 <title>Node8&#45;&gt;Node18</title>
 <g id="a_edge21_Node000018_Node000008"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M645.99,-650.54C705.25,-655.92 790.62,-663.66 847.93,-668.85"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="646.66,-647.09 636.39,-649.67 646.03,-654.06 646.66,-647.09"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M645.99,-651.34C705.25,-656.72 790.62,-664.46 847.93,-669.65"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="646.66,-647.89 636.39,-650.47 646.03,-654.86 646.66,-647.89"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="725.25" y="-670.1" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">mutex</text>
+<text xml:space="preserve" text-anchor="start" x="725.25" y="-670.9" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">mutex</text>
 </g>
 <!-- Node22 -->
 <g id="Node000022" class="node">
 <title>Node22</title>
 <g id="a_Node000022"><a xlink:href="classRealm_1_1Thread.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="1324.88,-1324.79 1237.62,-1324.79 1237.62,-1304.04 1324.88,-1304.04 1324.88,-1324.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-1311.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Thread</text>
+<polygon fill="white" stroke="#666666" points="1324.88,-1357.59 1237.62,-1357.59 1237.62,-1336.84 1324.88,-1336.84 1324.88,-1357.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-1344.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Thread</text>
 </a>
 </g>
 </g>
@@ -356,18 +356,18 @@
 <g id="edge32_Node000022_Node000008" class="edge">
 <title>Node8&#45;&gt;Node22</title>
 <g id="a_edge32_Node000022_Node000008"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M607.55,-661.28C628.08,-674.91 654.07,-696.12 666.75,-722.41 700.96,-793.37 648.93,-1006.26 684.75,-1076.41 718.6,-1142.72 751.12,-1143.6 815.25,-1181.41 901.28,-1232.13 927.45,-1238.21 1023.25,-1266.41 1097.05,-1288.14 1185.79,-1302.14 1237.33,-1309.12"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="609.59,-658.43 599.27,-656.02 605.84,-664.34 609.59,-658.43"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M607.91,-662.02C628.38,-675.43 654.14,-696.26 666.75,-722.21 701.18,-793.06 648.93,-1006.06 684.75,-1076.21 718.6,-1142.51 751.12,-1143.4 815.25,-1181.21 901.28,-1231.93 927.74,-1237.04 1023.25,-1266.21 1090.11,-1286.63 1118.62,-1260.15 1177.25,-1298.21 1188.73,-1305.67 1184.04,-1315.36 1195.25,-1323.21 1207.56,-1331.83 1222.9,-1337.37 1237.15,-1340.92"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="609.99,-659.19 599.65,-656.84 606.27,-665.12 609.99,-659.19"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="877.25" y="-1267.3" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">signal_mutex</text>
+<text xml:space="preserve" text-anchor="start" x="877.25" y="-1266.93" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">signal_mutex</text>
 </g>
 <!-- Node82 -->
 <g id="Node000082" class="node">
 <title>Node82</title>
 <g id="a_Node000082"><a xlink:href="classRealm_1_1LocalManagedMemory.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="2011.25,-425.79 1846.75,-425.79 1846.75,-405.04 2011.25,-405.04 2011.25,-425.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1929" y="-412.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::LocalManagedMemory</text>
+<polygon fill="white" stroke="#666666" points="2011.25,-431.59 1846.75,-431.59 1846.75,-410.84 2011.25,-410.84 2011.25,-431.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1929" y="-418.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::LocalManagedMemory</text>
 </a>
 </g>
 </g>
@@ -375,18 +375,18 @@
 <g id="edge66_Node000082_Node000008" class="edge">
 <title>Node8&#45;&gt;Node82</title>
 <g id="a_edge66_Node000082_Node000008"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M590.37,-624.06C607.55,-596.89 641.89,-549.54 684.75,-526.41 954.67,-380.77 1064.78,-475.18 1367.25,-424.41 1421.13,-415.37 1433.61,-406.55 1488,-401.41 1612.6,-389.65 1757.82,-398.66 1846.31,-406.69"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="587.49,-622.06 585.24,-632.41 593.45,-625.72 587.49,-622.06"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M590.37,-624.86C607.55,-597.69 641.89,-550.34 684.75,-527.21 954.67,-381.57 1063.82,-469.88 1367.25,-425.21 1420.93,-417.31 1433.89,-411.22 1488,-407.21 1612.81,-397.96 1757.98,-406.27 1846.39,-413.46"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="587.49,-622.86 585.24,-633.21 593.45,-626.52 587.49,-622.86"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1241.5" y="-447.04" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">allocator_mutex</text>
+<text xml:space="preserve" text-anchor="start" x="1241.5" y="-445.43" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">allocator_mutex</text>
 </g>
 <!-- Node83 -->
 <g id="Node000083" class="node">
 <title>Node83</title>
 <g id="a_Node000083"><a xlink:href="classRealm_1_1MemoryImpl.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="1638.62,-354.79 1522.88,-354.79 1522.88,-334.04 1638.62,-334.04 1638.62,-354.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1580.75" y="-341.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::MemoryImpl</text>
+<polygon fill="white" stroke="#666666" points="1638.62,-360.59 1522.88,-360.59 1522.88,-339.84 1638.62,-339.84 1638.62,-360.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1580.75" y="-347.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::MemoryImpl</text>
 </a>
 </g>
 </g>
@@ -394,38 +394,38 @@
 <g id="edge57_Node000083_Node000008" class="edge">
 <title>Node8&#45;&gt;Node83</title>
 <g id="a_edge57_Node000083_Node000008"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M582.88,-622.84C592.89,-580.89 621.33,-488.91 684.75,-448.41 940.92,-284.85 1068.23,-459.86 1367.25,-405.41 1422.47,-395.36 1434,-383.74 1488,-368.41 1503.84,-363.92 1521.3,-359.27 1536.71,-355.28"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="579.5,-621.92 580.72,-632.44 586.33,-623.45 579.5,-621.92"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M582.88,-623.63C592.89,-581.69 621.33,-489.71 684.75,-449.21 940.92,-285.65 1067.25,-454.93 1367.25,-406.21 1422.05,-397.31 1434.31,-388.35 1488,-374.21 1504.4,-369.89 1522.46,-365.17 1538.18,-361.06"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="579.5,-622.72 580.72,-633.24 586.33,-624.25 579.5,-622.72"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1047.75" y="-418.63" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">instance_map_mutex</text>
+<text xml:space="preserve" text-anchor="start" x="1047.75" y="-417.03" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">instance_map_mutex</text>
 </g>
 <!-- Node8&#45;&gt;Node90 -->
 <g id="edge61_Node000090_Node000008" class="edge">
 <title>Node8&#45;&gt;Node90</title>
 <g id="a_edge61_Node000090_Node000008"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M646.12,-639.78C783.83,-630.36 1094.25,-609.13 1222.81,-600.34"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="646.17,-636.27 636.43,-640.44 646.65,-643.25 646.17,-636.27"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M646.12,-640.48C783.83,-630.87 1094.25,-609.2 1222.81,-600.22"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="646.16,-636.97 636.43,-641.16 646.65,-643.95 646.16,-636.97"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="868.25" y="-633.77" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">shutdown_mutex</text>
+<text xml:space="preserve" text-anchor="start" x="868.25" y="-634.21" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">shutdown_mutex</text>
 </g>
 <!-- Node8&#45;&gt;Node127 -->
 <g id="edge74_Node000127_Node000008" class="edge">
 <title>Node8&#45;&gt;Node127</title>
 <g id="a_edge74_Node000127_Node000008"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M578.99,-622.51C581.83,-563.6 597.57,-400 684.75,-307.41 727.33,-262.19 756.71,-278.18 815.25,-257.41 906.91,-224.89 929.29,-214.52 1023.25,-189.41 1098.7,-169.25 1118.77,-169.25 1195.25,-153.41 1325.31,-126.47 1356.04,-108.49 1488,-93.41 1734.47,-65.26 2026.9,-66.9 2177.31,-70.3"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="575.51,-622.07 578.61,-632.2 582.5,-622.35 575.51,-622.07"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M578.99,-623.31C581.83,-564.4 597.57,-400.8 684.75,-308.21 727.33,-262.99 756.71,-278.98 815.25,-258.21 906.91,-225.69 929.29,-215.32 1023.25,-190.21 1098.7,-170.05 1118.77,-170.05 1195.25,-154.21 1325.31,-127.27 1356.05,-109.37 1488,-94.21 1734.46,-65.9 2026.9,-67.11 2177.31,-70.26"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="575.51,-622.87 578.61,-633 582.5,-623.15 575.51,-622.87"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1411.88" y="-115.18" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">mutex</text>
+<text xml:space="preserve" text-anchor="start" x="1411.88" y="-116.01" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">mutex</text>
 </g>
 <!-- Node129 -->
 <g id="Node000129" class="node">
 <title>Node129</title>
 <g id="a_Node000129"><a xlink:href="classRealm_1_1IBMemory.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="1980.88,-258.79 1877.12,-258.79 1877.12,-238.04 1980.88,-238.04 1980.88,-258.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1929" y="-245.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::IBMemory</text>
+<polygon fill="white" stroke="#666666" points="1980.88,-258.59 1877.12,-258.59 1877.12,-237.84 1980.88,-237.84 1980.88,-258.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1929" y="-245.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::IBMemory</text>
 </a>
 </g>
 </g>
@@ -433,28 +433,28 @@
 <g id="edge79_Node000129_Node000008" class="edge">
 <title>Node8&#45;&gt;Node129</title>
 <g id="a_edge79_Node000129_Node000008"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M581.77,-622.35C590.32,-573.95 617.1,-457.45 684.75,-390.41 852.68,-224 979.88,-319.56 1177.25,-189.41 1186.63,-183.23 1184.85,-175.93 1195.25,-171.66 1265.98,-142.66 1290.92,-167.4 1367.25,-171.66 1573.32,-183.18 1625.66,-186.62 1828.75,-223.41 1849.21,-227.12 1871.7,-232.66 1890.09,-237.58"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="578.33,-621.68 580.15,-632.12 585.24,-622.82 578.33,-621.68"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M581.77,-623.15C590.32,-574.75 617.1,-458.24 684.75,-391.21 852.68,-224.8 979.88,-320.36 1177.25,-190.21 1186.63,-184.03 1184.85,-176.73 1195.25,-172.46 1265.98,-143.46 1290.92,-168.28 1367.25,-172.46 1573.29,-183.76 1625.67,-186.65 1828.75,-223.21 1849.21,-226.9 1871.7,-232.43 1890.09,-237.36"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="578.33,-622.48 580.15,-632.91 585.24,-623.62 578.33,-622.48"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1265.5" y="-177.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">mutex</text>
+<text xml:space="preserve" text-anchor="start" x="1265.5" y="-178.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">mutex</text>
 </g>
 <!-- Node8&#45;&gt;Node132 -->
-<g id="edge88_Node000132_Node000008" class="edge">
+<g id="edge89_Node000132_Node000008" class="edge">
 <title>Node8&#45;&gt;Node132</title>
-<g id="a_edge88_Node000132_Node000008"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M605.98,-661.22C626.18,-675.05 652.46,-696.55 666.75,-722.41 690.71,-765.77 667.39,-786.02 684.75,-832.41 723.39,-935.68 721.47,-985.41 815.25,-1043.41 952.65,-1128.39 1029,-1012.2 1177.25,-1076.41 1187.07,-1080.67 1185.35,-1088.35 1195.25,-1092.41 1273.47,-1124.53 1300.72,-1100.19 1385.25,-1102.41 1730.19,-1111.48 1819.99,-1108.63 2159.75,-1048.41 2189.28,-1043.18 2222.08,-1033.7 2245.59,-1026.24"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="608.17,-658.47 597.89,-655.89 604.32,-664.32 608.17,-658.47"/>
+<g id="a_edge89_Node000132_Node000008"><a xlink:title=" ">
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M606.61,-662.15C626.72,-675.78 652.6,-696.81 666.75,-722.21 690.85,-765.49 667.39,-785.81 684.75,-832.21 723.39,-935.48 721.47,-985.21 815.25,-1043.21 952.65,-1128.19 1029,-1012 1177.25,-1076.21 1187.07,-1080.47 1185.34,-1088.17 1195.25,-1092.21 1273.54,-1124.12 1300.73,-1099.21 1385.25,-1101.21 1730.55,-1109.39 1819.85,-1098.6 2159.75,-1037.21 2188.58,-1032.01 2220.61,-1023.11 2244.02,-1016.02"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="608.56,-659.24 598.27,-656.72 604.74,-665.11 608.56,-659.24"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1411.88" y="-1110.7" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">mutex</text>
+<text xml:space="preserve" text-anchor="start" x="1411.88" y="-1109.13" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">mutex</text>
 </g>
 <!-- Node133 -->
 <g id="Node000133" class="node">
 <title>Node133</title>
 <g id="a_Node000133"><a xlink:href="classRealm_1_1Cuda_1_1GPUEventPool.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="1177.25,-554.79 1023.25,-554.79 1023.25,-534.04 1177.25,-534.04 1177.25,-554.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1100.25" y="-541.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPUEventPool</text>
+<polygon fill="white" stroke="#666666" points="1177.25,-555.59 1023.25,-555.59 1023.25,-534.84 1177.25,-534.84 1177.25,-555.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1100.25" y="-542.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPUEventPool</text>
 </a>
 </g>
 </g>
@@ -462,18 +462,18 @@
 <g id="edge91_Node000133_Node000008" class="edge">
 <title>Node8&#45;&gt;Node133</title>
 <g id="a_edge91_Node000133_Node000008"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M592.06,-624.53C610.05,-600.33 644.2,-560.72 684.75,-544.66 744.13,-521.16 920.44,-530.13 1022.98,-537.84"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="589.45,-622.16 586.45,-632.32 595.13,-626.25 589.45,-622.16"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M592.06,-625.33C610.05,-601.13 644.2,-561.51 684.75,-545.46 744.13,-521.95 920.44,-530.93 1022.98,-538.64"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="589.45,-622.96 586.45,-633.12 595.13,-627.05 589.45,-622.96"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="725.25" y="-550.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">mutex</text>
+<text xml:space="preserve" text-anchor="start" x="725.25" y="-551.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">mutex</text>
 </g>
 <!-- Node9 -->
 <g id="Node000009" class="node">
 <title>Node9</title>
 <g id="a_Node000009"><a xlink:href="classRealm_1_1noncopyable.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="396.88,-472.79 281.12,-472.79 281.12,-452.04 396.88,-452.04 396.88,-472.79"/>
-<text xml:space="preserve" text-anchor="middle" x="339" y="-459.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::noncopyable</text>
+<polygon fill="white" stroke="#666666" points="396.88,-487.59 281.12,-487.59 281.12,-466.84 396.88,-466.84 396.88,-487.59"/>
+<text xml:space="preserve" text-anchor="middle" x="339" y="-474.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::noncopyable</text>
 </a>
 </g>
 </g>
@@ -481,8 +481,8 @@
 <g id="edge9_Node000008_Node000009" class="edge">
 <title>Node9&#45;&gt;Node8</title>
 <g id="a_edge9_Node000008_Node000009"><a xlink:title=" ">
-<path fill="none" stroke="#63b8ff" d="M363.19,-480.27C411.8,-517.7 523.13,-603.42 562.37,-633.63"/>
-<polygon fill="#63b8ff" stroke="#63b8ff" points="365.34,-477.5 355.28,-474.18 361.07,-483.05 365.34,-477.5"/>
+<path fill="none" stroke="#63b8ff" d="M364.33,-494.51C413.11,-529.17 521.56,-606.25 561.36,-634.54"/>
+<polygon fill="#63b8ff" stroke="#63b8ff" points="366.56,-491.79 356.38,-488.85 362.5,-497.5 366.56,-491.79"/>
 </a>
 </g>
 </g>
@@ -490,8 +490,8 @@
 <g id="edge20_Node000018_Node000009" class="edge">
 <title>Node9&#45;&gt;Node18</title>
 <g id="a_edge20_Node000018_Node000009"><a xlink:title=" ">
-<path fill="none" stroke="#63b8ff" d="M405.05,-449.81C504.39,-434.7 693.29,-422.98 797.25,-526.41 836.73,-565.69 778.01,-609.01 815.25,-650.41 823.81,-659.93 835.57,-665.91 847.88,-669.62"/>
-<polygon fill="#63b8ff" stroke="#63b8ff" points="404.8,-446.3 395.47,-451.32 405.9,-453.22 404.8,-446.3"/>
+<path fill="none" stroke="#63b8ff" d="M395.52,-464.1C491.55,-445.05 688.76,-422.48 797.25,-527.21 837.32,-565.89 778.01,-609.81 815.25,-651.21 823.81,-660.73 835.57,-666.71 847.88,-670.42"/>
+<polygon fill="#63b8ff" stroke="#63b8ff" points="394.9,-460.65 385.81,-466.09 396.31,-467.51 394.9,-460.65"/>
 </a>
 </g>
 </g>
@@ -499,8 +499,8 @@
 <g id="Node000010" class="node">
 <title>Node10</title>
 <g id="a_Node000010"><a xlink:href="classRealm_1_1atomic.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="413.75,-1330.79 264.25,-1330.79 264.25,-1310.04 413.75,-1310.04 413.75,-1330.79"/>
-<text xml:space="preserve" text-anchor="middle" x="339" y="-1317.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::atomic&lt; uint32_t &gt;</text>
+<polygon fill="white" stroke="#666666" points="413.75,-1330.59 264.25,-1330.59 264.25,-1309.84 413.75,-1309.84 413.75,-1330.59"/>
+<text xml:space="preserve" text-anchor="middle" x="339" y="-1317.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::atomic&lt; uint32_t &gt;</text>
 </a>
 </g>
 </g>
@@ -508,28 +508,28 @@
 <g id="edge16_Node000006_Node000010" class="edge">
 <title>Node10&#45;&gt;Node6</title>
 <g id="a_edge16_Node000006_Node000010"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M425.46,-1325.22C531.89,-1331.2 712.82,-1341.37 820.68,-1347.43"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="425.82,-1321.73 415.64,-1324.66 425.43,-1328.72 425.82,-1321.73"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M425.46,-1325.02C531.89,-1331 712.82,-1341.17 820.68,-1347.23"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="425.82,-1321.53 415.64,-1324.46 425.43,-1328.52 425.82,-1321.53"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="545.88" y="-1344.79" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">worker_state</text>
+<text xml:space="preserve" text-anchor="start" x="545.88" y="-1344.59" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">worker_state</text>
 </g>
 <!-- Node10&#45;&gt;Node8 -->
 <g id="edge10_Node000008_Node000010" class="edge">
 <title>Node10&#45;&gt;Node8</title>
 <g id="a_edge10_Node000008_Node000010"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M343.12,-1298.55C354.52,-1222.67 398.02,-964.73 488,-771.41 509.88,-724.41 549,-676.1 566.93,-655.16"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="339.67,-1297.95 341.68,-1308.35 346.6,-1298.96 339.67,-1297.95"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M343.09,-1298.34C354.41,-1222.42 397.66,-964.36 488,-771.21 509.85,-724.5 548.98,-676.61 566.92,-655.86"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="339.64,-1297.74 341.67,-1308.14 346.57,-1298.75 339.64,-1297.74"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="438.5" y="-907.81" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">state</text>
+<text xml:space="preserve" text-anchor="start" x="438.5" y="-907.54" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">state</text>
 </g>
 <!-- Node11 -->
 <g id="Node000011" class="node">
 <title>Node11</title>
 <g id="a_Node000011"><a xlink:href="classRealm_1_1DoorbellList.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="395,-803.79 283,-803.79 283,-783.04 395,-783.04 395,-803.79"/>
-<text xml:space="preserve" text-anchor="middle" x="339" y="-790.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::DoorbellList</text>
+<polygon fill="white" stroke="#666666" points="395,-803.59 283,-803.59 283,-782.84 395,-782.84 395,-803.59"/>
+<text xml:space="preserve" text-anchor="middle" x="339" y="-790.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::DoorbellList</text>
 </a>
 </g>
 </g>
@@ -537,38 +537,38 @@
 <g id="edge17_Node000006_Node000011" class="edge">
 <title>Node11&#45;&gt;Node6</title>
 <g id="a_edge17_Node000006_Node000011"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M340.51,-815.05C343.38,-886.52 362.41,-1117.42 488,-1239.41 542.23,-1292.09 741.68,-1315.01 815.25,-1332.41 828.56,-1335.56 842.99,-1338.75 856.46,-1341.62"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="344.02,-815.35 340.19,-805.47 337.02,-815.58 344.02,-815.35"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M340.71,-815.48C344.19,-887.07 364.91,-1113.74 488,-1235.21 537.77,-1284.33 734.11,-1323.35 840.26,-1341.37"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="344.2,-815.34 340.3,-805.49 337.21,-815.62 344.2,-815.34"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="561.25" y="-1310.06" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">db_list</text>
+<text xml:space="preserve" text-anchor="start" x="561.25" y="-1312.13" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">db_list</text>
 </g>
 <!-- Node11&#45;&gt;Node8 -->
 <g id="edge11_Node000008_Node000011" class="edge">
 <title>Node11&#45;&gt;Node8</title>
 <g id="a_edge11_Node000008_Node000011"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M366.57,-776.66C415.47,-745.84 518.43,-680.94 559.21,-655.23"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="364.87,-773.6 358.28,-781.89 368.61,-779.52 364.87,-773.6"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M366.57,-776.58C415.47,-745.96 518.43,-681.49 559.21,-655.96"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="364.9,-773.49 358.28,-781.77 368.62,-779.42 364.9,-773.49"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="434.75" y="-738.51" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">db_list</text>
+<text xml:space="preserve" text-anchor="start" x="434.75" y="-738.72" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">db_list</text>
 </g>
 <!-- Node11&#45;&gt;Node18 -->
 <g id="edge22_Node000018_Node000011" class="edge">
 <title>Node11&#45;&gt;Node18</title>
 <g id="a_edge22_Node000018_Node000011"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M403.01,-780.24C516.43,-756.53 752.84,-707.11 857.49,-685.23"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="402.33,-776.81 393.25,-782.28 403.76,-783.66 402.33,-776.81"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M403.53,-780.04C517.04,-756.51 752.56,-707.69 857.2,-686"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="402.84,-776.61 393.76,-782.07 404.26,-783.47 402.84,-776.61"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="561.25" y="-767.03" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">db_list</text>
+<text xml:space="preserve" text-anchor="start" x="561.25" y="-767.11" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">db_list</text>
 </g>
 <!-- Node12 -->
 <g id="Node000012" class="node">
 <title>Node12</title>
 <g id="a_Node000012"><a xlink:href="classRealm_1_1atomic.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="151,-803.79 0,-803.79 0,-783.04 151,-783.04 151,-803.79"/>
-<text xml:space="preserve" text-anchor="middle" x="75.5" y="-790.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::atomic&lt; uintptr_t &gt;</text>
+<polygon fill="white" stroke="#666666" points="151,-803.59 0,-803.59 0,-782.84 151,-782.84 151,-803.59"/>
+<text xml:space="preserve" text-anchor="middle" x="75.5" y="-790.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::atomic&lt; uintptr_t &gt;</text>
 </a>
 </g>
 </g>
@@ -576,48 +576,50 @@
 <g id="edge12_Node000011_Node000012" class="edge">
 <title>Node12&#45;&gt;Node11</title>
 <g id="a_edge12_Node000011_Node000012"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M162.91,-793.41C202.33,-793.41 247.85,-793.41 282.59,-793.41"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="162.95,-789.91 152.95,-793.41 162.95,-796.91 162.95,-789.91"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M162.91,-793.21C202.33,-793.21 247.85,-793.21 282.59,-793.21"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="162.95,-789.71 152.95,-793.21 162.95,-796.71 162.95,-789.71"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="172" y="-799.66" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">head_or_count</text>
+<text xml:space="preserve" text-anchor="start" x="172" y="-799.46" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">head_or_count</text>
 </g>
 <!-- Node13 -->
 <g id="Node000013" class="node">
 <title>Node13</title>
 <g id="a_Node000013"><a xlink:href="classRealm_1_1atomic.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="654.38,-1230.79 500.38,-1230.79 500.38,-1210.04 654.38,-1210.04 654.38,-1230.79"/>
-<text xml:space="preserve" text-anchor="middle" x="577.38" y="-1217.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::atomic&lt; unsigned &gt;</text>
+<polygon fill="white" stroke="#666666" points="654.38,-1226.59 500.38,-1226.59 500.38,-1205.84 654.38,-1205.84 654.38,-1226.59"/>
+<text xml:space="preserve" text-anchor="middle" x="577.38" y="-1213.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::atomic&lt; unsigned &gt;</text>
 </a>
 </g>
 </g>
 <!-- Node13&#45;&gt;Node2 -->
-<g id="edge89_Node000002_Node000013" class="edge">
+<g id="edge85_Node000002_Node000013" class="edge">
 <title>Node13&#45;&gt;Node2</title>
-<g id="a_edge89_Node000002_Node000013"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M628.5,-1207.2C674.85,-1197.78 744.34,-1190.96 797.25,-1217.41 809.18,-1223.38 803.32,-1235.45 815.25,-1241.41 959.15,-1313.36 1016.54,-1249.01 1177.25,-1241.41 1261.98,-1237.41 1285.61,-1246.44 1367.25,-1223.41 1422.2,-1207.91 1792.15,-1041.23 1828.75,-997.41 1918.84,-889.56 1927.3,-704.79 1927.97,-658.28"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="628.05,-1203.72 619.01,-1209.25 629.53,-1210.56 628.05,-1203.72"/>
+<g id="a_edge85_Node000002_Node000013"><a xlink:title=" ">
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M633.86,-1203.38C680.11,-1195.65 746.39,-1191.64 797.25,-1217.21 809.16,-1223.2 803.32,-1235.25 815.25,-1241.21 959.15,-1313.16 1016.54,-1248.81 1177.25,-1241.21 1261.98,-1237.21 1285.55,-1246.02 1367.25,-1223.21 1422.1,-1207.9 1792.08,-1043.78 1828.75,-1000.21 1918.52,-893.55 1927.22,-710.17 1927.96,-664"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="633.28,-1199.93 624.05,-1205.15 634.51,-1206.82 633.28,-1199.93"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1237.38" y="-1263.7" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">next_d2d_stream</text>
-<text xml:space="preserve" text-anchor="start" x="1237.38" y="-1246.95" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">next_task_stream</text>
+<text xml:space="preserve" text-anchor="start" x="1237.38" y="-1297" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">next_d2d_stream</text>
+<text xml:space="preserve" text-anchor="start" x="1237.38" y="-1280.25" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">next_d2h_stream</text>
+<text xml:space="preserve" text-anchor="start" x="1237.38" y="-1263.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">next_h2d_stream</text>
+<text xml:space="preserve" text-anchor="start" x="1237.38" y="-1246.75" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">next_task_stream</text>
 </g>
 <!-- Node13&#45;&gt;Node6 -->
 <g id="edge13_Node000006_Node000013" class="edge">
 <title>Node13&#45;&gt;Node6</title>
 <g id="a_edge13_Node000006_Node000013"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M617.8,-1235.04C637.69,-1242.09 662.31,-1250.32 684.75,-1256.41 734.02,-1269.79 758.96,-1245.89 797.25,-1279.66 815.83,-1296.05 796.72,-1315.97 815.25,-1332.41 819.37,-1336.07 823.99,-1339.11 828.91,-1341.64"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="619,-1231.75 608.4,-1231.67 616.63,-1238.34 619,-1231.75"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M614.19,-1231.28C634.6,-1239.46 660.81,-1249.28 684.75,-1256.21 733.79,-1270.41 758.96,-1245.69 797.25,-1279.46 815.83,-1295.85 796.72,-1315.77 815.25,-1332.21 819.37,-1335.87 823.99,-1338.91 828.91,-1341.44"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="615.78,-1228.14 605.19,-1227.62 613.14,-1234.63 615.78,-1228.14"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="699" y="-1285.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">num_work_items</text>
+<text xml:space="preserve" text-anchor="start" x="699" y="-1285.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">num_work_items</text>
 </g>
 <!-- Node15 -->
 <g id="Node000015" class="node">
 <title>Node15</title>
 <g id="a_Node000015"><a xlink:href="classRealm_1_1atomic.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="638.62,-1472.79 516.12,-1472.79 516.12,-1452.04 638.62,-1452.04 638.62,-1472.79"/>
-<text xml:space="preserve" text-anchor="middle" x="577.38" y="-1459.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::atomic&lt; int &gt;</text>
+<polygon fill="white" stroke="#666666" points="638.62,-1472.59 516.12,-1472.59 516.12,-1451.84 638.62,-1451.84 638.62,-1472.59"/>
+<text xml:space="preserve" text-anchor="middle" x="577.38" y="-1459.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::atomic&lt; int &gt;</text>
 </a>
 </g>
 </g>
@@ -625,28 +627,28 @@
 <g id="edge14_Node000006_Node000015" class="edge">
 <title>Node15&#45;&gt;Node6</title>
 <g id="a_edge14_Node000006_Node000015"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M608.38,-1446.44C629.3,-1435.87 658.12,-1422.39 684.75,-1413.66 733.27,-1397.76 747.98,-1403.81 797.25,-1390.41 825.98,-1382.6 858.1,-1371.45 880.54,-1363.24"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="606.86,-1443.29 599.57,-1450.98 610.06,-1449.52 606.86,-1443.29"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M608.38,-1446.24C629.3,-1435.67 658.12,-1422.19 684.75,-1413.46 733.27,-1397.56 747.98,-1403.61 797.25,-1390.21 825.98,-1382.4 858.1,-1371.25 880.54,-1363.04"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="606.86,-1443.09 599.57,-1450.78 610.06,-1449.32 606.86,-1443.09"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="687.75" y="-1419.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">work_item_usecounts</text>
+<text xml:space="preserve" text-anchor="start" x="687.75" y="-1419.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">work_item_usecounts</text>
 </g>
 <!-- Node15&#45;&gt;Node22 -->
 <g id="edge31_Node000022_Node000015" class="edge">
 <title>Node15&#45;&gt;Node22</title>
 <g id="a_edge31_Node000022_Node000015"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M649.92,-1455.33C692.9,-1450.4 748.53,-1442.83 797.25,-1432.41 891.46,-1412.26 916.37,-1408.59 1005.25,-1371.41 1013.69,-1367.88 1014.63,-1364.49 1023.25,-1361.41 1088.75,-1337.99 1108.82,-1345.94 1177.25,-1333.41 1196.92,-1329.81 1218.71,-1325.79 1237.16,-1322.39"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="649.76,-1451.83 640.22,-1456.42 650.55,-1458.78 649.76,-1451.83"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M649.92,-1455.13C692.9,-1450.2 748.53,-1442.63 797.25,-1432.21 891.46,-1412.06 916.37,-1408.39 1005.25,-1371.21 1013.69,-1367.68 1014.46,-1363.75 1023.25,-1361.21 1096.24,-1340.16 1185.62,-1340.9 1237.44,-1343.76"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="649.76,-1451.63 640.22,-1456.22 650.55,-1458.58 649.76,-1451.63"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="879.5" y="-1434.24" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">signal_count</text>
+<text xml:space="preserve" text-anchor="start" x="879.5" y="-1434.04" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">signal_count</text>
 </g>
 <!-- Node25 -->
 <g id="Node000025" class="node">
 <title>Node25</title>
 <g id="a_Node000025"><a xlink:href="classRealm_1_1Operation.html" target="_top" xlink:title=" ">
-<polygon fill="#fff0f0" stroke="red" points="961,-1484.79 859.5,-1484.79 859.5,-1464.04 961,-1464.04 961,-1484.79"/>
-<text xml:space="preserve" text-anchor="middle" x="910.25" y="-1471.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Operation</text>
+<polygon fill="#fff0f0" stroke="red" points="961,-1484.59 859.5,-1484.59 859.5,-1463.84 961,-1463.84 961,-1484.59"/>
+<text xml:space="preserve" text-anchor="middle" x="910.25" y="-1471.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Operation</text>
 </a>
 </g>
 </g>
@@ -654,21 +656,21 @@
 <g id="edge30_Node000025_Node000015" class="edge">
 <title>Node15&#45;&gt;Node25</title>
 <g id="a_edge30_Node000025_Node000015"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M650.52,-1465.03C713.65,-1467.32 803.7,-1470.58 859.22,-1472.6"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="650.7,-1461.53 640.58,-1464.67 650.44,-1468.53 650.7,-1461.53"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M650.52,-1464.83C713.65,-1467.12 803.7,-1470.38 859.22,-1472.4"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="650.7,-1461.33 640.58,-1464.47 650.44,-1468.33 650.7,-1461.33"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="690.38" y="-1509.94" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">failed_work_items</text>
-<text xml:space="preserve" text-anchor="start" x="690.38" y="-1493.19" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">pending_work_items</text>
-<text xml:space="preserve" text-anchor="start" x="690.38" y="-1476.44" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">refcount</text>
+<text xml:space="preserve" text-anchor="start" x="690.38" y="-1509.74" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">failed_work_items</text>
+<text xml:space="preserve" text-anchor="start" x="690.38" y="-1492.99" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">pending_work_items</text>
+<text xml:space="preserve" text-anchor="start" x="690.38" y="-1476.24" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">refcount</text>
 </g>
 <!-- Node70 -->
 <g id="Node000070" class="node">
 <title>Node70</title>
 <g id="a_Node000070"><a xlink:href="classRealm_1_1ProfilingGauges_1_1AbsoluteRangeGauge.html" target="_top" xlink:title=" ">
-<polygon fill="#fff0f0" stroke="red" points="991.38,-1557.16 829.12,-1557.16 829.12,-1523.66 991.38,-1523.66 991.38,-1557.16"/>
-<text xml:space="preserve" text-anchor="start" x="837.12" y="-1543.66" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::ProfilingGauges</text>
-<text xml:space="preserve" text-anchor="middle" x="910.25" y="-1530.91" font-family="Helvetica,sans-Serif" font-size="10.00">::AbsoluteRangeGauge&lt; int &gt;</text>
+<polygon fill="#fff0f0" stroke="red" points="991.38,-1556.96 829.12,-1556.96 829.12,-1523.46 991.38,-1523.46 991.38,-1556.96"/>
+<text xml:space="preserve" text-anchor="start" x="837.12" y="-1543.46" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::ProfilingGauges</text>
+<text xml:space="preserve" text-anchor="middle" x="910.25" y="-1530.71" font-family="Helvetica,sans-Serif" font-size="10.00">::AbsoluteRangeGauge&lt; int &gt;</text>
 </a>
 </g>
 </g>
@@ -676,51 +678,51 @@
 <g id="edge42_Node000070_Node000015" class="edge">
 <title>Node15&#45;&gt;Node70</title>
 <g id="a_edge42_Node000070_Node000015"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M600.56,-1480.15C621.07,-1495.43 653.1,-1516.55 684.75,-1526.41 731.08,-1540.84 785.32,-1544.56 828.88,-1544.57"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="602.73,-1477.4 592.66,-1474.11 598.48,-1482.96 602.73,-1477.4"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M600.56,-1479.95C621.07,-1495.23 653.1,-1516.35 684.75,-1526.21 731.08,-1540.64 785.32,-1544.36 828.88,-1544.37"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="602.73,-1477.2 592.66,-1473.91 598.48,-1482.76 602.73,-1477.2"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="722.62" y="-1583.45" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">curval</text>
-<text xml:space="preserve" text-anchor="start" x="722.62" y="-1566.7" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">maxval</text>
-<text xml:space="preserve" text-anchor="start" x="722.62" y="-1549.95" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">minval</text>
+<text xml:space="preserve" text-anchor="start" x="722.62" y="-1583.25" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">curval</text>
+<text xml:space="preserve" text-anchor="start" x="722.62" y="-1566.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">maxval</text>
+<text xml:space="preserve" text-anchor="start" x="722.62" y="-1549.75" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">minval</text>
 </g>
 <!-- Node18&#45;&gt;Node1 -->
 <g id="edge94_Node000001_Node000018" class="edge">
 <title>Node18&#45;&gt;Node1</title>
 <g id="a_edge94_Node000001_Node000018"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M984.05,-682.67C1038.68,-686.27 1114.53,-685.68 1177.25,-664.41 1186.53,-661.26 1186.03,-654.98 1195.25,-651.66 1274.93,-622.98 1300.72,-642.54 1385.25,-637.41 1418.65,-635.39 1455.31,-633.58 1487.71,-632.13"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="984.46,-679.19 974.23,-681.95 983.95,-686.17 984.46,-679.19"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M984.01,-684.1C1038.78,-688.06 1114.82,-687.64 1177.25,-665.21 1186.72,-661.81 1185.84,-655.04 1195.25,-651.46 1274.4,-621.35 1300.63,-640.38 1385.25,-637.21 1418.66,-635.96 1455.31,-635.68 1487.71,-635.8"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="984.41,-680.63 974.16,-683.32 983.85,-687.6 984.41,-680.63"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1261.75" y="-657.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">condvar</text>
+<text xml:space="preserve" text-anchor="start" x="1261.75" y="-657.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">condvar</text>
 </g>
 <!-- Node18&#45;&gt;Node4 -->
 <g id="edge19_Node000004_Node000018" class="edge">
 <title>Node18&#45;&gt;Node4</title>
 <g id="a_edge19_Node000004_Node000018"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M926.6,-693.96C947.48,-721.51 984.58,-774.02 1005.25,-824.41 1019.24,-858.53 995.45,-881.18 1023.25,-905.41 1052.16,-930.62 1329.23,-928.64 1367.25,-933.66 1413.27,-939.74 1425.97,-937.7 1470,-952.41 1504.16,-963.83 1541.05,-984.14 1562.18,-996.63"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="929.5,-691.99 920.63,-686.19 923.95,-696.26 929.5,-691.99"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M926.92,-695.03C947.86,-722.48 984.71,-774.34 1005.25,-824.21 1019.3,-858.31 995.45,-880.98 1023.25,-905.21 1052.16,-930.41 1329.28,-928.09 1367.25,-933.46 1413.38,-939.99 1425.79,-939.52 1470,-954.21 1503.21,-965.25 1539.5,-983.84 1560.91,-995.54"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="929.8,-693.03 920.91,-687.27 924.27,-697.32 929.8,-693.03"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1261.75" y="-939.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">condvar</text>
+<text xml:space="preserve" text-anchor="start" x="1261.75" y="-939.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">condvar</text>
 </g>
 <!-- Node18&#45;&gt;Node90 -->
 <g id="edge62_Node000090_Node000018" class="edge">
 <title>Node18&#45;&gt;Node90</title>
 <g id="a_edge62_Node000090_Node000018"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M960.44,-660.64C979.9,-655.49 1002.53,-649.88 1023.25,-645.66 1091.08,-631.87 1109.39,-636.07 1177.25,-622.41 1198.59,-618.12 1222.14,-612.26 1241.33,-607.19"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="959.6,-657.24 950.85,-663.21 961.41,-664 959.6,-657.24"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M960.44,-661.44C979.9,-656.29 1002.53,-650.67 1023.25,-646.46 1091.08,-632.67 1109.45,-637.17 1177.25,-623.21 1199.16,-618.7 1223.37,-612.42 1242.81,-607.05"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="959.6,-658.04 950.85,-664.01 961.41,-664.8 959.6,-658.04"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1054.5" y="-651.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">shutdown_condvar</text>
+<text xml:space="preserve" text-anchor="start" x="1054.5" y="-652.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">shutdown_condvar</text>
 </g>
 <!-- Node19 -->
 <g id="Node000019" class="node">
 <title>Node19</title>
 <g id="a_Node000019"><a xlink:href="classRealm_1_1CircularQueue.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="1342.5,-1083.16 1220,-1083.16 1220,-1049.66 1342.5,-1049.66 1342.5,-1083.16"/>
-<text xml:space="preserve" text-anchor="start" x="1228" y="-1069.66" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::CircularQueue</text>
-<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-1056.91" font-family="Helvetica,sans-Serif" font-size="10.00">&lt; GPUStream *, 16 &gt;</text>
+<polygon fill="white" stroke="#666666" points="1342.5,-1082.96 1220,-1082.96 1220,-1049.46 1342.5,-1049.46 1342.5,-1082.96"/>
+<text xml:space="preserve" text-anchor="start" x="1228" y="-1069.46" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::CircularQueue</text>
+<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-1056.71" font-family="Helvetica,sans-Serif" font-size="10.00">&lt; GPUStream *, 16 &gt;</text>
 </a>
 </g>
 </g>
@@ -728,18 +730,18 @@
 <g id="edge23_Node000004_Node000019" class="edge">
 <title>Node19&#45;&gt;Node4</title>
 <g id="a_edge23_Node000004_Node000019"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1353.72,-1048.64C1364.27,-1046.19 1375.03,-1043.79 1385.25,-1041.66 1427.21,-1032.94 1474.57,-1024.57 1512.04,-1018.28"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1353.24,-1045.16 1344.31,-1050.85 1354.85,-1051.97 1353.24,-1045.16"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1353.7,-1047.66C1364.25,-1045.12 1375.01,-1042.64 1385.25,-1040.46 1426.83,-1031.61 1473.77,-1023.3 1511.11,-1017.08"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1353.17,-1044.18 1344.28,-1049.96 1354.83,-1050.98 1353.17,-1044.18"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1390.12" y="-1047.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">active_streams</text>
+<text xml:space="preserve" text-anchor="start" x="1390.12" y="-1046.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">active_streams</text>
 </g>
 <!-- Node20 -->
 <g id="Node000020" class="node">
 <title>Node20</title>
 <g id="a_Node000020"><a xlink:href="classRealm_1_1CoreReservation.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="1348.5,-883.79 1214,-883.79 1214,-863.04 1348.5,-863.04 1348.5,-883.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-870.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::CoreReservation</text>
+<polygon fill="white" stroke="#666666" points="1348.5,-883.59 1214,-883.59 1214,-862.84 1348.5,-862.84 1348.5,-883.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-870.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::CoreReservation</text>
 </a>
 </g>
 </g>
@@ -747,38 +749,38 @@
 <g id="edge96_Node000001_Node000020" class="edge">
 <title>Node20&#45;&gt;Node1</title>
 <g id="a_edge96_Node000001_Node000020"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1359.13,-859C1361.94,-857.6 1364.66,-856.08 1367.25,-854.41 1375.21,-849.29 1465.81,-726.9 1470,-718.41 1483.27,-691.53 1466.76,-674.57 1488,-653.41 1494.08,-647.35 1501.48,-642.73 1509.41,-639.2"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1357.85,-855.74 1350.02,-862.88 1360.6,-862.17 1357.85,-855.74"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1359.13,-858.79C1361.94,-857.4 1364.66,-855.88 1367.25,-854.21 1399.1,-833.71 1452.87,-752 1470,-718.21 1482.59,-693.38 1467.67,-677.23 1488,-658.21 1492.41,-654.08 1497.47,-650.71 1502.89,-647.95"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1357.85,-855.54 1350.02,-862.68 1360.6,-861.97 1357.85,-855.54"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1405.12" y="-836.95" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">core_rsrv</text>
+<text xml:space="preserve" text-anchor="start" x="1405.12" y="-844.08" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">core_rsrv</text>
 </g>
 <!-- Node20&#45;&gt;Node4 -->
 <g id="edge24_Node000004_Node000020" class="edge">
 <title>Node20&#45;&gt;Node4</title>
 <g id="a_edge24_Node000004_Node000020"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1360.07,-880.33C1402.75,-885.06 1450.8,-892.2 1470,-901.66 1516.75,-924.71 1556.54,-974.91 1572.4,-996.82"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1360.6,-876.87 1350.28,-879.28 1359.85,-883.83 1360.6,-876.87"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1359.98,-883.05C1402.64,-889.3 1450.69,-897.98 1470,-907.46 1514.63,-929.38 1554.65,-974.79 1571.41,-995.5"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1360.59,-879.6 1350.2,-881.65 1359.6,-886.53 1360.59,-879.6"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1405.12" y="-907.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">core_rsrv</text>
+<text xml:space="preserve" text-anchor="start" x="1405.12" y="-913.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">core_rsrv</text>
 </g>
 <!-- Node20&#45;&gt;Node54 -->
 <g id="edge46_Node000054_Node000020" class="edge">
 <title>Node20&#45;&gt;Node54</title>
 <g id="a_edge46_Node000054_Node000020"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1360.29,-872.37C1545.13,-869.74 2005.69,-862.19 2159.75,-850.41 2173.44,-849.37 2187.98,-847.85 2202.01,-846.18"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1360.25,-868.87 1350.3,-872.51 1360.34,-875.87 1360.25,-868.87"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1360.28,-872.69C1545.11,-871.29 2005.63,-866.82 2159.75,-856.21 2173.54,-855.26 2188.19,-853.85 2202.32,-852.29"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1360.26,-869.19 1350.29,-872.76 1360.32,-876.19 1360.26,-869.19"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1737.62" y="-872.81" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">core_rsrv</text>
+<text xml:space="preserve" text-anchor="start" x="1737.62" y="-875.36" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">core_rsrv</text>
 </g>
 <!-- Node21 -->
 <g id="Node000021" class="node">
 <title>Node21</title>
 <g id="a_Node000021"><a xlink:href="classRealm_1_1CoreReservationParameters.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="1005.25,-853.79 815.25,-853.79 815.25,-833.04 1005.25,-833.04 1005.25,-853.79"/>
-<text xml:space="preserve" text-anchor="middle" x="910.25" y="-840.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::CoreReservationParameters</text>
+<polygon fill="white" stroke="#666666" points="1005.25,-853.59 815.25,-853.59 815.25,-832.84 1005.25,-832.84 1005.25,-853.59"/>
+<text xml:space="preserve" text-anchor="middle" x="910.25" y="-840.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::CoreReservationParameters</text>
 </a>
 </g>
 </g>
@@ -786,28 +788,28 @@
 <g id="edge25_Node000020_Node000021" class="edge">
 <title>Node21&#45;&gt;Node20</title>
 <g id="a_edge25_Node000020_Node000021"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1016.97,-832.18C1066.38,-829.89 1125.58,-831.44 1177.25,-844.66 1186.06,-846.92 1186.73,-851.22 1195.25,-854.41 1203.75,-857.59 1212.93,-860.33 1222.01,-862.65"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1016.93,-828.68 1007.12,-832.7 1017.3,-835.67 1016.93,-828.68"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1016.97,-831.98C1066.38,-829.69 1125.58,-831.24 1177.25,-844.46 1186.06,-846.72 1186.73,-851.02 1195.25,-854.21 1203.75,-857.39 1212.93,-860.13 1222.01,-862.45"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1016.93,-828.48 1007.12,-832.5 1017.3,-835.47 1016.93,-828.48"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1081.88" y="-850.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">params</text>
+<text xml:space="preserve" text-anchor="start" x="1081.88" y="-850.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">params</text>
 </g>
 <!-- Node22&#45;&gt;Node4 -->
 <g id="edge26_Node000004_Node000022" class="edge">
 <title>Node22&#45;&gt;Node4</title>
 <g id="a_edge26_Node000004_Node000022"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1336.27,-1309.43C1348.09,-1305.81 1359.39,-1299.91 1367.25,-1290.41 1396.65,-1254.88 1355.72,-1119.09 1385.25,-1083.66 1410.26,-1053.66 1433.43,-1074.13 1470,-1060.41 1502.69,-1048.15 1538.83,-1029.68 1560.4,-1018.1"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1335.69,-1305.97 1326.84,-1311.79 1337.39,-1312.76 1335.69,-1305.97"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1336.02,-1342.4C1347.95,-1338.79 1359.38,-1332.85 1367.25,-1323.21 1401.2,-1281.67 1351.15,-1123.88 1385.25,-1082.46 1410.08,-1052.31 1433.43,-1072.93 1470,-1059.21 1502.69,-1046.95 1538.83,-1028.48 1560.4,-1016.89"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1335.35,-1338.96 1326.48,-1344.75 1337.02,-1345.76 1335.35,-1338.96"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1392.75" y="-1089.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">worker_thread</text>
+<text xml:space="preserve" text-anchor="start" x="1392.75" y="-1088.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">worker_thread</text>
 </g>
 <!-- Node23 -->
 <g id="Node000023" class="node">
 <title>Node23</title>
 <g id="a_Node000023"><a xlink:href="classRealm_1_1atomic.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="977.88,-1323.79 842.62,-1323.79 842.62,-1303.04 977.88,-1303.04 977.88,-1323.79"/>
-<text xml:space="preserve" text-anchor="middle" x="910.25" y="-1310.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::atomic&lt; State &gt;</text>
+<polygon fill="white" stroke="#666666" points="977.88,-1323.59 842.62,-1323.59 842.62,-1302.84 977.88,-1302.84 977.88,-1323.59"/>
+<text xml:space="preserve" text-anchor="middle" x="910.25" y="-1310.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::atomic&lt; State &gt;</text>
 </a>
 </g>
 </g>
@@ -815,18 +817,18 @@
 <g id="edge27_Node000022_Node000023" class="edge">
 <title>Node23&#45;&gt;Node22</title>
 <g id="a_edge27_Node000022_Node000023"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M989.41,-1313.62C1064.96,-1313.83 1176.63,-1314.13 1237.26,-1314.3"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="989.6,-1310.13 979.59,-1313.6 989.58,-1317.13 989.6,-1310.13"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M989.81,-1304.51C1043.34,-1300.78 1115.44,-1300.08 1177.25,-1314.46 1185.91,-1316.48 1186.94,-1320.05 1195.25,-1323.21 1208.72,-1328.34 1223.76,-1332.94 1237.4,-1336.71"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="989.56,-1301.02 979.85,-1305.26 990.08,-1308 989.56,-1301.02"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1087.88" y="-1320.37" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">state</text>
+<text xml:space="preserve" text-anchor="start" x="1087.88" y="-1320.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">state</text>
 </g>
 <!-- Node24 -->
 <g id="Node000024" class="node">
 <title>Node24</title>
 <g id="a_Node000024"><a xlink:href="classRealm_1_1ThreadScheduler.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="977.88,-1172.79 842.62,-1172.79 842.62,-1152.04 977.88,-1152.04 977.88,-1172.79"/>
-<text xml:space="preserve" text-anchor="middle" x="910.25" y="-1159.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::ThreadScheduler</text>
+<polygon fill="white" stroke="#666666" points="977.88,-1172.59 842.62,-1172.59 842.62,-1151.84 977.88,-1151.84 977.88,-1172.59"/>
+<text xml:space="preserve" text-anchor="middle" x="910.25" y="-1159.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::ThreadScheduler</text>
 </a>
 </g>
 </g>
@@ -834,18 +836,18 @@
 <g id="edge28_Node000022_Node000024" class="edge">
 <title>Node24&#45;&gt;Node22</title>
 <g id="a_edge28_Node000022_Node000024"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M977.56,-1176.33C987.03,-1179.18 996.51,-1182.52 1005.25,-1186.41 1014.03,-1190.32 1014.59,-1194.24 1023.25,-1198.41 1087.99,-1229.59 1124.23,-1199.16 1177.25,-1247.66 1192.46,-1261.58 1179.8,-1276.76 1195.25,-1290.41 1206.86,-1300.67 1222.53,-1306.57 1237.27,-1309.95"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="978.52,-1172.96 967.94,-1173.61 976.62,-1179.7 978.52,-1172.96"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M977.56,-1176.12C987.03,-1178.98 996.51,-1182.32 1005.25,-1186.21 1014.03,-1190.12 1014.59,-1194.04 1023.25,-1198.21 1087.99,-1229.39 1128.41,-1194.75 1177.25,-1247.46 1200.77,-1272.85 1171.3,-1298.24 1195.25,-1323.21 1206.18,-1334.61 1222.08,-1340.72 1237.17,-1343.96"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="978.52,-1172.76 967.94,-1173.41 976.62,-1179.5 978.52,-1172.76"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1076.62" y="-1253.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">scheduler</text>
+<text xml:space="preserve" text-anchor="start" x="1076.62" y="-1253.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">scheduler</text>
 </g>
 <!-- Node56 -->
 <g id="Node000056" class="node">
 <title>Node56</title>
 <g id="a_Node000056"><a xlink:href="classRealm_1_1ThreadedTaskScheduler.html" target="_top" xlink:title=" ">
-<polygon fill="#fff0f0" stroke="red" points="1365.75,-1214.79 1196.75,-1214.79 1196.75,-1194.04 1365.75,-1194.04 1365.75,-1214.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-1201.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::ThreadedTaskScheduler</text>
+<polygon fill="#fff0f0" stroke="red" points="1365.75,-1214.59 1196.75,-1214.59 1196.75,-1193.84 1365.75,-1193.84 1365.75,-1214.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-1201.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::ThreadedTaskScheduler</text>
 </a>
 </g>
 </g>
@@ -853,8 +855,8 @@
 <g id="edge38_Node000056_Node000024" class="edge">
 <title>Node24&#45;&gt;Node56</title>
 <g id="a_edge38_Node000056_Node000024"><a xlink:title=" ">
-<path fill="none" stroke="#63b8ff" d="M989.14,-1171.28C1049.92,-1178.2 1134.2,-1187.79 1196.44,-1194.87"/>
-<polygon fill="#63b8ff" stroke="#63b8ff" points="989.91,-1167.84 979.58,-1170.19 989.12,-1174.8 989.91,-1167.84"/>
+<path fill="none" stroke="#63b8ff" d="M989.14,-1171.08C1049.92,-1178 1134.2,-1187.59 1196.44,-1194.67"/>
+<polygon fill="#63b8ff" stroke="#63b8ff" points="989.91,-1167.64 979.58,-1169.99 989.12,-1174.6 989.91,-1167.64"/>
 </a>
 </g>
 </g>
@@ -862,18 +864,18 @@
 <g id="edge29_Node000022_Node000025" class="edge">
 <title>Node25&#45;&gt;Node22</title>
 <g id="a_edge29_Node000022_Node000025"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M971.68,-1462.03C984.12,-1457.06 996.18,-1450.12 1005.25,-1440.41 1025.06,-1419.21 1001.21,-1396.53 1023.25,-1377.66 1075.65,-1332.81 1113.98,-1385.88 1177.25,-1358.41 1186.8,-1354.27 1186.17,-1348.51 1195.25,-1343.41 1208.71,-1335.85 1224.47,-1329.8 1238.74,-1325.23"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="970.88,-1458.6 962.63,-1465.24 973.22,-1465.19 970.88,-1458.6"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M963.26,-1459.3C978.49,-1452.77 994.04,-1443.68 1005.25,-1431.21 1022.1,-1412.48 1003.7,-1393.35 1023.25,-1377.46 1025.31,-1375.79 1164.78,-1360.06 1237.36,-1351.97"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="962.25,-1455.93 954.23,-1462.86 964.82,-1462.44 962.25,-1455.93"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1074.38" y="-1383.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">current_op</text>
+<text xml:space="preserve" text-anchor="start" x="1074.38" y="-1383.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">current_op</text>
 </g>
 <!-- Node53 -->
 <g id="Node000053" class="node">
 <title>Node53</title>
 <g id="a_Node000053"><a xlink:href="classRealm_1_1atomic.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="975.62,-995.79 844.88,-995.79 844.88,-975.04 975.62,-975.04 975.62,-995.79"/>
-<text xml:space="preserve" text-anchor="middle" x="910.25" y="-982.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::atomic&lt; bool &gt;</text>
+<polygon fill="white" stroke="#666666" points="975.62,-995.59 844.88,-995.59 844.88,-974.84 975.62,-974.84 975.62,-995.59"/>
+<text xml:space="preserve" text-anchor="middle" x="910.25" y="-982.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::atomic&lt; bool &gt;</text>
 </a>
 </g>
 </g>
@@ -881,49 +883,49 @@
 <g id="edge33_Node000004_Node000053" class="edge">
 <title>Node53&#45;&gt;Node4</title>
 <g id="a_edge33_Node000004_Node000053"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M987.45,-987.92C1118.56,-992.24 1384.83,-1001 1510.77,-1005.14"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="987.58,-984.42 977.47,-987.59 987.35,-991.42 987.58,-984.42"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M987.45,-987.61C1118.56,-991.72 1384.83,-1000.09 1510.77,-1004.05"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="987.57,-984.11 977.47,-987.29 987.35,-991.1 987.57,-984.11"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1211.5" y="-1006.62" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">worker_shutdown_requested</text>
+<text xml:space="preserve" text-anchor="start" x="1211.5" y="-1005.74" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">worker_shutdown_requested</text>
 </g>
 <!-- Node53&#45;&gt;Node56 -->
 <g id="edge39_Node000056_Node000053" class="edge">
 <title>Node53&#45;&gt;Node56</title>
 <g id="a_edge39_Node000056_Node000053"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M986.38,-992.42C993.42,-995.59 999.91,-999.82 1005.25,-1005.41 1039.44,-1041.26 987.81,-1080.8 1023.25,-1115.41 1072.69,-1163.7 1122.6,-1094.62 1177.25,-1136.91 1193.8,-1149.72 1179.61,-1166.51 1195.25,-1180.41 1201.55,-1186.02 1209.07,-1190.32 1216.99,-1193.62"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="987.74,-989.19 977.15,-989.02 985.32,-995.76 987.74,-989.19"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M986.38,-992.22C993.42,-995.39 999.91,-999.61 1005.25,-1005.21 1039.44,-1041.06 987.81,-1080.6 1023.25,-1115.21 1072.69,-1163.5 1122.6,-1094.42 1177.25,-1136.71 1193.8,-1149.52 1179.61,-1166.31 1195.25,-1180.21 1201.55,-1185.82 1209.07,-1190.12 1216.99,-1193.42"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="987.74,-988.99 977.15,-988.82 985.32,-995.56 987.74,-988.99"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1054.12" y="-1159.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">bgworker_interrupt</text>
-<text xml:space="preserve" text-anchor="start" x="1054.12" y="-1143.16" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">shutdown_flag</text>
+<text xml:space="preserve" text-anchor="start" x="1054.12" y="-1159.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">bgworker_interrupt</text>
+<text xml:space="preserve" text-anchor="start" x="1054.12" y="-1142.96" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">shutdown_flag</text>
 </g>
 <!-- Node53&#45;&gt;Node90 -->
 <g id="edge63_Node000090_Node000053" class="edge">
 <title>Node53&#45;&gt;Node90</title>
 <g id="a_edge63_Node000090_Node000053"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M929.16,-966.25C949.91,-943.17 983.99,-902.48 1005.25,-862.41 1017.06,-840.16 1009.49,-829.77 1023.25,-808.66 1073.8,-731.11 1125.33,-745.06 1177.25,-668.41 1190.03,-649.55 1178.48,-635.84 1195.25,-620.41 1203.04,-613.25 1212.8,-608.21 1222.91,-604.66"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="926.58,-963.88 922.42,-973.62 931.75,-968.6 926.58,-963.88"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M929.16,-966.05C949.91,-942.97 983.99,-902.27 1005.25,-862.21 1017.06,-839.96 1009.46,-829.54 1023.25,-808.46 1073.77,-731.25 1125.62,-745.69 1177.25,-669.21 1190.23,-649.98 1178.23,-635.98 1195.25,-620.21 1203.01,-613.02 1212.77,-607.97 1222.87,-604.41"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="926.58,-963.68 922.42,-973.42 931.75,-968.4 926.58,-963.68"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1045.88" y="-814.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">shutdown_in_progress</text>
+<text xml:space="preserve" text-anchor="start" x="1045.88" y="-814.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">shutdown_in_progress</text>
 </g>
 <!-- Node54&#45;&gt;Node2 -->
 <g id="edge34_Node000002_Node000054" class="edge">
 <title>Node54&#45;&gt;Node2</title>
 <g id="a_edge34_Node000002_Node000054"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M2251.53,-818.66C2227.85,-803.72 2191.88,-781.52 2159.75,-763.66 2085.32,-722.29 1994.44,-678.12 1952.81,-658.22"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="2249.59,-821.57 2259.91,-823.97 2253.33,-815.66 2249.59,-821.57"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M2251.56,-825.19C2227.9,-810.02 2191.94,-787.49 2159.75,-769.46 2085.45,-727.86 1994.51,-683.8 1952.83,-663.98"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="2249.63,-828.11 2259.94,-830.58 2253.43,-822.22 2249.63,-828.11"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="2084" y="-769.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">proc</text>
+<text xml:space="preserve" text-anchor="start" x="2084" y="-775.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">proc</text>
 </g>
 <!-- Node55 -->
 <g id="Node000055" class="node">
 <title>Node55</title>
 <g id="a_Node000055"><a xlink:href="classRealm_1_1LocalTaskProcessor.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="1654.75,-1353.79 1506.75,-1353.79 1506.75,-1333.04 1654.75,-1333.04 1654.75,-1353.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1580.75" y="-1340.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::LocalTaskProcessor</text>
+<polygon fill="white" stroke="#666666" points="1654.75,-1387.59 1506.75,-1387.59 1506.75,-1366.84 1654.75,-1366.84 1654.75,-1387.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1580.75" y="-1374.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::LocalTaskProcessor</text>
 </a>
 </g>
 </g>
@@ -931,8 +933,8 @@
 <g id="edge35_Node000054_Node000055" class="edge">
 <title>Node55&#45;&gt;Node54</title>
 <g id="a_edge35_Node000054_Node000055"><a xlink:title=" ">
-<path fill="none" stroke="#63b8ff" d="M1604.54,-1325.84C1652.86,-1287.43 1766.24,-1190.95 1828.75,-1085.41 1842.29,-1062.56 1826.18,-1045.22 1846.75,-1028.41 1955.08,-939.92 2038.37,-1064.94 2159.75,-995.41 2222.34,-959.56 2261.38,-875.6 2273.61,-845.99"/>
-<polygon fill="#63b8ff" stroke="#63b8ff" points="1602.67,-1322.86 1596.97,-1331.8 1606.99,-1328.37 1602.67,-1322.86"/>
+<path fill="none" stroke="#63b8ff" d="M1602.35,-1358.89C1649.57,-1315.77 1766.34,-1202.56 1828.75,-1084.21 1842.73,-1057.7 1823.82,-1038.52 1846.75,-1019.21 1953.7,-929.19 2036.73,-1054.6 2159.75,-988.21 2219.12,-956.17 2259.63,-880.49 2272.96,-852.69"/>
+<polygon fill="#63b8ff" stroke="#63b8ff" points="1600.06,-1356.24 1594.99,-1365.55 1604.76,-1361.43 1600.06,-1356.24"/>
 </a>
 </g>
 </g>
@@ -940,8 +942,8 @@
 <g id="Node000030" class="node">
 <title>Node30</title>
 <g id="a_Node000030"><a xlink:href="classRealm_1_1ProcessorImpl.html" target="_top" xlink:title=" ">
-<polygon fill="#fff0f0" stroke="red" points="1342.5,-1411.79 1220,-1411.79 1220,-1391.04 1342.5,-1391.04 1342.5,-1411.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-1398.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::ProcessorImpl</text>
+<polygon fill="#fff0f0" stroke="red" points="1342.5,-1443.59 1220,-1443.59 1220,-1422.84 1342.5,-1422.84 1342.5,-1443.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-1430.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::ProcessorImpl</text>
 </a>
 </g>
 </g>
@@ -949,8 +951,8 @@
 <g id="edge36_Node000055_Node000030" class="edge">
 <title>Node30&#45;&gt;Node55</title>
 <g id="a_edge36_Node000055_Node000030"><a xlink:title=" ">
-<path fill="none" stroke="#63b8ff" d="M1349.13,-1388.37C1401.88,-1378.09 1474.58,-1363.92 1524.16,-1354.25"/>
-<polygon fill="#63b8ff" stroke="#63b8ff" points="1348.49,-1384.93 1339.34,-1390.28 1349.83,-1391.8 1348.49,-1384.93"/>
+<path fill="none" stroke="#63b8ff" d="M1351.07,-1420.26C1402.95,-1410.49 1473.29,-1397.25 1522.2,-1388.05"/>
+<polygon fill="#63b8ff" stroke="#63b8ff" points="1350.63,-1416.78 1341.45,-1422.07 1351.93,-1423.66 1350.63,-1416.78"/>
 </a>
 </g>
 </g>
@@ -958,18 +960,18 @@
 <g id="edge37_Node000055_Node000056" class="edge">
 <title>Node56&#45;&gt;Node55</title>
 <g id="a_edge37_Node000055_Node000056"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1338.32,-1218.34C1348.09,-1221.31 1358.06,-1224.68 1367.25,-1228.41 1443.63,-1259.42 1527.95,-1310.58 1563.03,-1332.69"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1339.46,-1215.03 1328.88,-1215.6 1337.51,-1221.75 1339.46,-1215.03"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1342.19,-1218.38C1350.78,-1221.2 1359.36,-1224.47 1367.25,-1228.21 1450.69,-1267.84 1536.76,-1339.55 1567.74,-1366.55"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1343.41,-1215.1 1332.82,-1215.5 1341.35,-1221.79 1343.41,-1215.1"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1413.38" y="-1283.45" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">sched</text>
+<text xml:space="preserve" text-anchor="start" x="1413.38" y="-1292.43" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">sched</text>
 </g>
 <!-- Node66 -->
 <g id="Node000066" class="node">
 <title>Node66</title>
 <g id="a_Node000066"><a xlink:href="classRealm_1_1TaskQueue.html" target="_top" xlink:title=" ">
-<polygon fill="#fff0f0" stroke="red" points="1334.62,-1487.79 1227.88,-1487.79 1227.88,-1467.04 1334.62,-1467.04 1334.62,-1487.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-1474.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::TaskQueue</text>
+<polygon fill="#fff0f0" stroke="red" points="1334.62,-1489.59 1227.88,-1489.59 1227.88,-1468.84 1334.62,-1468.84 1334.62,-1489.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-1476.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::TaskQueue</text>
 </a>
 </g>
 </g>
@@ -977,38 +979,38 @@
 <g id="edge40_Node000055_Node000066" class="edge">
 <title>Node66&#45;&gt;Node55</title>
 <g id="a_edge40_Node000055_Node000066"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1316.6,-1461.94C1377.59,-1434.47 1503.3,-1377.85 1555.85,-1354.18"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1315.4,-1458.64 1307.72,-1465.94 1318.28,-1465.02 1315.4,-1458.64"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1329.98,-1465.21C1368.1,-1453.78 1422.78,-1436.86 1470,-1420.21 1498.95,-1410.01 1531.65,-1397 1553.77,-1387.97"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1329.23,-1461.78 1320.64,-1467.99 1331.23,-1468.49 1329.23,-1461.78"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1399.5" y="-1436.49" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">task_queue</text>
+<text xml:space="preserve" text-anchor="start" x="1399.5" y="-1453.63" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">task_queue</text>
 </g>
 <!-- Node70&#45;&gt;Node55 -->
 <g id="edge43_Node000055_Node000070" class="edge">
 <title>Node70&#45;&gt;Node55</title>
 <g id="a_edge43_Node000055_Node000070"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1002.92,-1541.16C1096.29,-1539.71 1244.4,-1531.27 1367.25,-1496.41 1414.87,-1482.9 1428.9,-1481.01 1470,-1453.41 1513.67,-1424.08 1554.49,-1375.61 1571.46,-1354.18"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1002.99,-1537.66 993.04,-1541.29 1003.08,-1544.66 1002.99,-1537.66"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1002.68,-1547.78C1118.37,-1553.25 1320.55,-1548.87 1470,-1470.21 1512.21,-1447.99 1552.53,-1407.16 1570.28,-1387.86"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1003.09,-1544.29 992.92,-1547.28 1002.73,-1551.28 1003.09,-1544.29"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1238.12" y="-1535.12" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">ready_task_count</text>
+<text xml:space="preserve" text-anchor="start" x="1238.12" y="-1549.23" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">ready_task_count</text>
 </g>
 <!-- Node70&#45;&gt;Node66 -->
 <g id="edge41_Node000066_Node000070" class="edge">
 <title>Node70&#45;&gt;Node66</title>
 <g id="a_edge41_Node000066_Node000070"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M974.26,-1519.99C990.12,-1515.4 1007.2,-1510.93 1023.25,-1507.66 1093.25,-1493.41 1175.43,-1485.2 1227.67,-1481.01"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="973.55,-1516.55 964.95,-1522.74 975.53,-1523.26 973.55,-1516.55"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M974,-1519.77C989.93,-1515.16 1007.11,-1510.68 1023.25,-1507.46 1093.24,-1493.49 1175.43,-1485.98 1227.66,-1482.29"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="973.25,-1516.34 964.65,-1522.54 975.23,-1523.05 973.25,-1516.34"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1056" y="-1513.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">task_count_gauge</text>
+<text xml:space="preserve" text-anchor="start" x="1056" y="-1513.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">task_count_gauge</text>
 </g>
 <!-- Node78 -->
 <g id="Node000078" class="node">
 <title>Node78</title>
 <g id="a_Node000078"><a xlink:href="classRealm_1_1RWLock.html" target="_top" xlink:title=" ">
-<polygon fill="#fff0f0" stroke="red" points="956.5,-1034.79 864,-1034.79 864,-1014.04 956.5,-1014.04 956.5,-1034.79"/>
-<text xml:space="preserve" text-anchor="middle" x="910.25" y="-1021.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::RWLock</text>
+<polygon fill="#fff0f0" stroke="red" points="956.5,-1034.59 864,-1034.59 864,-1013.84 956.5,-1013.84 956.5,-1034.59"/>
+<text xml:space="preserve" text-anchor="middle" x="910.25" y="-1021.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::RWLock</text>
 </a>
 </g>
 </g>
@@ -1016,19 +1018,19 @@
 <g id="edge44_Node000055_Node000078" class="edge">
 <title>Node78&#45;&gt;Node55</title>
 <g id="a_edge44_Node000055_Node000078"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M967.71,-1014.79C1025.87,-1008.11 1116.38,-1007.11 1177.25,-1051.41 1193.34,-1063.12 1181.13,-1078.38 1195.25,-1092.41 1254.31,-1151.11 1293.72,-1127.6 1367.25,-1166.66 1415.13,-1192.1 1427.85,-1198.32 1470,-1232.41 1510.88,-1265.48 1552.83,-1312.17 1570.75,-1332.85"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="967.52,-1011.28 958.03,-1016 968.39,-1018.23 967.52,-1011.28"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M967.71,-1014.59C1025.87,-1007.91 1116.38,-1006.91 1177.25,-1051.21 1193.34,-1062.92 1181.13,-1078.18 1195.25,-1092.21 1254.31,-1150.91 1293.86,-1127.14 1367.25,-1166.46 1415.25,-1192.18 1430.07,-1196.18 1470,-1233.21 1516.55,-1276.39 1557.97,-1341.09 1573.37,-1366.46"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="967.52,-1011.08 958.03,-1015.8 968.39,-1018.03 967.52,-1011.08"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1237.38" y="-1172.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">task_table_mutex</text>
+<text xml:space="preserve" text-anchor="start" x="1237.38" y="-1172.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">task_table_mutex</text>
 </g>
 <!-- Node89 -->
 <g id="Node000089" class="node">
 <title>Node89</title>
 <g id="a_Node000089"><a xlink:href="structRealm_1_1MemoryImpl_1_1InstanceList.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="1342.12,-845.16 1220.38,-845.16 1220.38,-811.66 1342.12,-811.66 1342.12,-845.16"/>
-<text xml:space="preserve" text-anchor="start" x="1228.38" y="-831.66" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::MemoryImpl::</text>
-<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-818.91" font-family="Helvetica,sans-Serif" font-size="10.00">InstanceList</text>
+<polygon fill="white" stroke="#666666" points="1342.12,-844.96 1220.38,-844.96 1220.38,-811.46 1342.12,-811.46 1342.12,-844.96"/>
+<text xml:space="preserve" text-anchor="start" x="1228.38" y="-831.46" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::MemoryImpl::</text>
+<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-818.71" font-family="Helvetica,sans-Serif" font-size="10.00">InstanceList</text>
 </a>
 </g>
 </g>
@@ -1036,28 +1038,28 @@
 <g id="edge59_Node000089_Node000078" class="edge">
 <title>Node78&#45;&gt;Node89</title>
 <g id="a_edge59_Node000089_Node000078"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M967.92,-1022.94C981.69,-1019.96 995.3,-1014.39 1005.25,-1004.41 1032.75,-976.84 997.67,-948.03 1023.25,-918.66 1071.01,-863.83 1110.39,-892 1177.25,-863.41 1185.47,-859.9 1186.94,-857.73 1195.25,-854.41 1203.13,-851.26 1211.55,-848.27 1219.91,-845.5"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="967.66,-1019.44 958.39,-1024.57 968.84,-1026.34 967.66,-1019.44"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M967.92,-1022.74C981.69,-1019.76 995.3,-1014.19 1005.25,-1004.21 1032.75,-976.64 997.67,-947.83 1023.25,-918.46 1071.01,-863.63 1110.39,-891.8 1177.25,-863.21 1185.47,-859.7 1186.94,-857.53 1195.25,-854.21 1203.13,-851.06 1211.55,-848.07 1219.91,-845.3"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="967.66,-1019.24 958.39,-1024.37 968.84,-1026.14 967.66,-1019.24"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1084.5" y="-924.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">mutex</text>
+<text xml:space="preserve" text-anchor="start" x="1084.5" y="-924.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">mutex</text>
 </g>
 <!-- Node81&#45;&gt;Node2 -->
 <g id="edge47_Node000002_Node000081" class="edge">
 <title>Node81&#45;&gt;Node2</title>
 <g id="a_edge47_Node000002_Node000081"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M2257.02,-520.43C2234.59,-538.93 2197.01,-567.11 2159.75,-582.41 2105.18,-604.83 2085.84,-589.98 2029.25,-606.66 2002.09,-614.67 1972.2,-627.53 1952.39,-636.66"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="2259.1,-523.25 2264.5,-514.14 2254.59,-517.9 2259.1,-523.25"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M2252.73,-541.17C2229.6,-556.07 2193.75,-577.19 2159.75,-589.21 2104.21,-608.85 2085.82,-596.01 2029.25,-612.46 2002.06,-620.37 1972.17,-633.25 1952.37,-642.41"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="2254.41,-544.26 2260.86,-535.85 2250.58,-538.4 2254.41,-544.26"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="2076.88" y="-612.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">fbmem</text>
+<text xml:space="preserve" text-anchor="start" x="2076.88" y="-618.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">fbmem</text>
 </g>
 <!-- Node82&#45;&gt;Node81 -->
 <g id="edge48_Node000081_Node000082" class="edge">
 <title>Node82&#45;&gt;Node81</title>
 <g id="a_edge48_Node000081_Node000082"><a xlink:title=" ">
-<path fill="none" stroke="#63b8ff" d="M2023.15,-418.88C2065.53,-422.35 2115.91,-429.15 2159.75,-442.41 2198.25,-454.06 2239.25,-477.82 2261.35,-491.69"/>
-<polygon fill="#63b8ff" stroke="#63b8ff" points="2023.45,-415.39 2013.21,-418.12 2022.91,-422.37 2023.45,-415.39"/>
+<path fill="none" stroke="#63b8ff" d="M2022.75,-427.44C2065.37,-432.29 2116.06,-440.9 2159.75,-456.21 2199.92,-470.28 2241.94,-498.19 2263.35,-513.51"/>
+<polygon fill="#63b8ff" stroke="#63b8ff" points="2023.34,-423.98 2013.03,-426.39 2022.59,-430.94 2023.34,-423.98"/>
 </a>
 </g>
 </g>
@@ -1065,8 +1067,8 @@
 <g id="edge49_Node000082_Node000083" class="edge">
 <title>Node83&#45;&gt;Node82</title>
 <g id="a_edge49_Node000082_Node000083"><a xlink:title=" ">
-<path fill="none" stroke="#63b8ff" d="M1650.05,-344.76C1700.29,-346.52 1769.8,-352.13 1828.75,-368.41 1858.7,-376.69 1890.75,-393.48 1910.08,-404.59"/>
-<polygon fill="#63b8ff" stroke="#63b8ff" points="1650.29,-341.27 1640.18,-344.46 1650.07,-348.26 1650.29,-341.27"/>
+<path fill="none" stroke="#63b8ff" d="M1650.05,-350.56C1700.29,-352.32 1769.8,-357.93 1828.75,-374.21 1858.7,-382.49 1890.75,-399.28 1910.08,-410.39"/>
+<polygon fill="#63b8ff" stroke="#63b8ff" points="1650.29,-347.07 1640.18,-350.26 1650.07,-354.06 1650.29,-347.07"/>
 </a>
 </g>
 </g>
@@ -1074,8 +1076,8 @@
 <g id="edge72_Node000127_Node000083" class="edge">
 <title>Node83&#45;&gt;Node127</title>
 <g id="a_edge72_Node000127_Node000083"><a xlink:title=" ">
-<path fill="none" stroke="#63b8ff" d="M1650.32,-340.01C1757.13,-331.89 1956.65,-311.19 2011.25,-267.41 2027.41,-254.45 2015.74,-240.12 2029.25,-224.41 2091.49,-152.09 2197.27,-104.25 2248.38,-84.17"/>
-<polygon fill="#63b8ff" stroke="#63b8ff" points="1650.25,-336.51 1640.54,-340.74 1650.77,-343.49 1650.25,-336.51"/>
+<path fill="none" stroke="#63b8ff" d="M1650.02,-344.36C1756.41,-334.05 1955.35,-309.62 2011.25,-267.21 2025.5,-256.4 2017.27,-244.49 2029.25,-231.21 2095.18,-158.14 2202.47,-105.62 2251.64,-84.07"/>
+<polygon fill="#63b8ff" stroke="#63b8ff" points="1649.9,-340.85 1640.28,-345.29 1650.57,-347.82 1649.9,-340.85"/>
 </a>
 </g>
 </g>
@@ -1083,8 +1085,8 @@
 <g id="edge78_Node000129_Node000083" class="edge">
 <title>Node83&#45;&gt;Node129</title>
 <g id="a_edge78_Node000129_Node000083"><a xlink:title=" ">
-<path fill="none" stroke="#63b8ff" d="M1611.6,-328.49C1633.25,-317.53 1663.52,-303.37 1691.5,-294.41 1708.88,-288.85 1812.45,-269.5 1876.64,-257.74"/>
-<polygon fill="#63b8ff" stroke="#63b8ff" points="1610.05,-325.35 1602.76,-333.04 1613.25,-331.58 1610.05,-325.35"/>
+<path fill="none" stroke="#63b8ff" d="M1608.73,-333.74C1630.39,-321.19 1661.96,-304.4 1691.5,-294.21 1700.25,-291.2 1809.96,-270.36 1876.83,-257.79"/>
+<polygon fill="#63b8ff" stroke="#63b8ff" points="1607.09,-330.65 1600.25,-338.74 1610.64,-336.68 1607.09,-330.65"/>
 </a>
 </g>
 </g>
@@ -1092,8 +1094,8 @@
 <g id="Node000084" class="node">
 <title>Node84</title>
 <g id="a_Node000084"><a xlink:href="classRealm_1_1Memory.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="1328.25,-359.79 1234.25,-359.79 1234.25,-339.04 1328.25,-339.04 1328.25,-359.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-346.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Memory</text>
+<polygon fill="white" stroke="#666666" points="1328.25,-360.59 1234.25,-360.59 1234.25,-339.84 1328.25,-339.84 1328.25,-360.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-347.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Memory</text>
 </a>
 </g>
 </g>
@@ -1101,28 +1103,28 @@
 <g id="edge50_Node000083_Node000084" class="edge">
 <title>Node84&#45;&gt;Node83</title>
 <g id="a_edge50_Node000083_Node000084"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1340.23,-348.44C1392.84,-347.55 1469.97,-346.26 1522.39,-345.38"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1340.19,-344.94 1330.25,-348.61 1340.31,-351.94 1340.19,-344.94"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1340.23,-350.21C1392.84,-350.21 1469.97,-350.21 1522.39,-350.21"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1340.25,-346.71 1330.25,-350.21 1340.25,-353.71 1340.25,-346.71"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1419.75" y="-353.9" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">me</text>
+<text xml:space="preserve" text-anchor="start" x="1419.75" y="-356.46" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">me</text>
 </g>
 <!-- Node84&#45;&gt;Node84 -->
 <g id="edge51_Node000084_Node000084" class="edge">
 <title>Node84&#45;&gt;Node84</title>
 <g id="a_edge51_Node000084_Node000084"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1255.49,-371.27C1258.91,-375.11 1267.49,-377.79 1281.25,-377.79 1306.41,-377.79 1314.27,-368.85 1304.84,-360.19"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1258.89,-372.16 1257.37,-361.67 1252.02,-370.81 1258.89,-372.16"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1255.49,-372.07C1258.91,-375.91 1267.49,-378.59 1281.25,-378.59 1306.41,-378.59 1314.27,-369.65 1304.84,-360.98"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1258.89,-372.96 1257.37,-362.47 1252.02,-371.61 1258.89,-372.96"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1249.38" y="-384.04" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">NO_MEMORY</text>
+<text xml:space="preserve" text-anchor="start" x="1249.38" y="-384.84" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">NO_MEMORY</text>
 </g>
 <!-- Node85 -->
 <g id="Node000085" class="node">
 <title>Node85</title>
 <g id="a_Node000085"><a xlink:href="classRealm_1_1NetworkSegment.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="979.38,-135.79 841.12,-135.79 841.12,-115.04 979.38,-115.04 979.38,-135.79"/>
-<text xml:space="preserve" text-anchor="middle" x="910.25" y="-122.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::NetworkSegment</text>
+<polygon fill="white" stroke="#666666" points="979.38,-136.59 841.12,-136.59 841.12,-115.84 979.38,-115.84 979.38,-136.59"/>
+<text xml:space="preserve" text-anchor="middle" x="910.25" y="-123.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::NetworkSegment</text>
 </a>
 </g>
 </g>
@@ -1130,59 +1132,59 @@
 <g id="edge70_Node000081_Node000085" class="edge">
 <title>Node85&#45;&gt;Node81</title>
 <g id="a_edge70_Node000081_Node000085"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M991.07,-124.3C1214.09,-122.54 1838.75,-127.09 2011.25,-229.41 2104.42,-284.68 2101.45,-330.52 2177.75,-407.41 2208.95,-438.86 2247.28,-474.47 2266.14,-491.8"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="991.29,-120.8 981.32,-124.39 991.35,-127.8 991.29,-120.8"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M990.96,-125.21C1213.68,-123.72 1837.62,-128.85 2011.25,-229.21 2028.13,-238.97 2222.91,-461.41 2268.32,-513.41"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="991.19,-121.71 981.22,-125.28 991.25,-128.71 991.19,-121.71"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1545.12" y="-157.04" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">local_segment</text>
+<text xml:space="preserve" text-anchor="start" x="1545.12" y="-158.12" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">local_segment</text>
 </g>
 <!-- Node85&#45;&gt;Node83 -->
 <g id="edge52_Node000083_Node000085" class="edge">
 <title>Node85&#45;&gt;Node83</title>
 <g id="a_edge52_Node000083_Node000085"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M966.48,-138.88C1023.7,-152.83 1115.72,-175.21 1195.25,-194.41 1271.67,-212.86 1293.52,-208.4 1367.25,-235.66 1443.05,-263.69 1526.67,-312.12 1562.21,-333.61"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="967.53,-135.54 956.98,-136.57 965.87,-142.34 967.53,-135.54"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M966.48,-139.68C1023.7,-153.62 1115.72,-176.01 1195.25,-195.21 1271.67,-213.66 1293.77,-208.52 1367.25,-236.46 1444.11,-265.69 1528.18,-317.07 1563.1,-339.37"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="967.53,-136.34 956.98,-137.37 965.87,-143.14 967.53,-136.34"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1259.88" y="-241.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">segment</text>
+<text xml:space="preserve" text-anchor="start" x="1259.88" y="-242.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">segment</text>
 </g>
 <!-- Node85&#45;&gt;Node90 -->
 <g id="edge65_Node000090_Node000085" class="edge">
 <title>Node85&#45;&gt;Node90</title>
 <g id="a_edge65_Node000090_Node000085"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M912.19,-147.59C915.9,-205.75 934.09,-363.91 1023.25,-447.41 1075.07,-495.95 1116.19,-453.67 1177.25,-489.91 1220.6,-515.65 1257.95,-564.4 1273.07,-585.85"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="915.69,-147.5 911.66,-137.7 908.7,-147.88 915.69,-147.5"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M912.19,-148.39C915.9,-206.55 934.09,-364.71 1023.25,-448.21 1075.07,-496.75 1116.11,-454.61 1177.25,-490.71 1220.23,-516.09 1257.5,-564.02 1272.81,-585.42"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="915.69,-148.3 911.66,-138.5 908.7,-148.68 915.69,-148.3"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1045.88" y="-512.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">reg_ib_mem_segment</text>
-<text xml:space="preserve" text-anchor="start" x="1045.88" y="-496.16" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">reg_mem_segment</text>
+<text xml:space="preserve" text-anchor="start" x="1045.88" y="-513.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">reg_ib_mem_segment</text>
+<text xml:space="preserve" text-anchor="start" x="1045.88" y="-496.96" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">reg_mem_segment</text>
 </g>
 <!-- Node85&#45;&gt;Node127 -->
 <g id="edge75_Node000127_Node000085" class="edge">
 <title>Node85&#45;&gt;Node127</title>
 <g id="a_edge75_Node000127_Node000085"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M928.52,-106.33C948.9,-85.15 984.92,-51.81 1023.25,-35.41 1129.18,9.9 1165.03,-1.41 1280.25,-1.41 1280.25,-1.41 1280.25,-1.41 1930,-1.41 2033.16,-1.41 2059.33,-10.8 2159.75,-34.41 2191.25,-41.82 2226.35,-53.94 2250.02,-62.7"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="926.1,-103.79 921.81,-113.47 931.21,-108.58 926.1,-103.79"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M928.53,-107.16C948.93,-86 984.95,-52.68 1023.25,-36.21 1129.15,9.33 1164.97,-1.21 1280.25,-1.21 1280.25,-1.21 1280.25,-1.21 1930,-1.21 2033.16,-1.21 2059.33,-10.6 2159.75,-34.21 2191.25,-41.62 2226.35,-53.74 2250.02,-62.5"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="926.12,-104.61 921.82,-114.29 931.22,-109.4 926.12,-104.61"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1545.12" y="-7.66" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">local_segment</text>
+<text xml:space="preserve" text-anchor="start" x="1545.12" y="-7.46" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">local_segment</text>
 </g>
 <!-- Node85&#45;&gt;Node128 -->
 <g id="edge83_Node000128_Node000085" class="edge">
 <title>Node85&#45;&gt;Node128</title>
 <g id="a_edge83_Node000128_Node000085"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M991.02,-114.27C1001.83,-113.1 1012.8,-112.09 1023.25,-111.41 1242.45,-97.11 1801.45,-78.3 2011.25,-143.41 2083.05,-165.7 2103.39,-174.66 2159.75,-224.41 2213.92,-272.23 2257.32,-349.29 2272.2,-377.56"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="990.88,-110.76 981.34,-115.37 991.67,-117.72 990.88,-110.76"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M991.02,-115.09C1001.83,-113.92 1012.8,-112.9 1023.25,-112.21 1242.46,-97.68 1802.33,-79.25 2011.25,-147.21 2083.36,-170.67 2102.92,-181.01 2159.75,-231.21 2212.56,-277.87 2256.46,-351.76 2271.85,-379.35"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="990.88,-111.58 981.34,-116.19 991.67,-118.54 990.88,-111.58"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1545.12" y="-107.35" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">local_segment</text>
+<text xml:space="preserve" text-anchor="start" x="1545.12" y="-108.9" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">local_segment</text>
 </g>
 <!-- Node86 -->
 <g id="Node000086" class="node">
 <title>Node86</title>
 <g id="a_Node000086"><a xlink:href="classRealm_1_1NetworkModule.html" target="_top" xlink:title=" ">
-<polygon fill="#fff0f0" stroke="red" points="642.75,-143.79 512,-143.79 512,-123.04 642.75,-123.04 642.75,-143.79"/>
-<text xml:space="preserve" text-anchor="middle" x="577.38" y="-130.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::NetworkModule</text>
+<polygon fill="#fff0f0" stroke="red" points="642.75,-144.59 512,-144.59 512,-123.84 642.75,-123.84 642.75,-144.59"/>
+<text xml:space="preserve" text-anchor="middle" x="577.38" y="-131.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::NetworkModule</text>
 </a>
 </g>
 </g>
@@ -1190,18 +1192,18 @@
 <g id="edge53_Node000085_Node000086" class="edge">
 <title>Node86&#45;&gt;Node85</title>
 <g id="a_edge53_Node000085_Node000086"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M654.28,-131.58C710.51,-130.22 786.49,-128.38 840.84,-127.07"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="654.38,-128.07 644.47,-131.81 654.55,-135.07 654.38,-128.07"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M654.28,-132.38C710.51,-131.02 786.49,-129.18 840.84,-127.87"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="654.38,-128.87 644.47,-132.61 654.55,-135.87 654.38,-128.87"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="703.88" y="-137.08" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">single_network</text>
+<text xml:space="preserve" text-anchor="start" x="703.88" y="-137.87" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">single_network</text>
 </g>
 <!-- Node45 -->
 <g id="Node000045" class="node">
 <title>Node45</title>
 <g id="a_Node000045"><a xlink:href="classRealm_1_1ByteArray.html" target="_top" xlink:title=" ">
-<polygon fill="#fff0f0" stroke="red" points="628.5,-101.79 526.25,-101.79 526.25,-81.04 628.5,-81.04 628.5,-101.79"/>
-<text xml:space="preserve" text-anchor="middle" x="577.38" y="-88.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::ByteArray</text>
+<polygon fill="#fff0f0" stroke="red" points="628.5,-102.59 526.25,-102.59 526.25,-81.84 628.5,-81.84 628.5,-102.59"/>
+<text xml:space="preserve" text-anchor="middle" x="577.38" y="-89.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::ByteArray</text>
 </a>
 </g>
 </g>
@@ -1209,18 +1211,18 @@
 <g id="edge54_Node000085_Node000045" class="edge">
 <title>Node45&#45;&gt;Node85</title>
 <g id="a_edge54_Node000085_Node000045"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M640.31,-93.64C684.23,-95.65 744.5,-99.31 797.25,-105.66 816.07,-107.93 836.52,-111.27 854.74,-114.57"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="640.6,-90.14 630.45,-93.2 640.29,-97.14 640.6,-90.14"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M640.31,-94.43C684.23,-96.45 744.5,-100.11 797.25,-106.46 816.07,-108.73 836.52,-112.07 854.74,-115.37"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="640.6,-90.94 630.45,-94 640.29,-97.94 640.6,-90.94"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="690.38" y="-111.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">single_network_data</text>
+<text xml:space="preserve" text-anchor="start" x="690.38" y="-112.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">single_network_data</text>
 </g>
 <!-- Node88 -->
 <g id="Node000088" class="node">
 <title>Node88</title>
 <g id="a_Node000088"><a xlink:href="classRealm_1_1ModuleSpecificInfo.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="1354.12,-283.79 1208.38,-283.79 1208.38,-263.04 1354.12,-263.04 1354.12,-283.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-270.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::ModuleSpecificInfo</text>
+<polygon fill="white" stroke="#666666" points="1354.12,-284.59 1208.38,-284.59 1208.38,-263.84 1354.12,-263.84 1354.12,-284.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-271.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::ModuleSpecificInfo</text>
 </a>
 </g>
 </g>
@@ -1228,49 +1230,49 @@
 <g id="edge55_Node000083_Node000088" class="edge">
 <title>Node88&#45;&gt;Node83</title>
 <g id="a_edge55_Node000083_Node000088"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1338.69,-286.88C1395.41,-300.42 1481.76,-321.03 1534.25,-333.55"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1339.77,-283.54 1329.23,-284.62 1338.14,-290.35 1339.77,-283.54"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1335.66,-287.86C1393.5,-302.63 1484.57,-325.9 1537.59,-339.44"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1336.58,-284.48 1326.02,-285.4 1334.85,-291.26 1336.58,-284.48"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1388.25" y="-323.61" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">module_specific</text>
+<text xml:space="preserve" text-anchor="start" x="1388.25" y="-327.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">module_specific</text>
 </g>
 <!-- Node88&#45;&gt;Node88 -->
 <g id="edge56_Node000088_Node000088" class="edge">
 <title>Node88&#45;&gt;Node88</title>
 <g id="a_edge56_Node000088_Node000088"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1255.49,-295.27C1258.91,-299.11 1267.49,-301.79 1281.25,-301.79 1306.41,-301.79 1314.27,-292.85 1304.84,-284.19"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1258.89,-296.16 1257.37,-285.67 1252.02,-294.81 1258.89,-296.16"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1255.49,-296.07C1258.91,-299.91 1267.49,-302.59 1281.25,-302.59 1306.41,-302.59 1314.27,-293.65 1304.84,-284.98"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1258.89,-296.96 1257.37,-286.47 1252.02,-295.61 1258.89,-296.96"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1270.38" y="-308.04" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">next</text>
+<text xml:space="preserve" text-anchor="start" x="1270.38" y="-308.84" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">next</text>
 </g>
 <!-- Node89&#45;&gt;Node83 -->
 <g id="edge58_Node000083_Node000089" class="edge">
 <title>Node89&#45;&gt;Node83</title>
 <g id="a_edge58_Node000083_Node000089"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1352.41,-810.53C1358.02,-806.93 1363.11,-802.61 1367.25,-797.41 1407.38,-747.06 1360.24,-712.99 1385.25,-653.66 1408.71,-598 1446.59,-603.1 1470,-547.41 1495.34,-487.14 1452.79,-456.5 1488,-401.41 1502.24,-379.13 1528.63,-364.11 1549.46,-355.1"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1350.96,-807.33 1343.87,-815.2 1354.32,-813.47 1350.96,-807.33"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1352.41,-810.33C1358.02,-806.73 1363.11,-802.41 1367.25,-797.21 1407.38,-746.86 1360.24,-712.79 1385.25,-653.46 1408.71,-597.8 1446.44,-602.83 1470,-547.21 1494.46,-489.44 1454.07,-459.98 1488,-407.21 1502.3,-384.97 1528.68,-369.94 1549.5,-360.92"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1350.96,-807.13 1343.87,-815 1354.32,-813.27 1350.96,-807.13"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1390.12" y="-659.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">local_instances</text>
+<text xml:space="preserve" text-anchor="start" x="1390.12" y="-659.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">local_instances</text>
 </g>
 <!-- Node90&#45;&gt;Node83 -->
 <g id="edge60_Node000083_Node000090" class="edge">
 <title>Node90&#45;&gt;Node83</title>
 <g id="a_edge60_Node000083_Node000090"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1296.81,-576.74C1315.36,-552.63 1349.37,-511.54 1385.25,-483.66 1418.97,-457.47 1440.38,-469.17 1470,-438.41 1482.69,-425.24 1475.75,-414.99 1488,-401.41 1506.59,-380.8 1534.35,-364.97 1554.46,-355.28"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1294.21,-574.37 1290.97,-584.45 1299.79,-578.59 1294.21,-574.37"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1296.81,-576.54C1315.36,-552.42 1349.37,-511.34 1385.25,-483.46 1418.97,-457.27 1439.27,-467.86 1470,-438.21 1481.46,-427.15 1476.9,-418.64 1488,-407.21 1507.59,-387.03 1535.72,-370.93 1555.66,-361.06"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1294.21,-574.17 1290.97,-584.25 1299.79,-578.39 1294.21,-574.17"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1395" y="-489.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">runtime_impl</text>
+<text xml:space="preserve" text-anchor="start" x="1395" y="-489.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">runtime_impl</text>
 </g>
 <!-- Node125 -->
 <g id="Node000125" class="node">
 <title>Node125</title>
 <g id="a_Node000125"><a xlink:href="classRealm_1_1BasicRangeAllocator.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="1657.75,-507.16 1503.75,-507.16 1503.75,-473.66 1657.75,-473.66 1657.75,-507.16"/>
-<text xml:space="preserve" text-anchor="start" x="1511.75" y="-493.66" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::BasicRangeAllocator</text>
-<text xml:space="preserve" text-anchor="middle" x="1580.75" y="-480.91" font-family="Helvetica,sans-Serif" font-size="10.00">&lt; size_t, RegionInstance &gt;</text>
+<polygon fill="white" stroke="#666666" points="1657.75,-512.96 1503.75,-512.96 1503.75,-479.46 1657.75,-479.46 1657.75,-512.96"/>
+<text xml:space="preserve" text-anchor="start" x="1511.75" y="-499.46" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::BasicRangeAllocator</text>
+<text xml:space="preserve" text-anchor="middle" x="1580.75" y="-486.71" font-family="Helvetica,sans-Serif" font-size="10.00">&lt; size_t, RegionInstance &gt;</text>
 </a>
 </g>
 </g>
@@ -1278,21 +1280,21 @@
 <g id="edge67_Node000082_Node000125" class="edge">
 <title>Node125&#45;&gt;Node82</title>
 <g id="a_edge67_Node000082_Node000125"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1669.37,-491.09C1717.32,-489.37 1777.28,-483.75 1828.75,-468.41 1860.57,-458.93 1893.9,-438.67 1912.7,-426.13"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1669.48,-487.59 1659.59,-491.39 1669.69,-494.58 1669.48,-487.59"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1669.37,-496.89C1717.32,-495.17 1777.28,-489.55 1828.75,-474.21 1860.57,-464.73 1893.9,-444.47 1912.7,-431.93"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1669.48,-493.38 1659.59,-497.19 1669.69,-500.38 1669.48,-493.38"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1718.12" y="-529.51" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">current_allocator</text>
-<text xml:space="preserve" text-anchor="start" x="1718.12" y="-512.76" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">future_allocator</text>
-<text xml:space="preserve" text-anchor="start" x="1718.12" y="-496.01" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">release_allocator</text>
+<text xml:space="preserve" text-anchor="start" x="1718.12" y="-535.31" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">current_allocator</text>
+<text xml:space="preserve" text-anchor="start" x="1718.12" y="-518.56" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">future_allocator</text>
+<text xml:space="preserve" text-anchor="start" x="1718.12" y="-501.81" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">release_allocator</text>
 </g>
 <!-- Node126 -->
 <g id="Node000126" class="node">
 <title>Node126</title>
 <g id="a_Node000126"><a xlink:href="classRealm_1_1ProfilingGauges_1_1AbsoluteGauge.html" target="_top" xlink:title=" ">
-<polygon fill="#fff0f0" stroke="red" points="1654.38,-444.16 1507.12,-444.16 1507.12,-410.66 1654.38,-410.66 1654.38,-444.16"/>
-<text xml:space="preserve" text-anchor="start" x="1515.12" y="-430.66" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::ProfilingGauges</text>
-<text xml:space="preserve" text-anchor="middle" x="1580.75" y="-417.91" font-family="Helvetica,sans-Serif" font-size="10.00">::AbsoluteGauge&lt; size_t &gt;</text>
+<polygon fill="#fff0f0" stroke="red" points="1654.38,-449.96 1507.12,-449.96 1507.12,-416.46 1654.38,-416.46 1654.38,-449.96"/>
+<text xml:space="preserve" text-anchor="start" x="1515.12" y="-436.46" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::ProfilingGauges</text>
+<text xml:space="preserve" text-anchor="middle" x="1580.75" y="-423.71" font-family="Helvetica,sans-Serif" font-size="10.00">::AbsoluteGauge&lt; size_t &gt;</text>
 </a>
 </g>
 </g>
@@ -1300,40 +1302,40 @@
 <g id="edge68_Node000082_Node000126" class="edge">
 <title>Node126&#45;&gt;Node82</title>
 <g id="a_edge68_Node000082_Node000126"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1665.9,-417.93C1674.54,-417.21 1683.19,-416.6 1691.5,-416.16 1742.96,-413.45 1800.8,-413.22 1846.4,-413.68"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1665.74,-414.43 1656.09,-418.79 1666.36,-421.4 1665.74,-414.43"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1665.9,-423.73C1674.54,-423.01 1683.19,-422.4 1691.5,-421.96 1742.96,-419.25 1800.8,-419.02 1846.4,-419.48"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1665.74,-420.23 1656.09,-424.59 1666.36,-427.2 1665.74,-420.23"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1724.5" y="-455.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">peak_footprint</text>
-<text xml:space="preserve" text-anchor="start" x="1724.5" y="-439.16" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">peak_usage</text>
-<text xml:space="preserve" text-anchor="start" x="1724.5" y="-422.41" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">usage</text>
+<text xml:space="preserve" text-anchor="start" x="1724.5" y="-461.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">peak_footprint</text>
+<text xml:space="preserve" text-anchor="start" x="1724.5" y="-444.96" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">peak_usage</text>
+<text xml:space="preserve" text-anchor="start" x="1724.5" y="-428.21" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">usage</text>
 </g>
 <!-- Node127&#45;&gt;Node2 -->
 <g id="edge71_Node000002_Node000127" class="edge">
 <title>Node127&#45;&gt;Node2</title>
 <g id="a_edge71_Node000002_Node000127"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M2261.83,-92.84C2220.06,-144.43 2105.28,-290.03 2029.25,-423.66 1984.7,-501.97 1945.87,-604.03 1933.84,-636.8"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="2264.42,-95.21 2268.02,-85.24 2258.99,-90.79 2264.42,-95.21"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M2262.59,-92.86C2221.76,-146.29 2107.35,-299.45 2029.25,-437.46 1986.41,-513.18 1946.76,-610.65 1934.15,-642.57"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="2265.3,-95.07 2268.61,-85.01 2259.75,-90.81 2265.3,-95.07"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="2071.25" y="-429.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">fb_dmem</text>
+<text xml:space="preserve" text-anchor="start" x="2071.25" y="-443.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">fb_dmem</text>
 </g>
 <!-- Node128&#45;&gt;Node2 -->
 <g id="edge76_Node000002_Node000128" class="edge">
 <title>Node128&#45;&gt;Node2</title>
 <g id="a_edge76_Node000002_Node000128"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M2253.34,-405.94C2230.81,-423.28 2197.88,-451.76 2177.75,-483.41 2164.18,-504.76 2178.95,-520.94 2159.75,-537.41 2115.09,-575.72 2082.32,-534.26 2029.25,-559.66 1989.83,-578.53 1954.25,-617.73 1938.53,-636.68"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="2255.19,-408.92 2261.08,-400.12 2250.99,-403.33 2255.19,-408.92"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M2258.12,-409.06C2236.37,-430.72 2201.27,-468.09 2177.75,-505.21 2167.1,-522.02 2175.53,-534.08 2159.75,-546.21 2113.22,-581.99 2082.45,-541.67 2029.25,-566.46 1989.84,-584.83 1954.26,-623.72 1938.53,-642.55"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="2260.52,-411.6 2265.21,-402.1 2255.62,-406.61 2260.52,-411.6"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="2069.75" y="-565.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">fb_ibmem</text>
+<text xml:space="preserve" text-anchor="start" x="2069.75" y="-572.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">fb_ibmem</text>
 </g>
 <!-- Node129&#45;&gt;Node128 -->
 <g id="edge77_Node000128_Node000129" class="edge">
 <title>Node129&#45;&gt;Node128</title>
 <g id="a_edge77_Node000128_Node000129"><a xlink:title=" ">
-<path fill="none" stroke="#63b8ff" d="M1967.64,-263.56C2038.38,-292.05 2189.61,-352.93 2251.01,-377.65"/>
-<polygon fill="#63b8ff" stroke="#63b8ff" points="1968.99,-260.33 1958.4,-259.85 1966.37,-266.83 1968.99,-260.33"/>
+<path fill="none" stroke="#63b8ff" d="M1967.03,-263.33C2037.65,-292.17 2190.02,-354.39 2251.37,-379.44"/>
+<polygon fill="#63b8ff" stroke="#63b8ff" points="1968.41,-260.11 1957.82,-259.57 1965.76,-266.59 1968.41,-260.11"/>
 </a>
 </g>
 </g>
@@ -1341,8 +1343,8 @@
 <g id="Node000130" class="node">
 <title>Node130</title>
 <g id="a_Node000130"><a xlink:href="classRealm_1_1PendingIBRequests.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="1654.38,-244.79 1507.12,-244.79 1507.12,-224.04 1654.38,-224.04 1654.38,-244.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1580.75" y="-231.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::PendingIBRequests</text>
+<polygon fill="white" stroke="#666666" points="1654.38,-244.59 1507.12,-244.59 1507.12,-223.84 1654.38,-223.84 1654.38,-244.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1580.75" y="-231.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::PendingIBRequests</text>
 </a>
 </g>
 </g>
@@ -1350,29 +1352,29 @@
 <g id="edge80_Node000129_Node000130" class="edge">
 <title>Node130&#45;&gt;Node129</title>
 <g id="a_edge80_Node000129_Node000130"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1666.08,-229C1713.89,-226.98 1774.76,-226.19 1828.75,-230.91 1844.44,-232.29 1861.36,-234.86 1876.71,-237.61"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1666.19,-225.49 1656.36,-229.43 1666.5,-232.48 1666.19,-225.49"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1666.08,-228.8C1713.89,-226.78 1774.76,-225.99 1828.75,-230.71 1844.44,-232.08 1861.36,-234.65 1876.71,-237.41"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1666.19,-225.29 1656.36,-229.23 1666.5,-232.28 1666.19,-225.29"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1733.12" y="-253.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">ibreq_head</text>
-<text xml:space="preserve" text-anchor="start" x="1733.12" y="-237.16" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">ibreq_tail</text>
+<text xml:space="preserve" text-anchor="start" x="1733.12" y="-253.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">ibreq_head</text>
+<text xml:space="preserve" text-anchor="start" x="1733.12" y="-236.96" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">ibreq_tail</text>
 </g>
 <!-- Node130&#45;&gt;Node130 -->
 <g id="edge81_Node000130_Node000130" class="edge">
 <title>Node130&#45;&gt;Node130</title>
 <g id="a_edge81_Node000130_Node000130"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1553.81,-256.27C1557.38,-260.11 1566.36,-262.79 1580.75,-262.79 1607.07,-262.79 1615.29,-253.85 1605.42,-245.19"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1557.2,-257.17 1555.77,-246.67 1550.34,-255.76 1557.2,-257.17"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1553.81,-256.07C1557.38,-259.91 1566.36,-262.59 1580.75,-262.59 1607.07,-262.59 1615.29,-253.65 1605.42,-244.98"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1557.2,-256.97 1555.77,-246.47 1550.34,-255.56 1557.2,-256.97"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1559.38" y="-269.04" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">next_req</text>
+<text xml:space="preserve" text-anchor="start" x="1559.38" y="-268.84" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">next_req</text>
 </g>
 <!-- Node131 -->
 <g id="Node000131" class="node">
 <title>Node131</title>
 <g id="a_Node000131"><a xlink:href="structRealm_1_1Cuda_1_1GPU_1_1GPUFuncInfo.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="1667.5,-758.79 1494,-758.79 1494,-738.04 1667.5,-738.04 1667.5,-758.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1580.75" y="-745.29" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPU::GPUFuncInfo</text>
+<polygon fill="white" stroke="#666666" points="1667.5,-763.59 1494,-763.59 1494,-742.84 1667.5,-742.84 1667.5,-763.59"/>
+<text xml:space="preserve" text-anchor="middle" x="1580.75" y="-750.09" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::Cuda::GPU::GPUFuncInfo</text>
 </a>
 </g>
 </g>
@@ -1380,48 +1382,46 @@
 <g id="edge84_Node000002_Node000131" class="edge">
 <title>Node131&#45;&gt;Node2</title>
 <g id="a_edge84_Node000002_Node000131"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1679.03,-742.03C1736.03,-737.32 1801.93,-729.88 1828.75,-719.41 1865.04,-705.24 1900.16,-674.54 1917.24,-658.18"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1678.96,-738.53 1669.28,-742.82 1679.53,-745.5 1678.96,-738.53"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1679.03,-747.26C1736.02,-742.79 1801.92,-735.62 1828.75,-725.21 1865.07,-711.12 1900.18,-680.38 1917.25,-664"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1678.98,-743.75 1669.27,-748 1679.51,-750.73 1678.98,-743.75"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1694.5" y="-830.87" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">batch_affine_kernels</text>
-<text xml:space="preserve" text-anchor="start" x="1694.5" y="-814.12" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">batch_fill_affine_kernels</text>
-<text xml:space="preserve" text-anchor="start" x="1694.5" y="-797.37" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">fill_affine_large_kernels</text>
-<text xml:space="preserve" text-anchor="start" x="1694.5" y="-780.62" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">indirect_copy_kernels</text>
-<text xml:space="preserve" text-anchor="start" x="1694.5" y="-763.87" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">multi_batch_affine_kernels</text>
-<text xml:space="preserve" text-anchor="start" x="1694.5" y="-747.12" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">transpose_kernels</text>
+<text xml:space="preserve" text-anchor="start" x="1694.5" y="-836.16" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">batch_affine_kernels</text>
+<text xml:space="preserve" text-anchor="start" x="1694.5" y="-819.41" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">batch_fill_affine_kernels</text>
+<text xml:space="preserve" text-anchor="start" x="1694.5" y="-802.66" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">fill_affine_large_kernels</text>
+<text xml:space="preserve" text-anchor="start" x="1694.5" y="-785.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">indirect_copy_kernels</text>
+<text xml:space="preserve" text-anchor="start" x="1694.5" y="-769.16" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">multi_batch_affine_kernels</text>
+<text xml:space="preserve" text-anchor="start" x="1694.5" y="-752.41" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">transpose_kernels</text>
 </g>
 <!-- Node132&#45;&gt;Node2 -->
-<g id="edge85_Node000002_Node000132" class="edge">
+<g id="edge86_Node000002_Node000132" class="edge">
 <title>Node132&#45;&gt;Node2</title>
-<g id="a_edge85_Node000002_Node000132"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M2262.29,-996.29C2241.33,-971.44 2201.68,-928.05 2159.75,-901.16 2107.36,-867.58 2075.06,-892.53 2029.25,-850.41 1967.74,-793.86 1939.88,-690.88 1932.25,-657.88"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="2259.33,-998.2 2268.41,-1003.67 2264.72,-993.74 2259.33,-998.2"/>
+<g id="a_edge86_Node000002_Node000132"><a xlink:title=" ">
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M2254.57,-987.48C2231.24,-969.99 2193.91,-942.97 2159.75,-922.46 2103.98,-888.98 2074.9,-902.55 2029.25,-856.21 1970.89,-796.96 1941.12,-696.63 1932.62,-663.89"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="2252.36,-990.2 2262.45,-993.43 2256.58,-984.61 2252.36,-990.2"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="2032.25" y="-940.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">device_to_device_stream</text>
-<text xml:space="preserve" text-anchor="start" x="2032.25" y="-924.16" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">device_to_host_stream</text>
-<text xml:space="preserve" text-anchor="start" x="2032.25" y="-907.41" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">host_to_device_stream</text>
+<text xml:space="preserve" text-anchor="start" x="2032.25" y="-928.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">device_to_device_stream</text>
 </g>
 <!-- Node133&#45;&gt;Node2 -->
 <g id="edge90_Node000002_Node000133" class="edge">
 <title>Node133&#45;&gt;Node2</title>
 <g id="a_edge90_Node000002_Node000133"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1189.05,-537.12C1245.13,-532.83 1319.41,-527.83 1385.25,-525.66 1584.68,-519.09 1640.46,-529.38 1828.75,-595.41 1859.22,-606.1 1891.91,-624.79 1911.12,-636.61"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1188.93,-533.62 1179.23,-537.88 1189.47,-540.59 1188.93,-533.62"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1189.04,-537.53C1245.11,-533.01 1319.4,-527.75 1385.25,-525.46 1585.25,-518.52 1640.09,-536.47 1828.75,-603.21 1858.4,-613.7 1890.53,-631.1 1909.96,-642.36"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1188.91,-534.03 1179.23,-538.33 1189.48,-541 1188.91,-534.03"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1400.62" y="-531.91" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">event_pool</text>
+<text xml:space="preserve" text-anchor="start" x="1400.62" y="-531.71" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">event_pool</text>
 </g>
 <!-- Node134 -->
 <g id="Node000134" class="node">
 <title>Node134</title>
 <g id="a_Node000134"><a xlink:href="classRealm_1_1IntrusiveList.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="1367.25,-737.91 1195.25,-737.91 1195.25,-678.91 1367.25,-678.91 1367.25,-737.91"/>
-<text xml:space="preserve" text-anchor="start" x="1203.25" y="-724.41" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::IntrusiveList</text>
-<text xml:space="preserve" text-anchor="start" x="1203.25" y="-711.66" font-family="Helvetica,sans-Serif" font-size="10.00">&lt; GPUWorkFence, REALM</text>
-<text xml:space="preserve" text-anchor="start" x="1203.25" y="-698.91" font-family="Helvetica,sans-Serif" font-size="10.00">_PMTA_USE(GPUWorkFence,</text>
-<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-686.16" font-family="Helvetica,sans-Serif" font-size="10.00"> fence_list_link), DummyLock &gt;</text>
+<polygon fill="white" stroke="#666666" points="1367.25,-737.71 1195.25,-737.71 1195.25,-678.71 1367.25,-678.71 1367.25,-737.71"/>
+<text xml:space="preserve" text-anchor="start" x="1203.25" y="-724.21" font-family="Helvetica,sans-Serif" font-size="10.00">Realm::IntrusiveList</text>
+<text xml:space="preserve" text-anchor="start" x="1203.25" y="-711.46" font-family="Helvetica,sans-Serif" font-size="10.00">&lt; GPUWorkFence, REALM</text>
+<text xml:space="preserve" text-anchor="start" x="1203.25" y="-698.71" font-family="Helvetica,sans-Serif" font-size="10.00">_PMTA_USE(GPUWorkFence,</text>
+<text xml:space="preserve" text-anchor="middle" x="1281.25" y="-685.96" font-family="Helvetica,sans-Serif" font-size="10.00"> fence_list_link), DummyLock &gt;</text>
 </a>
 </g>
 </g>
@@ -1429,11 +1429,11 @@
 <g id="edge95_Node000001_Node000134" class="edge">
 <title>Node134&#45;&gt;Node1</title>
 <g id="a_edge95_Node000001_Node000134"><a xlink:title=" ">
-<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1378.82,-698.39C1416.36,-693.17 1454.14,-685.87 1470,-676.41 1481.15,-669.76 1477.19,-660.6 1488,-653.41 1497.21,-647.29 1507.89,-642.66 1518.63,-639.16"/>
-<polygon fill="#9a32cd" stroke="#9a32cd" points="1378.68,-694.88 1369.23,-699.68 1379.61,-701.82 1378.68,-694.88"/>
+<path fill="none" stroke="#9a32cd" stroke-dasharray="5,2" d="M1378.53,-697.23C1415.9,-691.84 1453.63,-684.68 1470,-676.21 1480.05,-671.02 1478.1,-663.69 1488,-658.21 1495.58,-654.02 1503.95,-650.66 1512.47,-647.98"/>
+<polygon fill="#9a32cd" stroke="#9a32cd" points="1378.41,-693.71 1368.99,-698.56 1379.38,-700.64 1378.41,-693.71"/>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="start" x="1411.5" y="-703.29" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">fences</text>
+<text xml:space="preserve" text-anchor="start" x="1411.5" y="-702.12" font-family="Helvetica,sans-Serif" font-size="10.00" fill="grey">fences</text>
 </g>
 </g>
 </svg>
