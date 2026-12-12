@@ -857,8 +857,13 @@ namespace Realm {
           bytes_to_fence += bytes;
         }
 
+        // The transpose kernel takes rows of up to CUDA_MAX_FIELD_BYTES, and only as many
+        // elements of min_align bytes as fit across one of its tiles.  Anything else
+        // goes through the 2D copies below.
         if(in_gpu && in_gpu->can_access_peer(out_gpu) && transpose_copy.extents[0] != 0 &&
-           transpose_copy.extents[0] <= CUDA_MAX_FIELD_BYTES) {
+           transpose_copy.extents[0] <= CUDA_MAX_FIELD_BYTES &&
+           stream->get_gpu()->transpose_kernel_fits(transpose_copy.extents[0],
+                                                    min_align)) {
           stream->get_gpu()->launch_transpose_kernel(transpose_copy, min_align, stream);
           bytes_to_fence += transpose_copy.extents[0] * transpose_copy.extents[1] *
                             transpose_copy.extents[2];
