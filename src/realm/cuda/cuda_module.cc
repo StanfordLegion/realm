@@ -2636,7 +2636,6 @@ namespace Realm {
       GPUAllocation *alloc = nullptr;
       // The total fb size requested to allocate
       // TODO: consider padding these sizes to 2MiB alignment
-#if CUDA_VERSION >= 11050
       int mmap_supported = 0, mmap_supports_rdma = 0, rdma_supported = 0;
 
       CUDA_DRIVER_FNPTR(cuDeviceGetAttribute)
@@ -2673,7 +2672,6 @@ namespace Realm {
                                                /*peer_enabled=*/true);
         }
       }
-#endif
       if(alloc == nullptr) {
         alloc = GPUAllocation::allocate_dev(gpu, size, /*peer_enabled=*/true,
                                             /*shareable=*/true);
@@ -2981,7 +2979,7 @@ namespace Realm {
       // Use the symbol we get from the dynamically loaded library
       cuGetProcAddress_fnptr = reinterpret_cast<decltype(cuGetProcAddress_fnptr)>(
           dlsym(libcuda, STRINGIFY(cuGetProcAddress)));
-#elif CUDA_VERSION >= 11030
+#else
       // Use the statically available symbol
       cuGetProcAddress_fnptr = &cuGetProcAddress;
 #endif
@@ -4243,7 +4241,7 @@ namespace Realm {
             ipc_peers,
             ActiveMessage<CudaIpcImportRequest>::recommended_max_payload(
                 ipc_peers, entries.data(), HOST_NAME_MAX + datalen, 1, datalen, true));
-#if !defined(REALM_IS_WINDOWS)
+#if !defined(REALM_ON_WINDOWS)
         amsg->hostid = gethostid();
         char hostname[HOST_NAME_MAX] = {};
         gethostname(hostname, sizeof(hostname));
@@ -4527,7 +4525,7 @@ namespace Realm {
         goto Done;
       }
 
-#if !defined(REALM_IS_WINDOWS)
+#if !defined(REALM_ON_WINDOWS)
       // If shared_peers_use_network_module == false, we can safely rely on
       //  the Network::shared_peers created by ipc mailbox. Otherwise,
       //  the shared_peers could be all_peers, therefore, we try to use
@@ -4654,10 +4652,8 @@ namespace Realm {
       , host_ptr(other.host_ptr)
       , size(other.size)
       , deleter(other.deleter)
-#if CUDA_VERSION >= 11000
       , mmap_handle(other.mmap_handle)
       , owns_va(other.owns_va)
-#endif
       , has_ipc_handle(other.has_ipc_handle)
       , ipc_handle(other.ipc_handle)
     {
@@ -4666,10 +4662,8 @@ namespace Realm {
       other.host_ptr = nullptr;
       other.size = 0;
       other.deleter = nullptr;
-#if CUDA_VERSION >= 11000
       other.mmap_handle = 0;
       other.owns_va = false;
-#endif
       other.has_ipc_handle = false;
     }
 
@@ -4685,10 +4679,8 @@ namespace Realm {
         host_ptr = other.host_ptr;
         size = other.size;
         deleter = other.deleter;
-#if CUDA_VERSION >= 11000
         mmap_handle = other.mmap_handle;
         owns_va = other.owns_va;
-#endif
         has_ipc_handle = other.has_ipc_handle;
         ipc_handle = other.ipc_handle;
 
@@ -4697,10 +4689,8 @@ namespace Realm {
         other.host_ptr = nullptr;
         other.size = 0;
         other.deleter = nullptr;
-#if CUDA_VERSION >= 11000
         other.mmap_handle = 0;
         other.owns_va = false;
-#endif
         other.has_ipc_handle = false;
       }
       return *this;
@@ -4716,7 +4706,6 @@ namespace Realm {
     OsHandle GPUAllocation::get_os_handle() const
     {
       OsHandle handle = Realm::INVALID_OS_HANDLE;
-#if CUDA_VERSION >= 11000
       if(mmap_handle != 0) {
         CUresult res = CUDA_SUCCESS;
 #if defined(REALM_ON_WINDOWS)
@@ -4730,7 +4719,6 @@ namespace Realm {
           REPORT_CU_ERROR(Logger::LEVEL_INFO, "cuMemExportToShareableHandle", res);
         }
       }
-#endif
       return handle;
     }
 
@@ -4800,7 +4788,6 @@ namespace Realm {
       return &gpu->add_allocation(std::move(alloc));
     }
 
-#if CUDA_VERSION >= 11000
     /*static*/ GPUAllocation *
     GPUAllocation::allocate_mmap(GPU *gpu, const CUmemAllocationProp &prop, size_t size,
                                  CUdeviceptr vaddr /*= 0*/, bool peer_enabled /*= true*/)
@@ -4830,7 +4817,6 @@ namespace Realm {
 
       return &gpu->add_allocation(std::move(alloc));
     }
-#endif
 
     /*static*/ GPUAllocation *GPUAllocation::allocate_host(GPU *gpu, size_t size,
                                                            bool peer_enabled /*= true*/,
@@ -5006,7 +4992,6 @@ namespace Realm {
                                                          size_t size,
                                                          bool peer_enabled /*= true*/)
     {
-#if CUDA_VERSION >= 11000
       GPUAllocation alloc;
       CUmemGenericAllocationHandle cuda_hdl;
       CUmemAllocationProp mem_prop{};
@@ -5035,11 +5020,6 @@ namespace Realm {
       alloc.mmap_handle = cuda_hdl;
 
       return &gpu->add_allocation(std::move(alloc));
-#else
-      // TODO Add in a path for supporting SharedMemoryInfo + cuMemHostRegister paths as a
-      // fallback
-      return nullptr;
-#endif
     }
 
 #if CUDA_VERSION >= 12030
@@ -5080,7 +5060,6 @@ namespace Realm {
     }
 #endif
 
-#if CUDA_VERSION >= 11000
     CUresult GPUAllocation::map_allocation(GPU *gpu, CUmemGenericAllocationHandle handle,
                                            size_t size, CUdeviceptr vaddr /*= 0*/,
                                            size_t offset /*= 0*/,
@@ -5174,7 +5153,6 @@ namespace Realm {
       // Round up size to the recommended granularity
       return (size + granularity - 1) & ~(granularity - 1);
     }
-#endif // CUDA_VERSION >= 11000
 
     /*static*/ void GPUAllocation::cuda_malloc_free(GPUAllocation &alloc)
     {
@@ -5211,7 +5189,6 @@ namespace Realm {
         alloc.dev_ptr = 0;
       }
     }
-#if CUDA_VERSION >= 11000
     /*static*/ void GPUAllocation::cuda_memmap_free(GPUAllocation &alloc)
     {
       if(alloc.mmap_handle != 0) {
@@ -5227,7 +5204,6 @@ namespace Realm {
         alloc.host_ptr = nullptr;
       }
     }
-#endif
 
   }; // namespace Cuda
 };   // namespace Realm
