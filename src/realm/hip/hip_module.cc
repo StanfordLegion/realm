@@ -870,6 +870,25 @@ namespace Realm {
       return device_to_device_streams[d2d_stream_index];
     }
 
+    GPUStream *GPU::get_next_h2d_stream()
+    {
+      unsigned k = (next_h2d_stream.fetch_add(1) % hd_streams_per_dir);
+      return host_to_device_streams[k];
+    }
+
+    GPUStream *GPU::get_next_d2h_stream()
+    {
+      unsigned k = (next_d2h_stream.fetch_add(1) % hd_streams_per_dir);
+      return device_to_host_streams[k];
+    }
+
+    GPUStream *GPU::get_next_p2p_stream(int target_index)
+    {
+      const unsigned tgt = static_cast<unsigned>(target_index);
+      unsigned k = (next_p2p_stream[tgt].fetch_add(1) % p2p_streams_per_peer);
+      return peer_to_peer_streams[(tgt * p2p_streams_per_peer) + k];
+    }
+
     const GPU::HipIpcMapping *GPU::find_ipc_mapping(Memory mem) const
     {
       for(std::vector<HipIpcMapping>::const_iterator it = hipipc_mappings.begin();
@@ -1823,9 +1842,33 @@ namespace Realm {
                                       config));
     }
 
+    // The number of tiles the gfx9 copy kernel splits a batch of rectangles into (see
+    // copy_rect in hip_memcpy.hip): 64 elements of a row, or as many whole rows of a
+    // narrower row as fit in 64 lanes while both row pitches are below 2^26 bytes.
+    static size_t count_copy_tiles(const AffineCopyInfo<3> &info, size_t log_elem_size)
+    {
+      const size_t pitch_limit = size_t(1) << (26 - log_elem_size); // in elements
+      size_t tiles = 0;
+      for(unsigned i = 0; i < info.num_rects; i++) {
+        const AffineCopyPair<3> &r = info.subrects[i];
+        const size_t e0 = r.extents[0], e1 = r.extents[1], e2 = r.extents[2];
+        if((e1 == 1) && (e2 == 1)) {
+          tiles += (e0 + 63) / 64;
+        } else if(e0 >= 64) {
+          tiles += ((e0 + 63) / 64) * e1 * e2;
+        } else {
+          const size_t rows_per_tile =
+              ((r.src.strides[0] | r.dst.strides[0]) < pitch_limit) ? (64 / e0) : 1;
+          tiles += ((e1 + rows_per_tile - 1) / rows_per_tile) * e2;
+        }
+      }
+      return tiles;
+    }
+
     void GPU::launch_batch_affine_kernel(void *copy_info, size_t dim, size_t elem_size,
                                          size_t volume, GPUStream *stream,
-                                         size_t arg_size)
+                                         size_t arg_size, unsigned max_blocks,
+                                         bool host_copy)
     {
       size_t log_elem_size = std::min(static_cast<size_t>(ctz(elem_size)),
                                       HIP_MEMCPY_KERNEL_MAX2_LOG2_BYTES - 1);
@@ -1834,8 +1877,40 @@ namespace Realm {
       assert(dim <= REALM_MAX_DIM);
       assert(dim >= 1);
       log_gpudma.info() << "launching batch affine kernel ";
-      GPUFuncInfo &func_info = batch_affine_kernels[dim - 1][log_elem_size];
-      launch_kernel(func_info, copy_info, volume, arg_size, stream);
+      const GPUFuncInfo &func_info =
+          host_copy ? batch_affine_host_kernels[dim - 1][log_elem_size]
+                    : batch_affine_kernels[dim - 1][log_elem_size];
+      if(volume == 0) {
+        return; // no rectangles; the kernel copies the first one without checking
+      }
+      // The kernel works in 256-thread blocks (on gfx9 each of the four waves copies
+      // whole tiles of the copy; see hip_memcpy.hip), so the blocks are always full
+      // size, and it loops over the copy, so a smaller grid is still correct.
+      // occ_num_blocks is the occupancy limit for blocks of this size (see the GPU
+      // constructor).
+      const unsigned num_threads = COPY_KERNEL_THREADS;
+      unsigned grid_cap = static_cast<unsigned>(func_info.occ_num_blocks);
+      if(max_blocks > 0) {
+        grid_cap = std::min(grid_cap, max_blocks);
+      }
+      size_t wanted = (volume + num_threads - 1) / num_threads;
+      if(tile_copy_kernels && (dim == 3)) {
+        // On gfx9 a wave copies whole tiles, so a grid of one thread per element is too
+        // small when the tiles are mostly empty: single-element rows whose pitch is 2^26
+        // bytes or more put one element in each tile, and 256 of them would get one
+        // block, whose four waves would copy 64 tiles each, one after another.  Ask for
+        // a wave per tile.
+        const size_t tiles = count_copy_tiles(
+            *static_cast<const AffineCopyInfo<3> *>(copy_info), log_elem_size);
+        wanted = std::max(wanted, (tiles + 3) / 4);
+      }
+      const unsigned num_blocks =
+          static_cast<unsigned>(std::min(wanted, static_cast<size_t>(grid_cap)));
+      void *config[] = {HIP_LAUNCH_PARAM_BUFFER_POINTER, copy_info,
+                        HIP_LAUNCH_PARAM_BUFFER_SIZE, &arg_size, HIP_LAUNCH_PARAM_END};
+      CHECK_HIP(hipModuleLaunchKernel(func_info.func, num_blocks, 1, 1, num_threads, 1, 1,
+                                      /* shared_mem_bytes */ 0, stream->get_stream(),
+                                      nullptr, config));
     }
 
     void GPU::launch_indirect_copy_kernel(void *copy_info, size_t dim, size_t addr_size,
@@ -1921,15 +1996,33 @@ namespace Realm {
 
       event_pool.init_pool();
 
-      host_to_device_stream = new GPUStream(this, worker);
-      device_to_host_stream = new GPUStream(this, worker);
+      hd_streams_per_dir = std::max(1u, module->config->cfg_hd_streams);
+      host_to_device_streams.resize(hd_streams_per_dir, nullptr);
+      device_to_host_streams.resize(hd_streams_per_dir, nullptr);
+      for(unsigned k = 0; k < hd_streams_per_dir; k++) {
+        host_to_device_streams[k] =
+            new GPUStream(this, worker, module->config->cfg_dma_stream_priority);
+        device_to_host_streams[k] =
+            new GPUStream(this, worker, module->config->cfg_dma_stream_priority);
+      }
 
       hipDevice_t dev;
-      int numSMs;
 
       CHECK_HIP(hipGetDevice(&dev));
-      CHECK_HIP(
-          hipDeviceGetAttribute(&numSMs, hipDeviceAttributeMultiprocessorCount, dev));
+
+      // An integrated GPU's host memory is its own memory, so copies to and from it are
+      // not limited by a host link (see cfg_host_copy_blocks).
+      int integrated = 0;
+      CHECK_HIP(hipDeviceGetAttribute(&integrated, hipDeviceAttributeIntegrated, dev));
+      host_link = (integrated == 0);
+      host_copy_max_blocks = host_link ? module->config->cfg_host_copy_blocks : 0;
+#ifdef __HIP_PLATFORM_AMD__
+      // gfx9 (CDNA) GPUs run the tile copy kernel (see hip_memcpy.hip)
+      tile_copy_kernels = (info->major == 9);
+#endif
+      log_gpu.info() << "GPU " << info->index << ": integrated=" << integrated
+                     << " host_copy_max_blocks=" << host_copy_max_blocks;
+
       CHECK_HIP(hipModuleLoadData(&device_module, (void *)realm_hip_fatbin));
 
       // hipModuleOccupancyMaxPotentialBlockSize ignores __launch_bounds__ on HIP (unlike
@@ -1946,11 +2039,27 @@ namespace Realm {
                                                        dyn_shared_mem, max_tpb);
       };
 
+      // The batch affine copy kernels always run in blocks of COPY_KERNEL_THREADS (see
+      // launch_batch_affine_kernel), so their grid limit is the number of blocks of that
+      // size that fit on the GPU at once, not the one for whatever block size the
+      // occupancy calculator would prefer.
+      int num_cus = 0;
+      CHECK_HIP(
+          hipDeviceGetAttribute(&num_cus, hipDeviceAttributeMultiprocessorCount, dev));
+      auto copy_kernel_occupancy = [num_cus](GPUFuncInfo &fi) {
+        int blocks_per_cu = 0;
+        hipError_t e = hipModuleOccupancyMaxActiveBlocksPerMultiprocessor(
+            &blocks_per_cu, fi.func, COPY_KERNEL_THREADS, 0);
+        fi.occ_num_threads = COPY_KERNEL_THREADS;
+        fi.occ_num_blocks = std::max(blocks_per_cu, 1) * std::max(num_cus, 1);
+        return e;
+      };
+
       for(unsigned int log_bit_sz = 0; log_bit_sz < HIP_MEMCPY_KERNEL_MAX2_LOG2_BYTES;
           log_bit_sz++) {
         const unsigned int bit_sz = 8U << log_bit_sz;
         GPUFuncInfo func_info;
-        char name[30];
+        char name[64];
         std::snprintf(name, sizeof(name), "memcpy_transpose%u", bit_sz);
         CHECK_HIP(hipModuleGetFunction(&func_info.func, device_module, name));
 
@@ -1987,10 +2096,13 @@ namespace Realm {
         for(unsigned int d = 1; d <= HIP_MAX_DIM; d++) {
           std::snprintf(name, sizeof(name), "memcpy_affine_batch%uD_%u", d, bit_sz);
           CHECK_HIP(hipModuleGetFunction(&func_info.func, device_module, name));
-          // No shared memory used; allow the driver to choose the optimal block size.
-          CHECK_HIP(occupancy_max_block_size(
-              &func_info.occ_num_blocks, &func_info.occ_num_threads, func_info.func, 0));
+          CHECK_HIP(copy_kernel_occupancy(func_info));
           batch_affine_kernels[d - 1][log_bit_sz] = func_info;
+
+          std::snprintf(name, sizeof(name), "memcpy_affine_host_batch%uD_%u", d, bit_sz);
+          CHECK_HIP(hipModuleGetFunction(&func_info.func, device_module, name));
+          CHECK_HIP(copy_kernel_occupancy(func_info));
+          batch_affine_host_kernels[d - 1][log_bit_sz] = func_info;
 
           std::snprintf(name, sizeof(name), "fill_affine_large%uD_%u", d, bit_sz);
           CHECK_HIP(hipModuleGetFunction(&func_info.func, device_module, name));
@@ -2022,14 +2134,23 @@ namespace Realm {
       device_to_device_streams.resize(module->config->cfg_d2d_streams, 0);
       for(unsigned i = 0; i < module->config->cfg_d2d_streams; i++)
         device_to_device_streams[i] =
-            new GPUStream(this, worker, module->config->cfg_d2d_stream_priority);
+            new GPUStream(this, worker, module->config->cfg_dma_stream_priority);
 
-      // only create p2p streams for devices we can talk to
-      peer_to_peer_streams.resize(module->gpu_info.size(), nullptr);
+      // only create p2p streams for devices we can talk to.  cfg_p2p_streams of them
+      // per peer lets concurrent copies to the SAME peer overlap rather than serialising
+      // behind whatever is already queued.  Clamped to >=1 so the round-robin modulo in
+      // get_next_p2p_stream cannot divide by zero.  info->peers includes this GPU
+      // itself, but copies within one GPU use the d2d streams, so skip it.
+      p2p_streams_per_peer = std::max(1u, module->config->cfg_p2p_streams);
+      peer_to_peer_streams.resize(module->gpu_info.size() * p2p_streams_per_peer,
+                                  nullptr);
+      next_p2p_stream.resize(module->gpu_info.size(), atomic<unsigned>(0));
       for(std::vector<GPUInfo *>::const_iterator it = module->gpu_info.begin();
           it != module->gpu_info.end(); ++it)
-        if(info->peers.count((*it)->device) != 0)
-          peer_to_peer_streams[(*it)->index] = new GPUStream(this, worker);
+        if(((*it)->index != info->index) && (info->peers.count((*it)->device) != 0))
+          for(unsigned k = 0; k < p2p_streams_per_peer; k++)
+            peer_to_peer_streams[((*it)->index * p2p_streams_per_peer) + k] =
+                new GPUStream(this, worker, module->config->cfg_dma_stream_priority);
 
       task_streams.resize(module->config->cfg_task_streams);
       for(unsigned i = 0; i < module->config->cfg_task_streams; i++)
@@ -2045,8 +2166,8 @@ namespace Realm {
       event_pool.empty_pool();
 
       // destroy streams
-      delete host_to_device_stream;
-      delete device_to_host_stream;
+      delete_container_contents(host_to_device_streams);
+      delete_container_contents(device_to_host_streams);
 
       delete_container_contents(device_to_device_streams);
 
@@ -2055,9 +2176,8 @@ namespace Realm {
         if(*it)
           delete *it;
 
-      for(std::map<NodeID, GPUStream *>::iterator it = hipipc_streams.begin();
-          it != hipipc_streams.end(); ++it)
-        delete it->second;
+      for(auto &peer : hipipc_streams)
+        delete_container_contents(peer.second.streams);
 
       delete_container_contents(task_streams);
 
@@ -2361,7 +2481,9 @@ namespace Realm {
           .add_option_string("-ll:gpu_ids", cfg_gpu_idxs)
           .add_option_int("-ll:streams", cfg_task_streams)
           .add_option_int("-ll:d2d_streams", cfg_d2d_streams)
-          .add_option_int("-ll:d2d_priority", cfg_d2d_stream_priority)
+          .add_option_int("-ll:p2p_streams", cfg_p2p_streams)
+          .add_option_int("-ll:hd_streams", cfg_hd_streams)
+          .add_option_int("-ll:dma_stream_priority", cfg_dma_stream_priority)
           .add_option_int("-ll:gpuworkthread", cfg_use_worker_threads)
           .add_option_int("-ll:gpuworker", cfg_use_shared_worker)
           .add_option_int("-ll:pin", cfg_pin_sysmem)
@@ -2373,6 +2495,7 @@ namespace Realm {
           .add_option_int("-hip:maxctxsync", cfg_max_ctxsync_threads)
           .add_option_int("-hip:mtdma", cfg_multithread_dma)
           .add_option_int_units("-hip:hostreg", cfg_hostreg_limit, 'm')
+          .add_option_int("-hip:host_copy_blocks", cfg_host_copy_blocks)
           .add_option_int("-hip:ipc", cfg_use_hip_ipc);
 
       bool ok = cp.parse_command_line(cmdline);
@@ -2430,8 +2553,12 @@ namespace Realm {
           ModuleConfig::property<&HipModuleConfig::cfg_dynfb_max_size>("dynfb_max_size"),
           ModuleConfig::property<&HipModuleConfig::cfg_task_streams>("task_streams"),
           ModuleConfig::property<&HipModuleConfig::cfg_d2d_streams>("d2d_streams"),
-          ModuleConfig::property<&HipModuleConfig::cfg_d2d_stream_priority>(
-              "d2d_stream_priority"),
+          ModuleConfig::property<&HipModuleConfig::cfg_p2p_streams>("p2p_streams"),
+          ModuleConfig::property<&HipModuleConfig::cfg_hd_streams>("hd_streams"),
+          ModuleConfig::property<&HipModuleConfig::cfg_host_copy_blocks>(
+              "host_copy_blocks"),
+          ModuleConfig::property<&HipModuleConfig::cfg_dma_stream_priority>(
+              "dma_stream_priority"),
           ModuleConfig::property<&HipModuleConfig::cfg_use_worker_threads>(
               "use_worker_threads"),
           ModuleConfig::property<&HipModuleConfig::cfg_use_shared_worker>(
@@ -3263,9 +3390,14 @@ namespace Realm {
             mapping.address_offset = entries[i].base_ptr - mapping.local_base;
 
             AutoLock<> al(module->hipipc_mutex);
+            GPU::IpcStreamPool &pool = gpu->hipipc_streams[mapping.mem];
+            if(pool.streams.empty()) {
+              for(unsigned k = 0; k < gpu->p2p_streams_per_peer; k++)
+                pool.streams.push_back(new GPUStream(
+                    gpu, gpu->worker, module->config->cfg_dma_stream_priority));
+            }
+            mapping.stream_pool = &pool;
             gpu->hipipc_mappings.push_back(mapping);
-            if(gpu->hipipc_streams.count(sender) == 0)
-              gpu->hipipc_streams[sender] = new GPUStream(gpu, gpu->worker);
           }
         }
       }

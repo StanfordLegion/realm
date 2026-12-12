@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -76,6 +76,10 @@ namespace TestConfig {
   size_t dynfb_max_size = 128 * 1024 * 1024;
   unsigned task_streams = 2;
   unsigned d2d_streams = 2;
+  unsigned p2p_streams = 2;
+  unsigned hd_streams = 3;
+  unsigned host_copy_blocks_per_sm = 1;
+  unsigned host_copy_blocks = 8;
 
   // openmp module
   int num_openmp_cpus = 1;
@@ -220,6 +224,8 @@ void top_level_task(const void *args, size_t arglen, const void *userdata, size_
     size_t dynfb_max_size = 0;
     unsigned task_streams = 0;
     unsigned d2d_streams = 0;
+    unsigned p2p_streams = 0;
+    unsigned hd_streams = 0;
     ASSERT_REALM(gpu_config->get_property("gpu", num_gpus));
     assert(num_gpus == TestConfig::num_gpus);
     ASSERT_REALM(gpu_config->get_property("fbmem", fb_mem_size));
@@ -234,6 +240,14 @@ void top_level_task(const void *args, size_t arglen, const void *userdata, size_
     if(cuda_config) {
       ASSERT_REALM(gpu_config->get_property("uvmem", uvm_mem_size));
       assert(uvm_mem_size == TestConfig::uvm_mem_size);
+      unsigned host_copy_blocks_per_sm = 0;
+      ASSERT_REALM(
+          cuda_config->get_property("host_copy_blocks_per_sm", host_copy_blocks_per_sm));
+      assert(host_copy_blocks_per_sm == TestConfig::host_copy_blocks_per_sm);
+    } else {
+      unsigned host_copy_blocks = 0;
+      ASSERT_REALM(hip_config->get_property("host_copy_blocks", host_copy_blocks));
+      assert(host_copy_blocks == TestConfig::host_copy_blocks);
     }
     ASSERT_REALM(gpu_config->get_property("use_dynamic_fb", use_dynamic_fb));
     assert(use_dynamic_fb == TestConfig::use_dynamic_fb);
@@ -243,14 +257,20 @@ void top_level_task(const void *args, size_t arglen, const void *userdata, size_
     assert(task_streams == TestConfig::task_streams);
     ASSERT_REALM(gpu_config->get_property("d2d_streams", d2d_streams));
     assert(d2d_streams == TestConfig::d2d_streams);
+    ASSERT_REALM(gpu_config->get_property("p2p_streams", p2p_streams));
+    assert(p2p_streams == TestConfig::p2p_streams);
+    ASSERT_REALM(gpu_config->get_property("hd_streams", hd_streams));
+    assert(hd_streams == TestConfig::hd_streams);
     // test wrong property
     ret_value = gpu_config->get_property("get_error_cuda", wrong_config);
     assert(ret_value == REALM_MODULE_CONFIG_ERROR_INVALID_NAME);
     log_app.print(
         "cuda gpus %d, fbmem %zu, zcmem %zu, fb_ib %zu, zc_ib %zu, uvm %zu, "
-        "use_dynamic_fb %d, dynfb_max_size %zu, task_streams %u, d2d_streams %u",
+        "use_dynamic_fb %d, dynfb_max_size %zu, task_streams %u, d2d_streams %u, "
+        "p2p_streams %u, hd_streams %u",
         num_gpus, fb_mem_size, zc_mem_size, fb_ib_size, zc_ib_size, uvm_mem_size,
-        use_dynamic_fb, dynfb_max_size, task_streams, d2d_streams);
+        use_dynamic_fb, dynfb_max_size, task_streams, d2d_streams, p2p_streams,
+        hd_streams);
   } else {
     log_app.print("cuda/hip is not loaded");
   }
@@ -386,6 +406,9 @@ void top_level_task(const void *args, size_t arglen, const void *userdata, size_
       assert(cuda->cfg_dynfb_max_size == TestConfig::dynfb_max_size);
       assert(cuda->cfg_task_streams == TestConfig::task_streams);
       assert(cuda->cfg_d2d_streams == TestConfig::d2d_streams);
+      assert(cuda->cfg_p2p_streams == TestConfig::p2p_streams);
+      assert(cuda->cfg_hd_streams == TestConfig::hd_streams);
+      assert(cuda->cfg_host_copy_blocks_per_sm == TestConfig::host_copy_blocks_per_sm);
     }
     if(hip) {
       assert(hip->cfg_num_gpus == TestConfig::num_gpus);
@@ -397,6 +420,9 @@ void top_level_task(const void *args, size_t arglen, const void *userdata, size_
       assert(hip->cfg_dynfb_max_size == TestConfig::dynfb_max_size);
       assert(hip->cfg_task_streams == TestConfig::task_streams);
       assert(hip->cfg_d2d_streams == TestConfig::d2d_streams);
+      assert(hip->cfg_p2p_streams == TestConfig::p2p_streams);
+      assert(hip->cfg_hd_streams == TestConfig::hd_streams);
+      assert(hip->cfg_host_copy_blocks == TestConfig::host_copy_blocks);
     }
     if(openmp) {
       assert(openmp->cfg_num_openmp_cpus == TestConfig::num_openmp_cpus);
@@ -724,6 +750,11 @@ int main(int argc, char **argv)
       // uvm is only available in cuda
       if(cuda_config) {
         ASSERT_REALM(gpu_config->set_property<size_t>("uvmem", TestConfig::uvm_mem_size));
+        ASSERT_REALM(cuda_config->set_property<unsigned>(
+            "host_copy_blocks_per_sm", TestConfig::host_copy_blocks_per_sm));
+      } else {
+        ASSERT_REALM(hip_config->set_property<unsigned>("host_copy_blocks",
+                                                        TestConfig::host_copy_blocks));
       }
       ASSERT_REALM(
           gpu_config->set_property<bool>("use_dynamic_fb", TestConfig::use_dynamic_fb));
@@ -733,6 +764,10 @@ int main(int argc, char **argv)
           gpu_config->set_property<unsigned>("task_streams", TestConfig::task_streams));
       ASSERT_REALM(
           gpu_config->set_property<unsigned>("d2d_streams", TestConfig::d2d_streams));
+      ASSERT_REALM(
+          gpu_config->set_property<unsigned>("p2p_streams", TestConfig::p2p_streams));
+      ASSERT_REALM(
+          gpu_config->set_property<unsigned>("hd_streams", TestConfig::hd_streams));
       // test wrong config
       ret_value = gpu_config->set_property("set_error_cuda", TestConfig::fb_mem_size);
       assert(ret_value == REALM_MODULE_CONFIG_ERROR_INVALID_NAME);
@@ -887,6 +922,9 @@ int main(int argc, char **argv)
       cuda->cfg_dynfb_max_size = TestConfig::dynfb_max_size;
       cuda->cfg_task_streams = TestConfig::task_streams;
       cuda->cfg_d2d_streams = TestConfig::d2d_streams;
+      cuda->cfg_p2p_streams = TestConfig::p2p_streams;
+      cuda->cfg_hd_streams = TestConfig::hd_streams;
+      cuda->cfg_host_copy_blocks_per_sm = TestConfig::host_copy_blocks_per_sm;
     }
     Hip::HipModuleConfig *hip = rt.get_module_config<Hip::HipModuleConfig>();
     if(hip) {
@@ -909,6 +947,9 @@ int main(int argc, char **argv)
       hip->cfg_dynfb_max_size = TestConfig::dynfb_max_size;
       hip->cfg_task_streams = TestConfig::task_streams;
       hip->cfg_d2d_streams = TestConfig::d2d_streams;
+      hip->cfg_p2p_streams = TestConfig::p2p_streams;
+      hip->cfg_hd_streams = TestConfig::hd_streams;
+      hip->cfg_host_copy_blocks = TestConfig::host_copy_blocks;
     }
     if(!cuda && !hip) {
       log_app.print("cuda/hip is not loaded");
