@@ -51,7 +51,6 @@ var cuda__internal_8h =
     [ "CHECK_CUDART", "cuda__internal_8h.html#a347bfed4b338a2f3a450278b6bffd903", null ],
     [ "CHECK_CUPTI", "cuda__internal_8h.html#a0eafdb0a44c9bc3de2750ec22974d26d", null ],
     [ "CHECK_NVML", "cuda__internal_8h.html#a07ce36451737fb928ce3ffb973a642b4", null ],
-    [ "CU_GET_PROC_ADDRESS_DEFAULT", "cuda__internal_8h.html#a9b9d1f0d8ea5d539f5972ac5803a453c", null ],
     [ "CUDA_DRIVER_APIS", "cuda__internal_8h.html#a0680682305e7899e824b79c24dcb5e2d", null ],
     [ "CUDA_DRIVER_FNPTR", "cuda__internal_8h.html#a42b26328691056b53df2f0f277ee9622", null ],
     [ "CUDA_DRIVER_HAS_FNPTR", "cuda__internal_8h.html#a0a0796395b403440948cc2f911e0cd87", null ],
@@ -72,22 +71,13 @@ var cuda__internal_8h =
     [ "REPORT_CU_ERROR", "cuda__internal_8h.html#a6e674bbed65074f83ed076231397afd0", null ],
     [ "REPORT_CUPTI_ERROR", "cuda__internal_8h.html#a335626e129f6ebabcb7eb8b0f7094170", null ],
     [ "REPORT_NVML_ERROR", "cuda__internal_8h.html#a8632372a7716956c1143a6a18e311c89", null ],
-    [ "Realm::Cuda::nvmlIntNvLinkDeviceType_t", "namespaceRealm_1_1Cuda.html#ad3f2b6de76383898e56a4823d7c3a99e", null ],
     [ "Realm::Cuda::GPUMemcpyKind", "namespaceRealm_1_1Cuda.html#a6938136ba824ee88993d3962a440359a", [
       [ "Realm::Cuda::GPU_MEMCPY_HOST_TO_DEVICE", "namespaceRealm_1_1Cuda.html#a6938136ba824ee88993d3962a440359aa8ae1812ef0b081fb4e78c06713a75430", null ],
       [ "Realm::Cuda::GPU_MEMCPY_DEVICE_TO_HOST", "namespaceRealm_1_1Cuda.html#a6938136ba824ee88993d3962a440359aaa0100411617686f8f8e5751c9e10e28c", null ],
       [ "Realm::Cuda::GPU_MEMCPY_DEVICE_TO_DEVICE", "namespaceRealm_1_1Cuda.html#a6938136ba824ee88993d3962a440359aaacef4caa69ebcfefea5d58d5161c8872", null ],
       [ "Realm::Cuda::GPU_MEMCPY_PEER_TO_PEER", "namespaceRealm_1_1Cuda.html#a6938136ba824ee88993d3962a440359aa5cacab53f8c7f614687ffe8f214d610e", null ]
     ] ],
-    [ "Realm::Cuda::nvmlIntNvLinkDeviceType_enum", "namespaceRealm_1_1Cuda.html#acb8cb63b69f8ed18a4e13e6d6b3f36fe", [
-      [ "Realm::Cuda::NVML_NVLINK_DEVICE_TYPE_GPU", "namespaceRealm_1_1Cuda.html#acb8cb63b69f8ed18a4e13e6d6b3f36fea7e0de3536fe3da44b57b72dfcac71f5f", null ],
-      [ "Realm::Cuda::NVML_NVLINK_DEVICE_TYPE_IBMNPU", "namespaceRealm_1_1Cuda.html#acb8cb63b69f8ed18a4e13e6d6b3f36fea1766f5e4f76d19c481413d87a384e793", null ],
-      [ "Realm::Cuda::NVML_NVLINK_DEVICE_TYPE_SWITCH", "namespaceRealm_1_1Cuda.html#acb8cb63b69f8ed18a4e13e6d6b3f36fea34f73f2f8b055efa2ea03a4ca43cf53e", null ],
-      [ "Realm::Cuda::NVML_NVLINK_DEVICE_TYPE_UNKNOWN", "namespaceRealm_1_1Cuda.html#acb8cb63b69f8ed18a4e13e6d6b3f36fea69b8ededcec77a282cb5c3331efb5360", null ]
-    ] ],
     [ "Realm::Cuda::cuCtxRecordEvent", "namespaceRealm_1_1Cuda.html#a5cae3cdde8c21f7814b427f0f8f2a984", null ],
     [ "Realm::Cuda::CUDA_DRIVER_APIS", "namespaceRealm_1_1Cuda.html#a66c15905bd7bb0646f7e2cf6a15f130a", null ],
-    [ "Realm::Cuda::cuGetProcAddress", "namespaceRealm_1_1Cuda.html#a5790b53895b13e62b3a9aa524d5168f8", null ],
-    [ "Realm::Cuda::nvmlDeviceGetNvLinkRemoteDeviceType", "namespaceRealm_1_1Cuda.html#abb53bd09ad00ea5d8c6243bdf33170b0", null ],
     [ "Realm::Cuda::cuda_module_singleton", "namespaceRealm_1_1Cuda.html#a32a9d24ca05f2256859cdbcba5f4bffc", null ]
 ];

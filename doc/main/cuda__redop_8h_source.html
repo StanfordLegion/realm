@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.9.1+d985da49</button>
+     <button class="dropbtn">Version 26.9.1+0ba28548</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -133,7 +133,7 @@ $(function(){initNavTree('cuda__redop_8h_source.html','',''); });
 </div><!--header-->
 <div class="contents">
 <a href="cuda__redop_8h.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">/*</span></div>
-<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment"> * Copyright 2025 Stanford University, NVIDIA Corporation</span></div>
+<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment"> * Copyright 2026 Stanford University, NVIDIA Corporation</span></div>
 <div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment"> * SPDX-License-Identifier: Apache-2.0</span></div>
 <div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="comment"> *</span></div>
 <div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="comment"> * Licensed under the Apache License, Version 2.0 (the &quot;License&quot;);</span></div>
@@ -419,25 +419,23 @@ $(function(){initNavTree('cuda__redop_8h_source.html','',''); });
 <div class="line"><a id="l00285" name="l00285"></a><span class="lineno">  285</span>      PFN_cudaLaunchKernel launch_fn =</div>
 <div class="line"><a id="l00286" name="l00286"></a><span class="lineno">  286</span>          <span class="keyword">static_cast&lt;</span>PFN_cudaLaunchKernel<span class="keyword">&gt;</span>(cudaLaunchKernel);</div>
 <div class="line"><a id="l00287" name="l00287"></a><span class="lineno">  287</span>      redop-&gt;cudaLaunchKernel_fn = <span class="keyword">reinterpret_cast&lt;</span><span class="keywordtype">void</span> *<span class="keyword">&gt;</span>(launch_fn);</div>
-<div class="line"><a id="l00288" name="l00288"></a><span class="lineno">  288</span><span class="preprocessor">#if CUDART_VERSION &gt;= 11000</span></div>
-<div class="line"><a id="l00289" name="l00289"></a><span class="lineno">  289</span>      <span class="keyword">typedef</span> <a class="code hl_define" href="hip__cuda_8h.html#af47e582d1110438a837fc3394f6791ab">cudaError_t</a> (*PFN_cudaGetFuncBySymbol)(cudaFunction_t * functionPtr,</div>
-<div class="line"><a id="l00290" name="l00290"></a><span class="lineno">  290</span>                                                     <span class="keyword">const</span> <span class="keywordtype">void</span> *symbolPtr);</div>
-<div class="line"><a id="l00291" name="l00291"></a><span class="lineno">  291</span>      PFN_cudaGetFuncBySymbol symbol_fn =</div>
-<div class="line"><a id="l00292" name="l00292"></a><span class="lineno">  292</span>          <span class="keyword">static_cast&lt;</span>PFN_cudaGetFuncBySymbol<span class="keyword">&gt;</span>(cudaGetFuncBySymbol);</div>
-<div class="line"><a id="l00293" name="l00293"></a><span class="lineno">  293</span>      redop-&gt;cudaGetFuncBySymbol_fn = <span class="keyword">reinterpret_cast&lt;</span><span class="keywordtype">void</span> *<span class="keyword">&gt;</span>(symbol_fn);</div>
+<div class="line"><a id="l00288" name="l00288"></a><span class="lineno">  288</span>      <span class="keyword">typedef</span> <a class="code hl_define" href="hip__cuda_8h.html#af47e582d1110438a837fc3394f6791ab">cudaError_t</a> (*PFN_cudaGetFuncBySymbol)(cudaFunction_t * functionPtr,</div>
+<div class="line"><a id="l00289" name="l00289"></a><span class="lineno">  289</span>                                                     <span class="keyword">const</span> <span class="keywordtype">void</span> *symbolPtr);</div>
+<div class="line"><a id="l00290" name="l00290"></a><span class="lineno">  290</span>      PFN_cudaGetFuncBySymbol symbol_fn =</div>
+<div class="line"><a id="l00291" name="l00291"></a><span class="lineno">  291</span>          <span class="keyword">static_cast&lt;</span>PFN_cudaGetFuncBySymbol<span class="keyword">&gt;</span>(cudaGetFuncBySymbol);</div>
+<div class="line"><a id="l00292" name="l00292"></a><span class="lineno">  292</span>      redop-&gt;cudaGetFuncBySymbol_fn = <span class="keyword">reinterpret_cast&lt;</span><span class="keywordtype">void</span> *<span class="keyword">&gt;</span>(symbol_fn);</div>
+<div class="line"><a id="l00293" name="l00293"></a><span class="lineno">  293</span>    }</div>
 <div class="line"><a id="l00294" name="l00294"></a><span class="lineno">  294</span><span class="preprocessor">#endif</span></div>
-<div class="line"><a id="l00295" name="l00295"></a><span class="lineno">  295</span>    }</div>
-<div class="line"><a id="l00296" name="l00296"></a><span class="lineno">  296</span><span class="preprocessor">#endif</span></div>
+<div class="line"><a id="l00295" name="l00295"></a><span class="lineno">  295</span> </div>
+<div class="line"><a id="l00296" name="l00296"></a><span class="lineno">  296</span>  }; <span class="comment">// namespace Cuda</span></div>
 <div class="line"><a id="l00297" name="l00297"></a><span class="lineno">  297</span> </div>
-<div class="line"><a id="l00298" name="l00298"></a><span class="lineno">  298</span>  }; <span class="comment">// namespace Cuda</span></div>
+<div class="line"><a id="l00298" name="l00298"></a><span class="lineno">  298</span>}; <span class="comment">// namespace Realm</span></div>
 <div class="line"><a id="l00299" name="l00299"></a><span class="lineno">  299</span> </div>
-<div class="line"><a id="l00300" name="l00300"></a><span class="lineno">  300</span>}; <span class="comment">// namespace Realm</span></div>
-<div class="line"><a id="l00301" name="l00301"></a><span class="lineno">  301</span> </div>
-<div class="line"><a id="l00302" name="l00302"></a><span class="lineno">  302</span><span class="preprocessor">#endif</span></div>
+<div class="line"><a id="l00300" name="l00300"></a><span class="lineno">  300</span><span class="preprocessor">#endif</span></div>
 <div class="ttc" id="acuda__reduc_8h_html"><div class="ttname"><a href="cuda__reduc_8h.html">cuda_reduc.h</a></div></div>
 <div class="ttc" id="ahip__cuda_8h_html_a9d6f45a66fe65d53dc925d8d89b88d38"><div class="ttname"><a href="hip__cuda_8h.html#a9d6f45a66fe65d53dc925d8d89b88d38">cudaStream_t</a></div><div class="ttdeci">#define cudaStream_t</div><div class="ttdef"><b>Definition</b> hip_cuda.h:27</div></div>
 <div class="ttc" id="ahip__cuda_8h_html_af47e582d1110438a837fc3394f6791ab"><div class="ttname"><a href="hip__cuda_8h.html#af47e582d1110438a837fc3394f6791ab">cudaError_t</a></div><div class="ttdeci">#define cudaError_t</div><div class="ttdef"><b>Definition</b> hip_cuda.h:25</div></div>
-<div class="ttc" id="anamespaceRealm_1_1Cuda_html"><div class="ttname"><a href="namespaceRealm_1_1Cuda.html">Realm::Cuda</a></div><div class="ttdef"><b>Definition</b> cuda_internal.h:126</div></div>
+<div class="ttc" id="anamespaceRealm_1_1Cuda_html"><div class="ttname"><a href="namespaceRealm_1_1Cuda.html">Realm::Cuda</a></div><div class="ttdef"><b>Definition</b> cuda_internal.h:106</div></div>
 <div class="ttc" id="anamespaceRealm_html"><div class="ttname"><a href="namespaceRealm.html">Realm</a></div><div class="ttdef"><b>Definition</b> activemsg.h:42</div></div>
 <div class="ttc" id="arealm__config_8h_html"><div class="ttname"><a href="realm__config_8h.html">realm_config.h</a></div></div>
 <div class="ttc" id="astructRealm_1_1Cuda_1_1AffineReducInfo_html_a2dccecafb97dc044739a139512405ce3"><div class="ttname"><a href="structRealm_1_1Cuda_1_1AffineReducInfo.html#a2dccecafb97dc044739a139512405ce3">Realm::Cuda::AffineReducInfo::subrects</a></div><div class="ttdeci">AffineReducPair&lt; N &gt; subrects[MAX_RECTS]</div><div class="ttdef"><b>Definition</b> cuda_reduc.h:64</div></div>

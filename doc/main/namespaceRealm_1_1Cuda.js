@@ -62,7 +62,6 @@ var namespaceRealm_1_1Cuda =
     [ "RegisteredFunction", "structRealm_1_1Cuda_1_1RegisteredFunction.html", "structRealm_1_1Cuda_1_1RegisteredFunction" ],
     [ "RegisteredVariable", "structRealm_1_1Cuda_1_1RegisteredVariable.html", "structRealm_1_1Cuda_1_1RegisteredVariable" ],
     [ "GlobalRegistrations", "classRealm_1_1Cuda_1_1GlobalRegistrations.html", "classRealm_1_1Cuda_1_1GlobalRegistrations" ],
-    [ "nvmlIntNvLinkDeviceType_t", "namespaceRealm_1_1Cuda.html#ad3f2b6de76383898e56a4823d7c3a99e", null ],
     [ "StreamAwareTaskFuncPtr", "namespaceRealm_1_1Cuda.html#ad4bb01303881a0d71c52a260ab71395c", null ],
     [ "Uuid", "namespaceRealm_1_1Cuda.html#a7fae456339e27a1fedd11a9fed7f70a0", null ],
     [ "GPUMemcpyKind", "namespaceRealm_1_1Cuda.html#a6938136ba824ee88993d3962a440359a", [
@@ -71,19 +70,11 @@ var namespaceRealm_1_1Cuda =
       [ "GPU_MEMCPY_DEVICE_TO_DEVICE", "namespaceRealm_1_1Cuda.html#a6938136ba824ee88993d3962a440359aaacef4caa69ebcfefea5d58d5161c8872", null ],
       [ "GPU_MEMCPY_PEER_TO_PEER", "namespaceRealm_1_1Cuda.html#a6938136ba824ee88993d3962a440359aa5cacab53f8c7f614687ffe8f214d610e", null ]
     ] ],
-    [ "nvmlIntNvLinkDeviceType_enum", "namespaceRealm_1_1Cuda.html#acb8cb63b69f8ed18a4e13e6d6b3f36fe", [
-      [ "NVML_NVLINK_DEVICE_TYPE_GPU", "namespaceRealm_1_1Cuda.html#acb8cb63b69f8ed18a4e13e6d6b3f36fea7e0de3536fe3da44b57b72dfcac71f5f", null ],
-      [ "NVML_NVLINK_DEVICE_TYPE_IBMNPU", "namespaceRealm_1_1Cuda.html#acb8cb63b69f8ed18a4e13e6d6b3f36fea1766f5e4f76d19c481413d87a384e793", null ],
-      [ "NVML_NVLINK_DEVICE_TYPE_SWITCH", "namespaceRealm_1_1Cuda.html#acb8cb63b69f8ed18a4e13e6d6b3f36fea34f73f2f8b055efa2ea03a4ca43cf53e", null ],
-      [ "NVML_NVLINK_DEVICE_TYPE_UNKNOWN", "namespaceRealm_1_1Cuda.html#acb8cb63b69f8ed18a4e13e6d6b3f36fea69b8ededcec77a282cb5c3331efb5360", null ]
-    ] ],
     [ "cuCtxRecordEvent", "namespaceRealm_1_1Cuda.html#a5cae3cdde8c21f7814b427f0f8f2a984", null ],
     [ "CUDA_DRIVER_APIS", "namespaceRealm_1_1Cuda.html#a66c15905bd7bb0646f7e2cf6a15f130a", null ],
-    [ "cuGetProcAddress", "namespaceRealm_1_1Cuda.html#a5790b53895b13e62b3a9aa524d5168f8", null ],
     [ "get_cuda_device_id", "namespaceRealm_1_1Cuda.html#a3edeb3d005a57689e0987a2bb9f24ba4", null ],
     [ "get_cuda_device_uuid", "namespaceRealm_1_1Cuda.html#a9b5e4782ad227f966c8a6b262dbe06b0", null ],
     [ "get_task_cuda_stream", "namespaceRealm_1_1Cuda.html#a69437a55a5c2793c6f9d23bb2c8046ea", null ],
-    [ "nvmlDeviceGetNvLinkRemoteDeviceType", "namespaceRealm_1_1Cuda.html#abb53bd09ad00ea5d8c6243bdf33170b0", null ],
     [ "set_task_ctxsync_required", "namespaceRealm_1_1Cuda.html#a738fe5cd4b6cf84375f54629d1d3b0fc", null ],
     [ "cuda_module_singleton", "namespaceRealm_1_1Cuda.html#a32a9d24ca05f2256859cdbcba5f4bffc", null ],
     [ "cudart_hijack_active", "namespaceRealm_1_1Cuda.html#a2b12543dbadd010456ead6c74f1a16ea", null ],

@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.9.1+d985da49</button>
+     <button class="dropbtn">Version 26.9.1+0ba28548</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -166,9 +166,11 @@ Public Member Functions</h2></td></tr>
 <tr class="heading"><td colspan="2"><h2 id="header-pub-static-methods" class="groupheader"><a id="pub-static-methods" name="pub-static-methods"></a>
 Static Public Member Functions</h2></td></tr>
 <tr class="memitem:acbb90e5733169fcf20e49c5af4f3bf8d" id="r_acbb90e5733169fcf20e49c5af4f3bf8d"><td class="memItemLeft" align="right" valign="top">static void *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acbb90e5733169fcf20e49c5af4f3bf8d">get_win32_shared_attributes</a> (void)</td></tr>
-<tr class="memdesc:acbb90e5733169fcf20e49c5af4f3bf8d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Retrieves the default win32 shared attributes for creating a shared object that can be set in CUmemAllocationProp::win32Metadata and passed to GPUAllocation::allocate_mmap.  <br /></td></tr>
+<tr class="memdesc:acbb90e5733169fcf20e49c5af4f3bf8d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Retrieves the default win32 shared attributes for creating a shared object that can be set in CUmemAllocationProp::win32Metadata and passed to <a class="el" href="#af1ee57558ddf70bf59c7ab3e68e84fb0" title="Allocates memory based on the CUmemAllocationProp passed to it, and maps the memory according to the ...">GPUAllocation::allocate_mmap</a>.  <br /></td></tr>
 <tr class="memitem:ac417fb64ff06dfd6a7c7029f3e9efa19" id="r_ac417fb64ff06dfd6a7c7029f3e9efa19"><td class="memItemLeft" align="right" valign="top">static <a class="el" href="#ac76d481e1ca3852a931a92135cda7b16">GPUAllocation</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac417fb64ff06dfd6a7c7029f3e9efa19">allocate_dev</a> (<a class="el" href="classRealm_1_1Cuda_1_1GPU.html">GPU</a> *gpu, size_t size, bool peer_enabled=true, bool shareable=true)</td></tr>
 <tr class="memdesc:ac417fb64ff06dfd6a7c7029f3e9efa19"><td class="mdescLeft">&#160;</td><td class="mdescRight">Allocates device-located memory for the given gpu with the given size and features.  <br /></td></tr>
+<tr class="memitem:af1ee57558ddf70bf59c7ab3e68e84fb0" id="r_af1ee57558ddf70bf59c7ab3e68e84fb0"><td class="memItemLeft" align="right" valign="top">static <a class="el" href="#ac76d481e1ca3852a931a92135cda7b16">GPUAllocation</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af1ee57558ddf70bf59c7ab3e68e84fb0">allocate_mmap</a> (<a class="el" href="classRealm_1_1Cuda_1_1GPU.html">GPU</a> *gpu, const CUmemAllocationProp &amp;prop, size_t size, CUdeviceptr vaddr=0, bool peer_enabled=true)</td></tr>
+<tr class="memdesc:af1ee57558ddf70bf59c7ab3e68e84fb0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Allocates memory based on the CUmemAllocationProp passed to it, and maps the memory according to the given vaddr or a newly retrieve vaddr if one is not provided.  <br /></td></tr>
 <tr class="memitem:a30fcc52d94c5e2d6ca6d2505d57e10ef" id="r_a30fcc52d94c5e2d6ca6d2505d57e10ef"><td class="memItemLeft" align="right" valign="top">static <a class="el" href="#ac76d481e1ca3852a931a92135cda7b16">GPUAllocation</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a30fcc52d94c5e2d6ca6d2505d57e10ef">allocate_host</a> (<a class="el" href="classRealm_1_1Cuda_1_1GPU.html">GPU</a> *gpu, size_t size, bool peer_enabled=true, bool shareable=true, bool same_va=true)</td></tr>
 <tr class="memdesc:a30fcc52d94c5e2d6ca6d2505d57e10ef"><td class="mdescLeft">&#160;</td><td class="mdescRight">Allocate CPU-located memory for the given gpu with the given size and features.  <br /></td></tr>
 <tr class="memitem:a3b3cec20d27fc073a159c7a3b0dd3aa6" id="r_a3b3cec20d27fc073a159c7a3b0dd3aa6"><td class="memItemLeft" align="right" valign="top">static <a class="el" href="#ac76d481e1ca3852a931a92135cda7b16">GPUAllocation</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3b3cec20d27fc073a159c7a3b0dd3aa6">allocate_managed</a> (<a class="el" href="classRealm_1_1Cuda_1_1GPU.html">GPU</a> *gpu, size_t size)</td></tr>
@@ -423,6 +425,63 @@ Static Public Member Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="af1ee57558ddf70bf59c7ab3e68e84fb0" name="af1ee57558ddf70bf59c7ab3e68e84fb0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af1ee57558ddf70bf59c7ab3e68e84fb0">&#9670;&#160;</a></span>allocate_mmap()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="#ac76d481e1ca3852a931a92135cda7b16">GPUAllocation</a> * Realm::Cuda::GPUAllocation::allocate_mmap </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="classRealm_1_1Cuda_1_1GPU.html">GPU</a> *</td>          <td class="paramname"><span class="paramname"><em>gpu</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const CUmemAllocationProp &amp;</td>          <td class="paramname"><span class="paramname"><em>prop</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>size</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">CUdeviceptr</td>          <td class="paramname"><span class="paramname"><em>vaddr</em></span><span class="paramdefsep"> = </span><span class="paramdefval">0</span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>peer_enabled</em></span><span class="paramdefsep"> = </span><span class="paramdefval">true</span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Allocates memory based on the CUmemAllocationProp passed to it, and maps the memory according to the given vaddr or a newly retrieve vaddr if one is not provided. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">gpu</td><td><a class="el" href="classRealm_1_1Cuda_1_1GPU.html">GPU</a> this allocation is destined for and for which it's lifetime is assured </td></tr>
+    <tr><td class="paramname">prop</td><td><a class="el" href="classRealm_1_1Memory.html">Memory</a> properties to be passed to cuMemCreate for allocation </td></tr>
+    <tr><td class="paramname">size</td><td>Size of the requested allocation </td></tr>
+    <tr><td class="paramname">vaddr</td><td>An externally managed virtual address to map the created allocation to. Passing zero here indicates that a new virtual address range should be requested and assigned, which can be retrieved via <a class="el" href="#af5f344bb290702cb773d35e88ab3a4e7" title="Retrieves the base CUdeviceptr for the associated allocation that can be used to access the underlyin...">GPUAllocation::get_dptr</a> </td></tr>
+    <tr><td class="paramname">peer_enabled</td><td>True if the allocation needs to be accessible via all the <a class="el" href="classRealm_1_1Cuda_1_1GPU.html">GPU</a>'s peers </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>The <a class="el" href="classRealm_1_1Cuda_1_1GPUAllocation.html" title="Class for managing the lifetime of a given gpu allocation. As instances of this class own an underlyi...">GPUAllocation</a>, or nullptr if unsuccessful </dd></dl>
+
+</div>
+</div>
 <a id="af5f344bb290702cb773d35e88ab3a4e7" name="af5f344bb290702cb773d35e88ab3a4e7"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#af5f344bb290702cb773d35e88ab3a4e7">&#9670;&#160;</a></span>get_dptr()</h2>
 
@@ -621,7 +680,7 @@ template&lt;typename T = void&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p>Retrieves the default win32 shared attributes for creating a shared object that can be set in CUmemAllocationProp::win32Metadata and passed to GPUAllocation::allocate_mmap. </p>
+<p>Retrieves the default win32 shared attributes for creating a shared object that can be set in CUmemAllocationProp::win32Metadata and passed to <a class="el" href="#af1ee57558ddf70bf59c7ab3e68e84fb0" title="Allocates memory based on the CUmemAllocationProp passed to it, and maps the memory according to the ...">GPUAllocation::allocate_mmap</a>. </p>
 <dl class="section return"><dt>Returns</dt><dd>A pointer to the default shared attributes. This pointer is internally managed and should never be freed </dd></dl>
 
 </div>

@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.9.1+d985da49</button>
+     <button class="dropbtn">Version 26.9.1+0ba28548</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -620,18 +620,18 @@ $(function(){initNavTree('utils_8h_source.html','',''); });
 <div class="line"><a id="l00464" name="l00464"></a><span class="lineno">  464</span>  };</div>
 </div>
 <div class="line"><a id="l00465" name="l00465"></a><span class="lineno">  465</span> </div>
-<div class="line"><a id="l00466" name="l00466"></a><span class="lineno">  466</span><span class="preprocessor">#if REALM_DEFAULT_LOG_LEVEL &gt; REALM_SPEW</span></div>
-<div class="line"><a id="l00467" name="l00467"></a><span class="lineno">  467</span><span class="preprocessor">#define REALM_ENTRY_EXIT(logger)                                                         \</span></div>
-<div class="line"><a id="l00468" name="l00468"></a><span class="lineno">  468</span><span class="preprocessor">  Realm::RealmEntryExitRAII __entry_exit(logger, __FUNCTION__)</span></div>
-<div class="line"><a id="l00469" name="l00469"></a><span class="lineno">  469</span><span class="preprocessor">#else</span></div>
-<div class="line"><a id="l00470" name="l00470"></a><span class="lineno"><a class="line" href="utils_8h.html#a804aca4c5d834fccaf24dadc0f0a6526">  470</a></span><span class="preprocessor">#define REALM_ENTRY_EXIT(logger)</span></div>
-<div class="line"><a id="l00471" name="l00471"></a><span class="lineno">  471</span><span class="preprocessor">#endif</span></div>
+<div class="line"><a id="l00466" name="l00466"></a><span class="lineno">  466</span><span class="comment">// The entry and exit messages are spew-level, which the logger filters both at compile</span></div>
+<div class="line"><a id="l00467" name="l00467"></a><span class="lineno">  467</span><span class="comment">// time (REALM_LOG_LEVEL) and at run time (-level).</span></div>
+<div class="foldopen" id="foldopen00468" data-start="" data-end="">
+<div class="line"><a id="l00468" name="l00468"></a><span class="lineno"><a class="line" href="utils_8h.html#a804aca4c5d834fccaf24dadc0f0a6526">  468</a></span><span class="preprocessor">#define REALM_ENTRY_EXIT(logger)                                                         \</span></div>
+<div class="line"><a id="l00469" name="l00469"></a><span class="lineno">  469</span><span class="preprocessor">  Realm::RealmEntryExitRAII __entry_exit(logger, __FUNCTION__)</span></div>
+</div>
+<div class="line"><a id="l00470" name="l00470"></a><span class="lineno">  470</span> </div>
+<div class="line"><a id="l00471" name="l00471"></a><span class="lineno">  471</span>}; <span class="comment">// namespace Realm</span></div>
 <div class="line"><a id="l00472" name="l00472"></a><span class="lineno">  472</span> </div>
-<div class="line"><a id="l00473" name="l00473"></a><span class="lineno">  473</span>}; <span class="comment">// namespace Realm</span></div>
+<div class="line"><a id="l00473" name="l00473"></a><span class="lineno">  473</span><span class="preprocessor">#include &quot;realm/utils.inl&quot;</span></div>
 <div class="line"><a id="l00474" name="l00474"></a><span class="lineno">  474</span> </div>
-<div class="line"><a id="l00475" name="l00475"></a><span class="lineno">  475</span><span class="preprocessor">#include &quot;realm/utils.inl&quot;</span></div>
-<div class="line"><a id="l00476" name="l00476"></a><span class="lineno">  476</span> </div>
-<div class="line"><a id="l00477" name="l00477"></a><span class="lineno">  477</span><span class="preprocessor">#endif </span><span class="comment">// ifndef REALM_UTILS_H</span></div>
+<div class="line"><a id="l00475" name="l00475"></a><span class="lineno">  475</span><span class="preprocessor">#endif </span><span class="comment">// ifndef REALM_UTILS_H</span></div>
 <div class="ttc" id="abootstrap_8h_html_a166f6908efd08a7b494a5053c851f398"><div class="ttname"><a href="bootstrap_8h.html#a166f6908efd08a7b494a5053c851f398">handle</a></div><div class="ttdeci">bootstrap_handle_t * handle</div><div class="ttdef"><b>Definition</b> bootstrap.h:61</div></div>
 <div class="ttc" id="aclassRealm_1_1DeferredConstructor_html_a153579d76b1a88a988364c67d393b475"><div class="ttname"><a href="classRealm_1_1DeferredConstructor.html#a153579d76b1a88a988364c67d393b475">Realm::DeferredConstructor::REALM_ALIGNED_TYPE_SAMEAS</a></div><div class="ttdeci">REALM_ALIGNED_TYPE_SAMEAS(Storage_aligned, Storage_unaligned, T)</div></div>
 <div class="ttc" id="aclassRealm_1_1DeferredConstructor_html_a2330f81fbf9cfce26ef7b45ce0a2a302"><div class="ttname"><a href="classRealm_1_1DeferredConstructor.html#a2330f81fbf9cfce26ef7b45ce0a2a302">Realm::DeferredConstructor::construct</a></div><div class="ttdeci">T * construct()</div></div>

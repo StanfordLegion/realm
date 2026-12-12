@@ -1,14 +1,5 @@
 var NAVTREEINDEX69 =
 {
-"structRealm_1_1BarrierTriggerMessage.html#a3c66c73f4415d702c5221ebd2dee5743":[1,0,3,50,0],
-"structRealm_1_1BarrierTriggerMessage.html#a3c66c73f4415d702c5221ebd2dee5743":[2,0,3,39,0],
-"structRealm_1_1BarrierTriggerMessage.html#aaa05a61a6c818d0c80f76c0f3f3bcf8b":[1,0,3,50,4],
-"structRealm_1_1BarrierTriggerMessage.html#aaa05a61a6c818d0c80f76c0f3f3bcf8b":[2,0,3,39,4],
-"structRealm_1_1BarrierTriggerMessage.html#aad9464d61c5508ba801ca63a3def61f3":[1,0,3,50,1],
-"structRealm_1_1BarrierTriggerMessage.html#aad9464d61c5508ba801ca63a3def61f3":[2,0,3,39,1],
-"structRealm_1_1BarrierTriggerMessage.html#ae8bf3797208ab41178eb35849db6825e":[1,0,3,50,2],
-"structRealm_1_1BarrierTriggerMessage.html#ae8bf3797208ab41178eb35849db6825e":[2,0,3,39,2],
-"structRealm_1_1BarrierTriggerMessageArgs.html":[1,0,3,47],
 "structRealm_1_1BarrierTriggerMessageArgs.html":[2,0,3,36],
 "structRealm_1_1BarrierTriggerMessageArgs.html#a51205ae27b5581b80747bdb07bf2ba69":[1,0,3,47,0],
 "structRealm_1_1BarrierTriggerMessageArgs.html#a51205ae27b5581b80747bdb07bf2ba69":[2,0,3,36,0],
@@ -249,5 +240,14 @@ var NAVTREEINDEX69 =
 "structRealm_1_1CoreModuleResources.html#aeba782ba236bd1ff63db6c0ace2d5dec":[1,0,3,78,4],
 "structRealm_1_1CoreModuleResources.html#aeba782ba236bd1ff63db6c0ace2d5dec":[2,0,3,67,4],
 "structRealm_1_1CudaArrayPieceInfo.html":[1,0,3,80],
-"structRealm_1_1CudaArrayPieceInfo.html":[2,0,3,69]
+"structRealm_1_1CudaArrayPieceInfo.html":[2,0,3,69],
+"structRealm_1_1CudaArrayPieceInfo.html#a93606a7d415cd871425d26b51f900db7":[1,0,3,80,0],
+"structRealm_1_1CudaArrayPieceInfo.html#a93606a7d415cd871425d26b51f900db7":[2,0,3,69,0],
+"structRealm_1_1Cuda_1_1AffineCopyInfo.html":[1,0,3,5,46],
+"structRealm_1_1Cuda_1_1AffineCopyInfo.html":[2,0,3,1,46],
+"structRealm_1_1Cuda_1_1AffineCopyInfo.html#a03f5bd0f0920427a4144876d16048fb8":[1,0,3,5,46,0],
+"structRealm_1_1Cuda_1_1AffineCopyInfo.html#a03f5bd0f0920427a4144876d16048fb8":[2,0,3,1,46,0],
+"structRealm_1_1Cuda_1_1AffineCopyInfo.html#af7e60ecbacfd78526175417653ce5327":[1,0,3,5,46,1],
+"structRealm_1_1Cuda_1_1AffineCopyInfo.html#af7e60ecbacfd78526175417653ce5327":[2,0,3,1,46,1],
+"structRealm_1_1Cuda_1_1AffineCopyPair.html":[1,0,3,5,42]
 };

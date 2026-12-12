@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.9.1+d985da49</button>
+     <button class="dropbtn">Version 26.9.1+0ba28548</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -201,7 +201,6 @@ Classes</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-typedef-members" class="groupheader"><a id="typedef-members" name="typedef-members"></a>
 Typedefs</h2></td></tr>
-<tr class="memitem:ad3f2b6de76383898e56a4823d7c3a99e" id="r_ad3f2b6de76383898e56a4823d7c3a99e"><td class="memItemLeft" align="right" valign="top">typedef enum <a class="el" href="#acb8cb63b69f8ed18a4e13e6d6b3f36fe">Realm::Cuda::nvmlIntNvLinkDeviceType_enum</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad3f2b6de76383898e56a4823d7c3a99e">nvmlIntNvLinkDeviceType_t</a></td></tr>
 <tr class="memitem:ad4bb01303881a0d71c52a260ab71395c" id="r_ad4bb01303881a0d71c52a260ab71395c"><td class="memItemLeft" align="right" valign="top">typedef void(*&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad4bb01303881a0d71c52a260ab71395c">StreamAwareTaskFuncPtr</a>) (const void *args, size_t arglen, const void *user_data, size_t user_data_len, <a class="el" href="classRealm_1_1Processor.html">Processor</a> proc, CUstream_st *stream)</td></tr>
 <tr class="memitem:a7fae456339e27a1fedd11a9fed7f70a0" id="r_a7fae456339e27a1fedd11a9fed7f70a0"><td class="memItemLeft" align="right" valign="top">typedef char&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7fae456339e27a1fedd11a9fed7f70a0">Uuid</a>[UUID_SIZE]</td></tr>
 </table><table class="memberdecls">
@@ -212,18 +211,11 @@ Enumerations</h2></td></tr>
 , <a class="el" href="#a6938136ba824ee88993d3962a440359aaacef4caa69ebcfefea5d58d5161c8872">GPU_MEMCPY_DEVICE_TO_DEVICE</a>
 , <a class="el" href="#a6938136ba824ee88993d3962a440359aa5cacab53f8c7f614687ffe8f214d610e">GPU_MEMCPY_PEER_TO_PEER</a>
  }</td></tr>
-<tr class="memitem:acb8cb63b69f8ed18a4e13e6d6b3f36fe" id="r_acb8cb63b69f8ed18a4e13e6d6b3f36fe"><td class="memItemLeft" align="right" valign="top">enum &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acb8cb63b69f8ed18a4e13e6d6b3f36fe">nvmlIntNvLinkDeviceType_enum</a> { <a class="el" href="#acb8cb63b69f8ed18a4e13e6d6b3f36fea7e0de3536fe3da44b57b72dfcac71f5f">NVML_NVLINK_DEVICE_TYPE_GPU</a> = 0x00
-, <a class="el" href="#acb8cb63b69f8ed18a4e13e6d6b3f36fea1766f5e4f76d19c481413d87a384e793">NVML_NVLINK_DEVICE_TYPE_IBMNPU</a> = 0x01
-, <a class="el" href="#acb8cb63b69f8ed18a4e13e6d6b3f36fea34f73f2f8b055efa2ea03a4ca43cf53e">NVML_NVLINK_DEVICE_TYPE_SWITCH</a> = 0x02
-, <a class="el" href="#acb8cb63b69f8ed18a4e13e6d6b3f36fea69b8ededcec77a282cb5c3331efb5360">NVML_NVLINK_DEVICE_TYPE_UNKNOWN</a> = 0xFF
- }</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
-<tr class="memitem:a5790b53895b13e62b3a9aa524d5168f8" id="r_a5790b53895b13e62b3a9aa524d5168f8"><td class="memItemLeft" align="right" valign="top">CUresult&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5790b53895b13e62b3a9aa524d5168f8">cuGetProcAddress</a> (const char *, void **, int, int)</td></tr>
 <tr class="memitem:a5cae3cdde8c21f7814b427f0f8f2a984" id="r_a5cae3cdde8c21f7814b427f0f8f2a984"><td class="memItemLeft" align="right" valign="top">CUresult&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5cae3cdde8c21f7814b427f0f8f2a984">cuCtxRecordEvent</a> (CUcontext hctx, CUevent event)</td></tr>
 <tr class="memitem:a66c15905bd7bb0646f7e2cf6a15f130a" id="r_a66c15905bd7bb0646f7e2cf6a15f130a"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a66c15905bd7bb0646f7e2cf6a15f130a">CUDA_DRIVER_APIS</a> (<a class="el" href="cuda__internal_8h.html#a78a46ca86d0f01cef0906ea35fb99b1a">DECL_FNPTR_EXTERN</a>)</td></tr>
-<tr class="memitem:abb53bd09ad00ea5d8c6243bdf33170b0" id="r_abb53bd09ad00ea5d8c6243bdf33170b0"><td class="memItemLeft" align="right" valign="top">nvmlReturn_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abb53bd09ad00ea5d8c6243bdf33170b0">nvmlDeviceGetNvLinkRemoteDeviceType</a> (nvmlDevice_t device, unsigned int link, <a class="el" href="#ad3f2b6de76383898e56a4823d7c3a99e">nvmlIntNvLinkDeviceType_t</a> *pNvLinkDeviceType)</td></tr>
 <tr class="memitem:a69437a55a5c2793c6f9d23bb2c8046ea" id="r_a69437a55a5c2793c6f9d23bb2c8046ea"><td class="memItemLeft" align="right" valign="top"><a class="el" href="compiler__support_8h.html#ae64e2333a603c784e4c6d0eb99529c63">REALM_PUBLIC_API</a> CUstream_st *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a69437a55a5c2793c6f9d23bb2c8046ea">get_task_cuda_stream</a> ()</td></tr>
 <tr class="memitem:a738fe5cd4b6cf84375f54629d1d3b0fc" id="r_a738fe5cd4b6cf84375f54629d1d3b0fc"><td class="memItemLeft" align="right" valign="top"><a class="el" href="compiler__support_8h.html#ae64e2333a603c784e4c6d0eb99529c63">REALM_PUBLIC_API</a> void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a738fe5cd4b6cf84375f54629d1d3b0fc">set_task_ctxsync_required</a> (bool is_required)</td></tr>
 <tr class="memitem:a9b5e4782ad227f966c8a6b262dbe06b0" id="r_a9b5e4782ad227f966c8a6b262dbe06b0"><td class="memItemLeft" align="right" valign="top"><a class="el" href="compiler__support_8h.html#ae64e2333a603c784e4c6d0eb99529c63">REALM_PUBLIC_API</a> bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9b5e4782ad227f966c8a6b262dbe06b0">get_cuda_device_uuid</a> (<a class="el" href="classRealm_1_1Processor.html">Processor</a> p, <a class="el" href="#a7fae456339e27a1fedd11a9fed7f70a0">Uuid</a> *uuid)</td></tr>
@@ -236,20 +228,6 @@ Variables</h2></td></tr>
 <tr class="memitem:a307cd559f5a7399da22df8f7d7641859" id="r_a307cd559f5a7399da22df8f7d7641859"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a307cd559f5a7399da22df8f7d7641859">cudart_hijack_nongpu_sync</a></td></tr>
 </table>
 <a name="doc-typedef-members" id="doc-typedef-members"></a><h2 id="header-doc-typedef-members" class="groupheader">Typedef Documentation</h2>
-<a id="ad3f2b6de76383898e56a4823d7c3a99e" name="ad3f2b6de76383898e56a4823d7c3a99e"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ad3f2b6de76383898e56a4823d7c3a99e">&#9670;&#160;</a></span>nvmlIntNvLinkDeviceType_t</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">typedef enum <a class="el" href="#acb8cb63b69f8ed18a4e13e6d6b3f36fe">Realm::Cuda::nvmlIntNvLinkDeviceType_enum</a> <a class="el" href="#ad3f2b6de76383898e56a4823d7c3a99e">Realm::Cuda::nvmlIntNvLinkDeviceType_t</a></td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="ad4bb01303881a0d71c52a260ab71395c" name="ad4bb01303881a0d71c52a260ab71395c"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ad4bb01303881a0d71c52a260ab71395c">&#9670;&#160;</a></span>StreamAwareTaskFuncPtr</h2>
 
@@ -299,26 +277,6 @@ Variables</h2></td></tr>
 
 </div>
 </div>
-<a id="acb8cb63b69f8ed18a4e13e6d6b3f36fe" name="acb8cb63b69f8ed18a4e13e6d6b3f36fe"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#acb8cb63b69f8ed18a4e13e6d6b3f36fe">&#9670;&#160;</a></span>nvmlIntNvLinkDeviceType_enum</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">enum <a class="el" href="#acb8cb63b69f8ed18a4e13e6d6b3f36fe">Realm::Cuda::nvmlIntNvLinkDeviceType_enum</a></td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-<table class="fieldtable">
-<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="acb8cb63b69f8ed18a4e13e6d6b3f36fea7e0de3536fe3da44b57b72dfcac71f5f" name="acb8cb63b69f8ed18a4e13e6d6b3f36fea7e0de3536fe3da44b57b72dfcac71f5f"></a>NVML_NVLINK_DEVICE_TYPE_GPU&#160;</td><td class="fielddoc"></td></tr>
-<tr><td class="fieldname"><a id="acb8cb63b69f8ed18a4e13e6d6b3f36fea1766f5e4f76d19c481413d87a384e793" name="acb8cb63b69f8ed18a4e13e6d6b3f36fea1766f5e4f76d19c481413d87a384e793"></a>NVML_NVLINK_DEVICE_TYPE_IBMNPU&#160;</td><td class="fielddoc"></td></tr>
-<tr><td class="fieldname"><a id="acb8cb63b69f8ed18a4e13e6d6b3f36fea34f73f2f8b055efa2ea03a4ca43cf53e" name="acb8cb63b69f8ed18a4e13e6d6b3f36fea34f73f2f8b055efa2ea03a4ca43cf53e"></a>NVML_NVLINK_DEVICE_TYPE_SWITCH&#160;</td><td class="fielddoc"></td></tr>
-<tr><td class="fieldname"><a id="acb8cb63b69f8ed18a4e13e6d6b3f36fea69b8ededcec77a282cb5c3331efb5360" name="acb8cb63b69f8ed18a4e13e6d6b3f36fea69b8ededcec77a282cb5c3331efb5360"></a>NVML_NVLINK_DEVICE_TYPE_UNKNOWN&#160;</td><td class="fielddoc"></td></tr>
-</table>
-
-</div>
-</div>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
 <a id="a5cae3cdde8c21f7814b427f0f8f2a984" name="a5cae3cdde8c21f7814b427f0f8f2a984"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a5cae3cdde8c21f7814b427f0f8f2a984">&#9670;&#160;</a></span>cuCtxRecordEvent()</h2>
@@ -352,37 +310,6 @@ Variables</h2></td></tr>
           <td>(</td>
           <td class="paramtype"><a class="el" href="cuda__internal_8h.html#a78a46ca86d0f01cef0906ea35fb99b1a">DECL_FNPTR_EXTERN</a></td>          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td></td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a5790b53895b13e62b3a9aa524d5168f8" name="a5790b53895b13e62b3a9aa524d5168f8"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a5790b53895b13e62b3a9aa524d5168f8">&#9670;&#160;</a></span>cuGetProcAddress()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">CUresult Realm::Cuda::cuGetProcAddress </td>
-          <td>(</td>
-          <td class="paramtype">const char *</td>          <td class="paramname"><span class="paramname"><em></em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">void **</td>          <td class="paramname"><span class="paramname"><em></em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em></em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em></em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -442,32 +369,6 @@ Variables</h2></td></tr>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td></td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="abb53bd09ad00ea5d8c6243bdf33170b0" name="abb53bd09ad00ea5d8c6243bdf33170b0"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#abb53bd09ad00ea5d8c6243bdf33170b0">&#9670;&#160;</a></span>nvmlDeviceGetNvLinkRemoteDeviceType()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">nvmlReturn_t Realm::Cuda::nvmlDeviceGetNvLinkRemoteDeviceType </td>
-          <td>(</td>
-          <td class="paramtype">nvmlDevice_t</td>          <td class="paramname"><span class="paramname"><em>device</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">unsigned int</td>          <td class="paramname"><span class="paramname"><em>link</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype"><a class="el" href="#ad3f2b6de76383898e56a4823d7c3a99e">nvmlIntNvLinkDeviceType_t</a> *</td>          <td class="paramname"><span class="paramname"><em>pNvLinkDeviceType</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
