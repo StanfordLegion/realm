@@ -280,6 +280,14 @@ TsTotal(g) == SumFn(Nodes, [n \in Nodes |-> tsAcc[n][g]])
 Msgs ==
     [ kind : {"report","direct"}, from : Nodes, to : Nodes, gen : Gens, val : 0..64 ]
     \cup [ kind : {"flush"},      from : Nodes, to : Nodes, gen : Gens ]
+    \* THE OUTSIDER'S SIGNAL carries its cumulative count, because the owner's
+    \*  decision to honour it depends on HOW MUCH the sender has contributed
+    \*  (R7-01).  barrier_impl.cc carries the flag and the value on ONE
+    \*  message; the model splits them, so the signal has to carry its own.
+    \*  Flushes WITHOUT 'cum' are not outsider signals - a relay's stale-edge
+    \*  flush, the owner's fan-out - and are never suppressible.
+    \cup [ kind : {"flush"},      from : Nodes, to : Nodes, gen : Gens,
+                                  cum : 0..64 ]
     \cup [ kind : {"invalidate"}, from : Nodes, to : Nodes, epoch : 0..NumPlans ]
     \cup [ kind : {"newplan"},    from : Nodes, to : Nodes, epoch : Epochs ]
     \cup [ kind : {"alter"},      from : Nodes, to : Nodes, gen : Gens,
@@ -378,6 +386,34 @@ SubQ(e, n) == Plans[e][n].quota +
 
 SubQCur(n) == SubQ(myEpoch[n], n)
 
+\* AN OVERSIZED EXCLUSION CARRIES THE AMOUNT IT EXEMPTS.  A node whose count
+\*  does not fit a plan quota is left OUT of the tree (barrier_impl.cc, the
+\*  UINT32_MAX arm of build_new_plan_locked), so it reports direct to the
+\*  owner for ever.  Reading every such report as a routing anomaly puts the
+\*  owner in flush every generation, so the owner remembers the node - but
+\*  remembering only the FACT of the exclusion is what R7-01 was: three
+\*  deadlocks, because membership cannot say HOW MUCH is anticipated.
+\*
+\*  'ovq' is that amount, carried in the plan record.  Two consequences are
+\*  structural rather than checked, and that is the point of putting it here:
+\*    - it is indexed by the OWNER'S CURRENT EPOCH, so an exemption cannot
+\*      outlive the plan that granted it.  The C++ bug (a std::set cleared
+\*      only on slot reuse) is not expressible in this encoding.
+\*    - it is a QUANTITY, so a node reporting MORE than was anticipated is
+\*      still a deviation.  Membership made that case silent.
+\*
+\*  The field is OPTIONAL: scenarios written before R7-01 have no 'ovq' in
+\*  their plan records and read as 0, which reproduces the pre-R6-02 valve
+\*  exactly.  That is what keeps this change baseline-preserving across the
+\*  existing configs.
+OvQOf(e, n) == IF "ovq" \in DOMAIN Plans[e][n] THEN Plans[e][n].ovq ELSE 0
+
+\* What the owner has anticipated OUTSIDE the tree under plan 'e'.  The owner's
+\*  progress slack must count it: an excluded node's arrivals are in neither
+\*  'subtree_quota' nor 'ts_acc', so a slack test that omits it compares
+\*  against a total that cannot be reached (R7-01 variant S2).
+OvQSum(e) == SumFn(Nodes, [n \in Nodes |-> OvQOf(e, n)])
+
 \* THE OWNER VALVE.  A gated relay can strand only when counts route AROUND
 \*  it, and every such routing produces exactly one of two owner-visible
 \*  symptoms: a report from a sender the current plan does not list as an
@@ -386,9 +422,15 @@ SubQCur(n) == SubQ(myEpoch[n], n)
 \*  EXCEEDS its predicted subtree quota (a stowaway count folded into a
 \*  legitimate chain).  Either way the owner flushes the generation down the
 \*  current tree, which un-gates every holder.
+\*  A CURRENT KID IS JUDGED AS A KID, whatever it used to be.  A node that was
+\*  excluded for being oversized and has since been re-admitted to the tree
+\*  has a quota again, and its exemption must not survive that (R7-01 variant
+\*  S3).  Taking the kid test FIRST is what says so.
 OwnerDeviant(m) == /\ m.to = Owner
-                   /\ \/ m.from \notin KidsOf(Owner)
-                      \/ m.val > SubQ(myEpoch[Owner], m.from)
+                   /\ \/ /\ m.from \in KidsOf(Owner)
+                         /\ m.val > SubQ(myEpoch[Owner], m.from)
+                      \/ /\ m.from \notin KidsOf(Owner)
+                         /\ m.val > OvQOf(myEpoch[Owner], m.from)
 
 Init ==
     /\ unissued   = [n \in Nodes |-> [g \in Gens |-> Pattern[g][n]]]
@@ -449,7 +491,8 @@ Arrive(n, g) ==
              \*  owner, idempotent there, fanned down the current tree.
              \/ /\ ~curPlan[n].inplan                                \* case 3
                 /\ msgs' = msgs \cup Send(n, g, sub)
-                           \cup {[ kind |-> "flush", from |-> n, to |-> Owner, gen |-> g ]}
+                           \cup {[ kind |-> "flush", from |-> n, to |-> Owner, gen |-> g,
+                                   cum |-> sub ]}
                 /\ reportedUp' = [reportedUp EXCEPT ![n][g] = sub]
                 /\ UNCHANGED flushing
              \/ /\ flushing[n][g] /\ curPlan[n].inplan              \* already eager
@@ -542,9 +585,27 @@ DropStale ==
 (***************************************************************************)
 (* ACTION 3 - a flush announcement arrives.  Idempotent per generation.     *)
 (***************************************************************************)
+\* THE OWNER MAY DECLINE AN OUTSIDER'S SIGNAL, BUT ONLY UP TO WHAT IT
+\*  ANTICIPATED.  A node excluded from the plan for being oversized reports
+\*  direct for ever, and reading every one of those as a routing anomaly put
+\*  the owner in flush every generation - which is what R6-02 set out to fix.
+\*  It fixed it by ignoring the sender ENTIRELY (a std::set membership), and
+\*  that is R7-01: once the sender exceeds what was anticipated, its signal is
+\*  the only thing that can un-gate a relay elsewhere, and suppressing it
+\*  strands the generation.
+\*
+\*  This is the model counterpart of 'valve = is_direct && !structurally_direct'
+\*  in handle_remote_report.  Before R7-01 the model honoured every outsider
+\*  signal unconditionally, so it described the PRE-R6-02 implementation and
+\*  could not express the regression at all.
+OwnerIgnores(m) == /\ m.to = Owner
+                   /\ "cum" \in DOMAIN m
+                   /\ m.from \notin KidsOf(Owner)
+                   /\ m.cum <= OvQOf(myEpoch[Owner], m.from)
+
 RecvFlush(m) ==
     /\ m \in msgs /\ m.kind = "flush"
-    /\ IF flushing[m.to][m.gen]
+    /\ IF OwnerIgnores(m) \/ flushing[m.to][m.gen]
          THEN /\ msgs' = msgs \ {m}
               /\ UNCHANGED << flushing, reportedUp >>
          ELSE /\ flushing' = [flushing EXCEPT ![m.to][m.gen] = TRUE]
@@ -590,7 +651,8 @@ Trigger(g) ==
                       deviant == { h \in Gens :
                                      /\ h > g
                                      /\ \/ flushing[Owner][h]
-                                        \/ (TsTotal(h) + SubQ(k, Owner) > expected[h])
+                                        \/ (TsTotal(h) + SubQ(k, Owner)
+                                              + OvQSum(k) > expected[h])
                                         \/ \E s \in Nodes \ {Owner} :
                                              \/ childAcc[Owner][s][h] > SubQ(k, s)
                                              \/ /\ childAcc[Owner][s][h] > 0
@@ -1084,7 +1146,8 @@ RecvTsDirect(m) ==
            overSlack == /\ curPlan[Owner].inplan
                         /\ ~retiredAfter
                         /\ ~flushing[Owner][m.gen]
-                        /\ (newTsTot + SubQ(myEpoch[Owner], Owner) > expected[m.gen])
+                        /\ (newTsTot + SubQ(myEpoch[Owner], Owner)
+                              + OvQSum(myEpoch[Owner]) > expected[m.gen])
        IN  /\ tsAcc' = newTsAcc
            /\ tsSeenBypassing' = tsSeenBypassing \cup {m.from}
            /\ invalEpoch' = IF doRetire

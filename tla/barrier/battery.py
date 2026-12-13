@@ -85,7 +85,8 @@ ARRIVAL = [
  #  the plan-learning evidence (ARRIVAL_PROTOCOL.md section 11).
  ("case 3 sends its count but NO flush signal (subsumed)", "Stale.cfg", "MCStale", "BENIGN",
   [("""                /\\ msgs' = msgs \\cup Send(n, g, sub)
-                           \\cup {[ kind |-> "flush", from |-> n, to |-> Owner, gen |-> g ]}""",
+                           \\cup {[ kind |-> "flush", from |-> n, to |-> Owner, gen |-> g,
+                                   cum |-> sub ]}""",
     """                /\\ msgs' = msgs \\cup Send(n, g, sub)""")]),
  # R6-22: THE MUTATION HAS TO LEAVE THE NODE ABLE TO ARRIVE.  Setting case
  #  2's guard to FALSE on its own also disables the LAST disjunct for the same
@@ -229,16 +230,46 @@ GATE = [
     """                                     /\\ flushing[Owner][h] }""")]),
  ("valve: receipt-time value-exceeds test removed", "GateOver.cfg", "MCGateOver", "CATCH",
   [("""OwnerDeviant(m) == /\\ m.to = Owner
-                   /\\ \\/ m.from \\notin KidsOf(Owner)
-                      \\/ m.val > SubQ(myEpoch[Owner], m.from)""",
+                   /\\ \\/ /\\ m.from \\in KidsOf(Owner)
+                         /\\ m.val > SubQ(myEpoch[Owner], m.from)
+                      \\/ /\\ m.from \\notin KidsOf(Owner)
+                         /\\ m.val > OvQOf(myEpoch[Owner], m.from)""",
     """OwnerDeviant(m) == /\\ m.to = Owner
-                   /\\ m.from \\notin KidsOf(Owner)""")]),
+                   /\\ /\\ m.from \\notin KidsOf(Owner)
+                      /\\ m.val > OvQOf(myEpoch[Owner], m.from)""")]),
  ("valve: receipt-time non-kid test removed", "GateDemote.cfg", "MCGateDemote", "CATCH",
   [("""OwnerDeviant(m) == /\\ m.to = Owner
-                   /\\ \\/ m.from \\notin KidsOf(Owner)
-                      \\/ m.val > SubQ(myEpoch[Owner], m.from)""",
+                   /\\ \\/ /\\ m.from \\in KidsOf(Owner)
+                         /\\ m.val > SubQ(myEpoch[Owner], m.from)
+                      \\/ /\\ m.from \\notin KidsOf(Owner)
+                         /\\ m.val > OvQOf(myEpoch[Owner], m.from)""",
     """OwnerDeviant(m) == /\\ m.to = Owner
-                   /\\ m.val > SubQ(myEpoch[Owner], m.from)""")]),
+                   /\\ /\\ m.from \\in KidsOf(Owner)
+                      /\\ m.val > SubQ(myEpoch[Owner], m.from)""")]),
+ # R7-01.  THE EXEMPTION IS A QUANTITY, AND THIS ROW IS WHAT SAYS SO.  R6-02
+ #  recorded only the FACT that a node was excluded for being oversized
+ #  (std::set<NodeID> oversized_nodes) and suppressed the owner valve for it
+ #  unconditionally.  Membership cannot distinguish a node making the arrivals
+ #  that were anticipated from one making MORE, so an over-arrival outside a
+ #  gated relay's subtree stopped producing the flush that un-gates the relay:
+ #  three deterministic deadlocks on legal programs.  The mutation below is
+ #  exactly that regression - 'val > ovq' degraded to 'ovq = 0' - and
+ #  MCOversized must deadlock on it.  The catcher is PINNED to deadlock: this
+ #  claim is about forward progress, and an incidental invariant catch would
+ #  not be the same statement.
+ ("oversized exemption as membership, not quantity (R7-01 S1)",
+  "Oversized.cfg", "MCOversized", "CATCH",
+  [(r"""                      \/ /\ m.from \notin KidsOf(Owner)
+                         /\ m.val > OvQOf(myEpoch[Owner], m.from)""",
+    r"""                      \/ /\ m.from \notin KidsOf(Owner)
+                         /\ OvQOf(myEpoch[Owner], m.from) = 0"""),
+   # ...and the OTHER half of the same C++ expression.  'structurally_direct'
+   #  suppressed 'is_direct' AND the over-quota test, so a mutation that flips
+   #  only one of them is not the regression: the surviving half still signals
+   #  and the scenario still completes.  Both, or the row proves nothing.
+   (r"""                   /\ m.cum <= OvQOf(myEpoch[Owner], m.from)""",
+    r"""                   /\ OvQOf(myEpoch[Owner], m.from) > 0""")],
+  {"deadlock"}),
  ("audit: orphaned-sender branch removed", "GateDemote.cfg", "MCGateDemote", "CATCH",
   [("""                                             \\/ /\\ childAcc[Owner][s][h] > 0
                                                 /\\ s \\notin Plans[k][Owner].kids }""",
@@ -423,7 +454,7 @@ VALVE = [
  #  and drifts silently as the production spec is edited (adversarial review).
  ("no receipt valve: a bypassed credit past the plan's slack does not flush",
   "ValveSlack.cfg", "MCValveSlack", "CATCH",
-  [("                        /\\ (newTsTot + SubQ(myEpoch[Owner], Owner) > expected[m.gen])",
+  [("                        /\\ (newTsTot + SubQ(myEpoch[Owner], Owner)\n                              + OvQSum(myEpoch[Owner]) > expected[m.gen])",
     "                        /\\ FALSE")]),
  # R5-05 - the fork's ONLY scenario handed no handle to anybody, so
  #  ArriveOnGivenHandle was unreachable and its missing frame variable could not
@@ -444,7 +475,7 @@ VALVE = [
  #  receipt check.
  ("no install valve: a bypassed credit past the NEW plan's slack is not re-announced",
   "ValveSlack.cfg", "MCValveSlack", "CATCH",
-  [("                                        \\/ (TsTotal(h) + SubQ(k, Owner) > expected[h])",
+  [("                                        \\/ (TsTotal(h) + SubQ(k, Owner)\n                                              + OvQSum(k) > expected[h])",
     "                                        \\/ FALSE")]),
 ]
 
