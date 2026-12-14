@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -421,6 +421,23 @@ namespace Realm {
     //  as well, so make sure it's not enabled (Realm doesn't really need ODP)
     setenv("GASNET_USE_ODP", "0", 1 /*overwrite!*/);
 #endif
+
+    // Setting FI_MR_CACHE_MAX_COUNT does two things:
+    //
+    //  * GASNet sets -1 by default, which under memhooks and userfaultfd means
+    //    "unlimited", but under kdreg2 gets rejected outright, disabling the
+    //    cache entirely. This results in about a 10% performance penalty on its
+    //    own regardless of anything else. GASNet's setting was intended for
+    //    applications with large numbers of network-registered memory
+    //    allocations, which does not apply to Realm and is not a concern here
+    //    (see https://gasnet-bugs.lbl.gov/bugzilla/show_bug.cgi?id=4676).
+    //
+    //  * kdreg2 with cache disabled on libfabric 2.0 through 2.7 incorrectly
+    //    computes offsets, resulting in memory corruption and crashes. Setting
+    //    any finite value re-enables the cache and works around this
+    //    bug. Expected to be fixed in libfabric 2.8. See:
+    //    https://github.com/StanfordLegion/realm/issues/528
+    setenv("FI_MR_CACHE_MAX_COUNT", "4096", 0 /*!overwrite*/);
 
     // GASNetEX no longer modifies argc/argv, but we've got it here, so share
     //  with gasnet anyway

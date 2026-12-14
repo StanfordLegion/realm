@@ -3467,9 +3467,9 @@ namespace Realm {
       }
 #endif
 
-#if defined(REALM_USE_HIP) && defined(__HIP_PLATFORM_HCC__)
+#if defined(REALM_USE_HIP) && defined(__HIP_PLATFORM_AMD__)
       // create a gex_MK_t for the GPU that owns this memory, it only supports building
-      // HIP for AMD GPU (__HIP_PLATFORM_HCC_)
+      // HIP for AMD GPU (__HIP_PLATFORM_AMD__)
       if(gex_wrapper_handle.GEX_HAVE_MK_CLASS_HIP && module->config->cfg_bind_hipmem &&
          (memtype == NetworkSegmentInfo::HipDeviceMem)) {
         const Hip::GPU *gpu = reinterpret_cast<Hip::GPU *>(memextra);
