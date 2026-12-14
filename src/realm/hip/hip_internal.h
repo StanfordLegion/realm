@@ -350,6 +350,9 @@ namespace Realm {
                                            GPUStream *stream);
       void launch_transpose_kernel(MemcpyTransposeInfo<size_t> &copy_info,
                                    size_t elemSize, GPUStream *stream);
+      // Whether launch_transpose_kernel can copy rows of row_bytes bytes in elements of
+      // elem_size bytes: a tile of the kernel must be at least one row wide.
+      bool transpose_kernel_fits(size_t row_bytes, size_t elem_size) const;
 
       void launch_indirect_copy_kernel(void *copy_info, size_t dim, size_t addr_size,
                                        size_t field_size, size_t volume, size_t arg_size,

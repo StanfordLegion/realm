@@ -1357,6 +1357,7 @@ namespace Realm {
       size_t chunks = copy_info.extents[0] / elem_size;
       copy_info.tile_size = static_cast<size_t>(
           static_cast<size_t>(std::sqrt(func_info.occ_num_threads) / chunks) * chunks);
+      assert(copy_info.tile_size > 0); // see transpose_kernel_fits
       size_t shared_mem_bytes =
           (copy_info.tile_size * (copy_info.tile_size + 1)) * copy_info.extents[0];
 
@@ -1369,6 +1370,19 @@ namespace Realm {
       CHECK_CU(CUDA_DRIVER_FNPTR(cuLaunchKernel)(func_info.func, num_blocks, 1, 1,
                                                  num_threads, 1, 1, shared_mem_bytes,
                                                  stream->get_stream(), args, NULL));
+    }
+
+    bool GPU::transpose_kernel_fits(size_t row_bytes, size_t elem_size) const
+    {
+      // launch_transpose_kernel makes its square tiles a whole number of rows of
+      // row_bytes / elem_size elements wide, and no wider than the square root of the
+      // kernel's block size
+      size_t log_elem_size = std::min(static_cast<size_t>(ctz(elem_size)),
+                                      CUDA_MEMCPY_KERNEL_MAX2_LOG2_BYTES - 1);
+      const GPUFuncInfo &func_info = transpose_kernels[log_elem_size];
+      const size_t chunks = row_bytes / elem_size;
+      return (chunks > 0) &&
+             (static_cast<size_t>(std::sqrt(func_info.occ_num_threads) / chunks) > 0);
     }
 
     void GPU::launch_indirect_copy_kernel(void *copy_info, size_t dim, size_t addr_size,
