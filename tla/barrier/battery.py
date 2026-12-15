@@ -233,7 +233,7 @@ GATE = [
                    /\\ \\/ /\\ m.from \\in KidsOf(Owner)
                          /\\ m.val > SubQ(myEpoch[Owner], m.from)
                       \\/ /\\ m.from \\notin KidsOf(Owner)
-                         /\\ m.val > OvQOf(myEpoch[Owner], m.from)""",
+                         /\\ ~OvWithin(m.from, m.gen, m.val)""",
     """OwnerDeviant(m) == /\\ m.to = Owner
                    /\\ /\\ m.from \\notin KidsOf(Owner)
                       /\\ m.val > OvQOf(myEpoch[Owner], m.from)""")]),
@@ -242,7 +242,7 @@ GATE = [
                    /\\ \\/ /\\ m.from \\in KidsOf(Owner)
                          /\\ m.val > SubQ(myEpoch[Owner], m.from)
                       \\/ /\\ m.from \\notin KidsOf(Owner)
-                         /\\ m.val > OvQOf(myEpoch[Owner], m.from)""",
+                         /\\ ~OvWithin(m.from, m.gen, m.val)""",
     """OwnerDeviant(m) == /\\ m.to = Owner
                    /\\ /\\ m.from \\in KidsOf(Owner)
                       /\\ m.val > SubQ(myEpoch[Owner], m.from)""")]),
@@ -260,16 +260,39 @@ GATE = [
  ("oversized exemption as membership, not quantity (R7-01 S1)",
   "Oversized.cfg", "MCOversized", "CATCH",
   [(r"""                      \/ /\ m.from \notin KidsOf(Owner)
-                         /\ m.val > OvQOf(myEpoch[Owner], m.from)""",
+                         /\ ~OvWithin(m.from, m.gen, m.val)""",
     r"""                      \/ /\ m.from \notin KidsOf(Owner)
                          /\ OvQOf(myEpoch[Owner], m.from) = 0"""),
    # ...and the OTHER half of the same C++ expression.  'structurally_direct'
    #  suppressed 'is_direct' AND the over-quota test, so a mutation that flips
    #  only one of them is not the regression: the surviving half still signals
    #  and the scenario still completes.  Both, or the row proves nothing.
-   (r"""                   /\ m.cum <= OvQOf(myEpoch[Owner], m.from)""",
+   (r"""                   /\ OvWithin(m.from, m.gen, m.cum)""",
     r"""                   /\ OvQOf(myEpoch[Owner], m.from) > 0""")],
   {"deadlock"}),
+ # R7-01, REQUIREMENT 1: THE SAME PATTERN REPEATED MUST STAY CHEAP.
+ #  Reports are CUMULATIVE and arrivals are made one at a time, so a node
+ #  contributing exactly the recorded amount reports 1, then 2, ... on the way
+ #  there.  Demanding equality rejects every intermediate report as a
+ #  deviation and flushes on the pattern the tree exists to make fast.  I
+ #  wrote '=' here and TLC caught it on the first run; this row is why it
+ #  cannot come back.
+ ("exemption demands equality instead of 'at or below' (R7-01 req 1)",
+  "OvSteady.cfg", "MCOvSteady", "CATCH",
+  [(r"""                     /\ v <= OvQOf(myEpoch[Owner], n)""",
+    r"""                     /\ v = OvQOf(myEpoch[Owner], n)""")],
+  {"OwnerNeverFlushes"}),
+ # R7-01, REQUIREMENT 2: A CHANGED PATTERN MAY BE SLOW BUT MUST NOT HANG.
+ #  Dropping the amount from the test is R6-02 exactly - the exemption becomes
+ #  mere membership, a node contributing MORE than was recorded is still
+ #  silent, and the relay whose subtree is short stays gated for ever.  The
+ #  catcher is the progress invariant, not deadlock: the stuck state usually
+ #  still has enabled actions, so TLC's deadlock check does not see it.
+ ("exemption ignores the amount, as R6-02 did (R7-01 req 2)",
+  "OvChange.cfg", "MCOvChange", "CATCH",
+  [(r"""                     /\ v <= OvQOf(myEpoch[Owner], n)""",
+    r"""                     /\ TRUE""")],
+  {"OwnerHasAll"}),
  ("audit: orphaned-sender branch removed", "GateDemote.cfg", "MCGateDemote", "CATCH",
   [("""                                             \\/ /\\ childAcc[Owner][s][h] > 0
                                                 /\\ s \\notin Plans[k][Owner].kids }""",

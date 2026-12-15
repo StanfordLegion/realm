@@ -2724,6 +2724,79 @@ static void run_oversized(void)
   printf("oversized: PASS - an excluded node no longer keeps the tree flushing\n");
 }
 
+// ovshift (R7-01 S1)
+//
+// THE SAME EXCLUDED NODE, NOW ARRIVING MORE THAN WAS ANTICIPATED.  'oversized'
+//  above proves the owner stops treating an excluded node's direct reports as
+//  deviations.  This proves it STARTS AGAIN the moment that node exceeds what
+//  the plan anticipated - which is the whole difference between remembering
+//  the FACT of an exclusion and remembering the AMOUNT.
+//
+// The shift is a legal arrival redistribution (event.h: the count is what must
+//  match, not who makes it).  With radix 2 and rank 1 excluded, the tree is
+//  owner -> {2,3} and 2 -> {4,5}, so rank 5 is a leaf INSIDE relay 2's
+//  subtree and the fat rank is outside it.  Moving one arrival from 5 to the
+//  fat rank leaves relay 2 one short of its subtree quota - permanently gated
+//  - while the surplus sits where only the owner can see it.  The only thing
+//  that can un-gate relay 2 is the owner reading the fat rank's report as a
+//  deviation and flushing.
+//
+// Under R6-02's membership exemption the owner never does, and the generation
+//  never triggers: 'watch' times out and this probe exits 3.  That is the
+//  deadlock, and it is why this probe must be run against the pre-fix build.
+static void run_ovshift(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 40;
+  const int shift_at = G - 4; // long after the plan has settled and excluded 'fat'
+  const int fat = 1;
+  const int leaf = 5; // under relay 2 at radix 2; see the header
+  Barrier b = Barrier::create_barrier((unsigned)N);
+  Barrier h1 = b.alter_arrival_count(INT_MAX);
+  Barrier h2 = b.alter_arrival_count(INT_MAX);
+  Barrier h3 = b.alter_arrival_count(4);
+  const uint64_t D = (uint64_t)INT_MAX + (uint64_t)INT_MAX + 4;
+  printf("ovshift: N=%d gens=%d shift_at=%d: rank %d takes one arrival from"
+         " rank %d\n",
+         N, G, shift_at, fat, leaf);
+  fflush(stdout);
+  for(int g = 1; g <= G; g++) {
+    const uint64_t expected = (uint64_t)N + D;
+    const uint64_t owner_cnt = (g == 1) ? 4 : 1;
+    const bool shifting = (g == shift_at);
+    // the leaf stands down for this generation; the fat rank covers it
+    const uint64_t others = (uint64_t)(N - 2) - (shifting ? 1 : 0);
+    const uint64_t fat_cnt = expected - owner_cnt - others;
+    OvArgs ov{at_gen(b, g), fat_cnt};
+    cpu(fat).spawn(OV_ARRIVE, &ov, sizeof(ov)).wait();
+    for(int r = 2; r < N; r++) {
+      if(shifting && (r == leaf)) {
+        continue; // its arrival moved to 'fat'
+      }
+      arrive_on(r, at_gen(b, g), 1);
+    }
+    if(g == 1) {
+      h1.arrive(1);
+      h2.arrive(1);
+      h3.arrive(1);
+      at_gen(b, g).arrive(1);
+    } else {
+      at_gen(b, g).arrive(1);
+    }
+    if(!watch(at_gen(b, g), "ovshift", 30)) {
+      printf("ovshift: FAIL - stalled at generation %d%s.  An excluded node's"
+             " surplus did not reopen the owner's valve, so the relay holding"
+             " rank %d's subtree is gated forever\n",
+             g, shifting ? " (the shifted one)" : "", leaf);
+      fflush(stdout);
+      exit(3);
+    }
+  }
+  print_owner_counters(b, "ovshift");
+  printf("ovshift: PASS - an excluded node's surplus still reaches the owner\n");
+  fflush(stdout);
+}
+
 ////////////////////////////////////////////////////////////////////////
 // hysteresis (R6-03)
 
@@ -2949,6 +3022,8 @@ static const ModeInfo MODES[] = {
      "rule 9 a cross-generation decrement may land before its raise"},
     // needs a relay to exist so there is a plan worth not flushing: N >= 6
     {"oversized", 6, false, "R6-02 an excluded oversized node stops the tree flushing"},
+    {"ovshift", 6, false,
+     "R7-01 an excluded node's surplus still opens the owner's valve"},
     {"hysteresis", 2, false, "R6-03 a returning rank is not judged as churn"},
     {"ceiling", 1, true, "D7 one node's arrivals for one generation have a ceiling"},
 };
@@ -3017,6 +3092,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_crossgen();
   } else if(mode == "oversized") {
     run_oversized();
+  } else if(mode == "ovshift") {
+    run_ovshift();
   } else if(mode == "hysteresis") {
     run_hysteresis();
   } else if(mode == "ceiling") {

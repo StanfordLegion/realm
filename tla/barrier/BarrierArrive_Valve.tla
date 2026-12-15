@@ -414,6 +414,39 @@ OvQOf(e, n) == IF "ovq" \in DOMAIN Plans[e][n] THEN Plans[e][n].ovq ELSE 0
 \*  against a total that cannot be reached (R7-01 variant S2).
 OvQSum(e) == SumFn(Nodes, [n \in Nodes |-> OvQOf(e, n)])
 
+\* AN EXEMPTION HOLDS ONLY FOR THE PATTERN THE PLAN RECORDED.  'ovq' is what
+\*  this node contributed in the generation the plan was built from, and the
+\*  exemption applies when it contributes EXACTLY that again - the repeated
+\*  pattern the tree exists to make fast.  Anything else is a pattern change:
+\*  more, less, or a node the plan never recorded, all flush.
+\*
+\*  THE TEST IS CONSERVATIVE ON PURPOSE.  A flush that was not needed costs a
+\*  broadcast; a flush that was needed and withheld strands a gated relay for
+\*  ever.  The two are not comparable, so the valve suppresses only on an
+\*  exact match and treats everything else as a deviation.  An earlier
+\*  attempt inverted this - it suppressed unless it could PROVE a surplus,
+\*  using 'expected' minus the tree's prediction minus the live timestamped
+\*  total - and hung: the verdict depended on whether the owner's own
+\*  bypassed arrival had been counted when another node's report arrived.
+\*  An allowance built from live accumulators is order-dependent, and the
+\*  valve runs once per report and is never revisited.
+\*
+\*  For the recorded amount to track a repeated pattern at all, a change in it
+\*  must force a plan reinstall - build_new_plan_locked hashes only the IN-TREE
+\*  nodes and their quotas, so an excluded node's count can change with no
+\*  effect on the hash and the amount then never updates.  That is what made
+\*  the steady pattern unlearnable; the hash has to cover these amounts too.
+\*  THE TEST IS '<=', NOT '='.  Reports are CUMULATIVE and a node's arrivals
+\*   are made one at a time, so a node contributing exactly the recorded
+\*   amount still reports 1, then 2, ... on the way there.  Demanding equality
+\*   rejects every intermediate report as a deviation and flushes on the
+\*   repeated pattern - TLC catches it at once as OwnerNeverFlushes on
+\*   MCOvSteady, which is how this comment came to be written.  'At or below
+\*   the recorded amount' is the pattern still unfolding; ABOVE it is the
+\*   pattern having changed.
+OvWithin(n, g, v) == /\ OvQOf(myEpoch[Owner], n) > 0
+                     /\ v <= OvQOf(myEpoch[Owner], n)
+
 \* THE OWNER VALVE.  A gated relay can strand only when counts route AROUND
 \*  it, and every such routing produces exactly one of two owner-visible
 \*  symptoms: a report from a sender the current plan does not list as an
@@ -430,7 +463,7 @@ OwnerDeviant(m) == /\ m.to = Owner
                    /\ \/ /\ m.from \in KidsOf(Owner)
                          /\ m.val > SubQ(myEpoch[Owner], m.from)
                       \/ /\ m.from \notin KidsOf(Owner)
-                         /\ m.val > OvQOf(myEpoch[Owner], m.from)
+                         /\ ~OvWithin(m.from, m.gen, m.val)
 
 Init ==
     /\ unissued   = [n \in Nodes |-> [g \in Gens |-> Pattern[g][n]]]
@@ -601,7 +634,7 @@ DropStale ==
 OwnerIgnores(m) == /\ m.to = Owner
                    /\ "cum" \in DOMAIN m
                    /\ m.from \notin KidsOf(Owner)
-                   /\ m.cum <= OvQOf(myEpoch[Owner], m.from)
+                   /\ OvWithin(m.from, m.gen, m.cum)
 
 RecvFlush(m) ==
     /\ m \in msgs /\ m.kind = "flush"

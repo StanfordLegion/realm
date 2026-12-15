@@ -1098,7 +1098,8 @@ namespace Realm {
     gather_declared_for = 0; // per-lifetime: a stale value retires a plan the
                              //  NEXT barrier on this slot just built
     ts_bypass_nodes.clear();
-    oversized_nodes.clear();
+    oversized_quota.clear();
+    oversized_quota_sum = 0;
     ts_seen_bypassing.clear();
     handle_first_gen.clear();
     generation.store_release(0);
@@ -1978,7 +1979,11 @@ namespace Realm {
        !cur_plan.inplan || plan_retired_locked()) {
       return;
     }
-    if((g.ts_acc + static_cast<int64_t>(cur_plan.subtree_quota)) > expected_locked(gen)) {
+    // R7-01: an excluded node's arrivals are in NEITHER 'subtree_quota' (not
+    //  in the tree) nor 'ts_acc' (no timestamp), so without this term the
+    //  owner compares against a total the tree can never reach.
+    if((g.ts_acc + static_cast<int64_t>(cur_plan.subtree_quota) + oversized_quota_sum) >
+       expected_locked(gen)) {
       counters.slack_valve_flushes++; // T-2: attributable, unlike owner_valve_flushes
       enter_flush_locked(g, gen, sends);
     }
@@ -2615,6 +2620,12 @@ namespace Realm {
     REALM_BARRIER_ASSERT_LOCKED();
     const NodeID me_node = Network::my_node_id;
 
+    // R7-01: the exemptions THIS plan would grant.  Local, so a rebuild that
+    //  is declined below grants nothing - the old plan's exemptions stay in
+    //  force because the old plan is still the one installed.
+    std::map<NodeID, int64_t> new_oversized;
+    int64_t new_oversized_sum = 0;
+
     // IMPLEMENTATION_PLAN section 5 - PEAK AGGREGATION SIZE.  'agg' is a LOCAL
     //  of the trigger path (D9), merged out of the generation record that is
     //  about to be freed, so O(N) barriers each holding an O(N) participant map
@@ -2679,9 +2690,13 @@ namespace Realm {
         //  path, which is where they already are.
         log_barrier.info() << "excluding oversized node from barrier plan: " << me
                            << " node=" << it->first << " count=" << it->second;
-        // R6-02: and remember it, so its direct reports are not read as
-        //  deviations for the rest of the barrier's life.
-        oversized_nodes.insert(it->first);
+        // R6-02/R7-01: remember it, AND remember how much it contributed, so
+        //  its direct reports are read as the repeated pattern while it keeps
+        //  contributing that - and as a deviation the moment it does not.
+        //  'it->second' is the count that forced the exclusion: the amount was
+        //  in scope here all along.
+        new_oversized[it->first] = it->second;
+        new_oversized_sum += it->second;
         continue;
       }
       total += it->second;
@@ -2884,6 +2899,23 @@ namespace Realm {
         h = (h ^ static_cast<uint64_t>(tv[i])) * 0x100000001B3ull;
         h = (h ^ static_cast<uint64_t>(quota[i])) * 0x100000001B3ull;
       }
+      // R7-01: THE EXCLUDED NODES' AMOUNTS ARE PART OF THE PLAN.  They were
+      //  not in this hash, and an excluded node contributes no tv/quota
+      //  entry, so its count could change by any amount and leave the hash
+      //  identical - the install was then skipped as a repeat and the amount
+      //  the owner had recorded never updated again.  The first generation's
+      //  transient count became the barrier's permanent idea of the steady
+      //  pattern, so the pattern that actually repeats could never be
+      //  learned, and every generation of it read as a deviation.
+      //
+      //  'new_oversized' is a std::map, so this folds in ascending NodeID
+      //  order and the hash is a function of the exclusions, not of the order
+      //  they were discovered in.
+      for(std::map<NodeID, int64_t>::const_iterator ov = new_oversized.begin();
+          ov != new_oversized.end(); ++ov) {
+        h = (h ^ static_cast<uint64_t>(ov->first)) * 0x100000001B3ull;
+        h = (h ^ static_cast<uint64_t>(ov->second)) * 0x100000001B3ull;
+      }
       // B03: the hash asks "same as the last plan I computed", but the question is
       // "is the plan the nodes hold still live".  After an alteration the rebuild
       // reproduces it exactly, and skipping leaves everyone invalidated for good.
@@ -2980,6 +3012,13 @@ namespace Realm {
     //     own invalidation, so it retires the old epoch itself, which leaves
     //     plan_retired_locked() false and lets it aggregate under the new plan
     //     immediately.
+    // R7-01: the exemptions take effect WITH the plan that granted them, past
+    //  the partial-evidence decline and the over-predict decline, so an
+    //  exemption cannot outlive its plan.  A node this plan re-admits to the
+    //  tree simply does not appear in the new map.
+    oversized_quota.swap(new_oversized);
+    oversized_quota_sum = new_oversized_sum;
+
     cur_plan.quota = quota[0];
     cur_plan.inplan = true;
     cur_plan.parent = static_cast<NodeID>(-1);
@@ -3127,8 +3166,8 @@ namespace Realm {
         //  exceed the NEW plan's slack.  It has no tree state to show for
         //  them, but the new tree cannot reach its predicted total either.
         const bool over_slack =
-            (it->second->ts_acc + static_cast<int64_t>(cur_plan.subtree_quota)) >
-            expected_locked(it->first);
+            (it->second->ts_acc + static_cast<int64_t>(cur_plan.subtree_quota) +
+             oversized_quota_sum) > expected_locked(it->first);
         if((it->second->subtree_known() <= 0) && !it->second->flushing && !over_slack) {
           continue;
         }
@@ -4891,21 +4930,40 @@ namespace Realm {
         //  over-arrival straddling a gated relay elsewhere).  The response is
         //  the same as for a 'direct': flush the generation down the current
         //  tree, which un-gates every holder.
-        // R6-02: a node this owner EXCLUDED for being oversized has no plan
-        //  edge to report along, so it always reports direct.  That is the
-        //  arrangement working, not a routing anomaly, and treating it as one
-        //  put the owner in flush every generation.  Its over-quota test below
-        //  is meaningless too - it has no quota.
-        const bool structurally_direct = (oversized_nodes.count(from) != 0);
+        // R6-02/R7-01: a node this owner EXCLUDED for being oversized has no
+        //  plan edge to report along, so it always reports direct.  That is
+        //  the arrangement working, not a routing anomaly, and treating it as
+        //  one put the owner in flush every generation.
+        //
+        //  EXEMPT ONLY WHILE IT REPEATS THE RECORDED PATTERN.  Reports are
+        //  cumulative, so a node contributing exactly the recorded amount
+        //  climbs to it one arrival at a time; '<=' is the pattern still
+        //  unfolding and ABOVE it is the pattern having changed.  A changed
+        //  pattern must flush: the surplus here is the mirror of a shortfall
+        //  somewhere else, and that shortfall is what leaves a relay gated.
+        //
+        //  The asymmetry is deliberate.  An unnecessary flush costs one
+        //  broadcast; a necessary flush withheld strands a relay for ever.
+        //
+        //  A CURRENT KID IS JUDGED AS A KID.  A node excluded under an earlier
+        //  plan and re-admitted by this one has a real quota again, so the kid
+        //  test runs first and the exemption does not apply to it at all.
+        size_t ki = 0;
+        while((ki < cur_plan.kids.size()) && (cur_plan.kids[ki] != from)) {
+          ki++;
+        }
+        const bool is_kid = (ki != cur_plan.kids.size());
+        bool structurally_direct = false;
+        if(!is_kid) {
+          const std::map<NodeID, int64_t>::const_iterator oq =
+              oversized_quota.find(from);
+          structurally_direct =
+              (oq != oversized_quota.end()) && (it->second.total <= oq->second);
+        }
         bool valve = is_direct && !structurally_direct;
         if(!valve && !structurally_direct && cur_plan.inplan && !g->flushing &&
            (redop_id == 0)) {
-          size_t ki = 0;
-          while((ki < cur_plan.kids.size()) && (cur_plan.kids[ki] != from)) {
-            ki++;
-          }
-          valve =
-              (ki == cur_plan.kids.size()) || (it->second.total > cur_plan.kid_subq[ki]);
+          valve = !is_kid || (it->second.total > cur_plan.kid_subq[ki]);
           if(valve) {
             counters.owner_valve_flushes++;
           }
