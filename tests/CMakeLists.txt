@@ -399,6 +399,25 @@ set_tests_properties(
 )
 list(APPEND _integ_extra_tests barrier_regression_redbig)
 
+# event.h: create_barrier()'s count MUST BE POSITIVE.  The rule was written in
+#  round 6 and 'bigcount -variant 6' was written to check it, but the runtime
+#  never enforced it and the variant was never registered - so an in-tree probe
+#  for a documented rule sat in the tree, unrun, while the rule went unenforced.
+add_test(
+  NAME barrier_regression_zerocreate
+  COMMAND ${CMAKE_COMMAND}
+          "-DREACHED=zerocreate: creating a barrier with a zero arrival count"
+          "-DFORBID=zerocreate: FAIL"
+          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;zerocreate;-ll:cpu;2"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
+)
+set_tests_properties(
+  barrier_regression_zerocreate
+  PROPERTIES TIMEOUT 300 RESOURCE_LOCK
+             "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+)
+list(APPEND _integ_extra_tests barrier_regression_zerocreate)
+
 # Rule 9: an alteration may not drive the expected arrival count to zero or
 #  below - another refusal, so another test that passes only when the run
 #  fails.

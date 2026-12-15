@@ -2469,6 +2469,31 @@ static void run_redbig(void)
 //
 // PASSES BY DYING (expect_abort).  A clean exit means the count was driven to
 //  zero and the job carried on with a barrier nobody has to arrive at.
+// zerocreate: event.h says create_barrier()'s count MUST BE POSITIVE.
+//
+// A SEPARATE MODE, NOT A 'bigcount' VARIANT, and that is the point.  The check
+//  was written as 'bigcount -variant 6', but 'bigcount' needs >= 2 ranks for
+//  its own reasons, so under the single-rank ctest the whole mode SKIPPED and
+//  the probe never ran - for the life of the rule.  Creating a barrier needs
+//  no ranks, so this runs wherever ctest runs.
+//
+// PASSES BY DYING (expect_fatal).  A clean exit here means a zero-count
+//  barrier was created, which has no defined meaning: there is nothing for a
+//  generation to wait for, and zero is what Realm uses internally for "not
+//  yet known", so the failure would surface far away as a generation that
+//  never triggers.
+static void run_zerocreate(void)
+{
+  printf("zerocreate: creating a barrier with a zero arrival count - this must"
+         " abort the job\n");
+  fflush(stdout);
+  Barrier b = Barrier::create_barrier(0);
+  (void)b;
+  printf("zerocreate: FAIL - a barrier with a zero arrival count was created\n");
+  fflush(stdout);
+  exit(5);
+}
+
 static void run_zerocount(void)
 {
   Barrier b = Barrier::create_barrier(1);
@@ -3016,6 +3041,7 @@ static const ModeInfo MODES[] = {
     {"advpast", 1, false, "B1 advancing past the last phase returns NO_BARRIER"},
     {"redbig", 1, true, "D6 a count above INT_MAX with a reduction value aborts"},
     {"zerocount", 1, true, "rule 9 an alteration may not drive the count to zero"},
+    {"zerocreate", 1, true, "create_barrier()'s count must be positive"},
     // the moved arrival needs a neighbour that is not the owner: N >= 4
     {"planreturn", 4, false, "R6-01 a pattern returning to an earlier plan reconverges"},
     {"crossgen", 1, false,
@@ -3084,6 +3110,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_advpast();
   } else if(mode == "redbig") {
     run_redbig();
+  } else if(mode == "zerocreate") {
+    run_zerocreate();
   } else if(mode == "zerocount") {
     run_zerocount();
   } else if(mode == "planreturn") {

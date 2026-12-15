@@ -50,6 +50,19 @@ namespace Realm {
                                              const void *initial_value /*= 0*/,
                                              size_t initial_value_size /*= 0*/)
   {
+    // event.h: 'expected_arrivals' MUST BE POSITIVE.  A barrier that expects no
+    //  arrivals has no defined meaning - there is nothing for a generation to
+    //  wait for - and zero is the value Realm itself uses for "not yet known",
+    //  so a zero-count barrier is indistinguishable from one whose count has
+    //  not been learned.  Refusing it here is the only place the rule can be
+    //  enforced: afterwards the barrier is indistinguishable from an ordinary
+    //  one whose count happens to be unknown, and the failure surfaces far
+    //  away as a generation that never triggers.
+    if(expected_arrivals == 0) {
+      log_barrier.fatal() << "barrier created with a zero arrival count"
+                          << " - see create_barrier() in event.h";
+      abort();
+    }
     BarrierImpl *impl = BarrierImpl::create_barrier(expected_arrivals, redop_id,
                                                     initial_value, initial_value_size);
     Barrier b = impl->current_barrier();
