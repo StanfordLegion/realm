@@ -169,6 +169,49 @@ namespace Realm {
   };
 
   /**
+   * \class ScaleTransform
+   * A scale transform maps each point in one coordinate space to a
+   * rectangle in another coordinate space using the transformation
+   *
+   *    [y_lo, y_hi] = floor((A x + [extent.lo, extent.hi]) / divisor)
+   *
+   * where A is a transform matrix, extent.lo <= extent.hi, the divisor is
+   * a point with strictly positive components, and the division is
+   * applied per dimension, rounding toward negative infinity.
+   *
+   * Scale transforms describe the relationships between levels of an
+   * adaptive mesh. For a refinement ratio r:
+   *  - refine (coarse to fine):  A = r*I, extent = [0, r-1], divisor = 1
+   *  - coarsen (fine to coarse): A = I,   extent = [0, 0],   divisor = r
+   *  - dilate by g (ghosts):     A = I,   extent = [-g, g],  divisor = 1
+   *
+   * When A is diagonal with non-negative entries a and, in every
+   * dimension, a <= (extent.hi - extent.lo) + divisor, the image of a
+   * rectangle is again a rectangle and images and preimages are computed
+   * per rectangle; otherwise they are computed point by point.
+   */
+  template <int M, int N, typename T = int>
+  class REALM_PUBLIC_API ScaleTransform {
+  public:
+    ScaleTransform(void) = default;
+    ScaleTransform(const Realm::Matrix<M, N, T> &_transform, const Rect<M, T> &_extent,
+                   const Point<M, T> &_divisor);
+
+    /**
+     * Apply the scale transform to a point in the source coordinate space
+     * to produce a rectangle in the destination coordinate space.
+     * \param point The point in the source coordinate space.
+     * \return The rectangle in the destination coordinate space.
+     */
+    template <typename T2>
+    Rect<M, T> operator[](const Realm::Point<N, T2> &point) const;
+
+    Realm::Matrix<M, N, T> transform;
+    Rect<M, T> extent;
+    Point<M, T> divisor;
+  };
+
+  /**
    * \class StructuredTransform
    * A structured transform is used to represent both affine and
    * translation transforms. It is templated on the dimensionality
@@ -183,26 +226,41 @@ namespace Realm {
     StructuredTransform(void) = default;
     StructuredTransform(const AffineTransform<N, N2, T2> &_transform);
     StructuredTransform(const TranslationTransform<N, T2> &_transform);
+    StructuredTransform(const ScaleTransform<N, N2, T2> &_transform);
 
     enum StructuredTransformType
     {
       NONE = 0,
       AFFINE = 1,
       TRANSLATION = 2,
+      SCALE = 3,
     };
 
     /**
      * Apply the structured transform to a point in the domain
      * source coordinate space to produce a point in the destination
-     * coordinate space.
+     * coordinate space. Not valid for SCALE transforms, which map
+     * points to rectangles; use scale_rect instead.
      * \param point The point in the source coordinate space.
      * \return The point in the destination coordinate space.
      */
     Point<N, T> operator[](const Point<N2, T> &point) const;
 
+    /**
+     * Apply a SCALE transform to a point in the source coordinate space
+     * to produce a rectangle in the destination coordinate space.
+     * \param point The point in the source coordinate space.
+     * \return The rectangle in the destination coordinate space.
+     */
+    template <typename T3>
+    Rect<N, T> scale_rect(const Point<N2, T3> &point) const;
+
     // protected:
     Realm::Matrix<N, N2, T2> transform_matrix;
     Point<N, T2> offset;
+    // only used by SCALE transforms (offset holds extent.lo)
+    Point<N, T2> extent_hi;
+    Point<N, T2> divisor;
     StructuredTransformType type = StructuredTransformType::NONE;
   };
 

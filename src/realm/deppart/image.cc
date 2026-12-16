@@ -23,6 +23,7 @@
 #include "realm/deppart/rectlist.h"
 #include "realm/deppart/inst_helper.h"
 #include "realm/deppart/preimage.h"
+#include "realm/deppart/scale.h"
 #include "realm/logging.h"
 #include "realm/runtime_impl.h"
 
@@ -464,6 +465,10 @@ namespace Realm {
     int target_node = 0;
     if(!source.dense())
       target_node = ID(source.sparsity).sparsity_creator_node();
+    else if(domain_transform.type ==
+            DomainTransform<N, T, N2, T2>::DomainTransformType::STRUCTURED)
+      // structured transforms have no field data: compute locally
+      target_node = Network::my_node_id;
     else
       if(!domain_transform.ptr_data.empty())
 	target_node = ID(domain_transform.ptr_data[sources.size() % domain_transform.ptr_data.size()].inst).instance_owner_node();
@@ -496,6 +501,10 @@ namespace Realm {
     int target_node;
     if(!source.dense())
       target_node = ID(source.sparsity).sparsity_creator_node();
+    else if(domain_transform.type ==
+            DomainTransform<N, T, N2, T2>::DomainTransformType::STRUCTURED)
+      // structured transforms have no field data: compute locally
+      target_node = Network::my_node_id;
     else
       if(!domain_transform.ptr_data.empty())
 	target_node = ID(domain_transform.ptr_data[sources.size() % domain_transform.ptr_data.size()].inst).instance_owner_node();
@@ -758,6 +767,12 @@ namespace Realm {
     }
    }
 
+   if (transform.type ==
+       StructuredTransform<N, T, N2, T2>::StructuredTransformType::SCALE) {
+    populate_scale(parent_rects, bitmasks);
+    return;
+   }
+
    assert(!parent_rects.empty());
    Rect<N, T> parent_bbox = parent_rects[0];
    for (size_t i = 1; i < parent_rects.size(); i++) {
@@ -780,6 +795,52 @@ namespace Realm {
         if (!*bmpp) *bmpp = new HybridRectangleList<N, T>;
         (*bmpp)->add_point(source_point);
        }
+      }
+     }
+    }
+   }
+  }
+
+  // Images under a scale transform: each source point maps to a destination
+  //  rectangle. When the transform is separable and leaves no gaps, the image
+  //  of each source rectangle is a single rectangle; otherwise the source is
+  //  walked point by point. Either way, image rectangles are clipped against
+  //  the rectangles of the parent space.
+  template <int N, typename T, int N2, typename T2>
+  void StructuredImageMicroOp<N, T, N2, T2>::populate_scale(
+      const std::vector<Rect<N, T>> &parent_rects,
+      std::map<int, HybridRectangleList<N, T> *> &bitmasks) {
+   for (int d = 0; d < N; d++) {
+    REALM_ASSERT(static_cast<long long>(transform.divisor[d]) > 0);
+   }
+   if (parent_rects.empty()) return;
+
+   Rect<N, T> bbox = parent_rects[0];
+   for (size_t i = 1; i < parent_rects.size(); i++) {
+    bbox = bbox.union_bbox(parent_rects[i]);
+   }
+   const ScaleDeppart::WideRect<N> parent_bbox = ScaleDeppart::widen(bbox);
+   const bool by_rect = ScaleDeppart::image_preserves_rects(transform);
+
+   for (size_t i = 0; i < this->sources.size(); i++) {
+    auto add_clipped = [&](const ScaleDeppart::WideRect<N> &image) {
+     if (image.empty() || !ScaleDeppart::overlaps(image, parent_bbox)) return;
+     for (const auto &parent_rect : parent_rects) {
+      const Rect<N, T> clipped = ScaleDeppart::clip(image, parent_rect);
+      if (clipped.empty()) continue;
+      HybridRectangleList<N, T> *&bmp = bitmasks[i];
+      if (!bmp) bmp = new HybridRectangleList<N, T>;
+      bmp->add_rect(clipped);
+     }
+    };
+    for (IndexSpaceIterator<N2, T2> it2(this->sources[i]); it2.valid;
+         it2.step()) {
+     if (by_rect) {
+      add_clipped(ScaleDeppart::rect_image(transform, it2.rect));
+     } else {
+      for (PointInRectIterator<N2, T2> point(it2.rect); point.valid;
+           point.step()) {
+       add_clipped(ScaleDeppart::point_image(transform, point.p));
       }
      }
     }

@@ -70,9 +70,78 @@ namespace Realm {
     return (transform * point) + offset;
   }
 
+  namespace ScaleTransformHelpers {
+    // integer division that rounds toward negative infinity (requires b > 0)
+    template <typename T>
+    inline T floor_div(T a, T b)
+    {
+      T q = a / b;
+      if constexpr(std::is_signed<T>::value) {
+        if(((a % b) != 0) && (a < 0))
+          q -= 1;
+      }
+      return q;
+    }
+
+    // apply the scale transform described by (matrix, lo, hi, divisor) to a
+    //  point, computing in 64-bit signed arithmetic
+    template <int M, int N, typename TM, typename TP>
+    inline void apply(const Matrix<M, N, TM> &matrix, const Point<M, TM> &lo,
+                      const Point<M, TM> &hi, const Point<M, TM> &divisor,
+                      const Point<N, TP> &point, long long out_lo[M],
+                      long long out_hi[M])
+    {
+      for(int i = 0; i < M; i++) {
+        long long acc = 0;
+        for(int j = 0; j < N; j++)
+          acc += static_cast<long long>(matrix[i][j]) * static_cast<long long>(point[j]);
+        const long long d = static_cast<long long>(divisor[i]);
+        out_lo[i] = floor_div<long long>(acc + static_cast<long long>(lo[i]), d);
+        out_hi[i] = floor_div<long long>(acc + static_cast<long long>(hi[i]), d);
+      }
+    }
+  }; // namespace ScaleTransformHelpers
+
+  ////////////////////////////////////////////////////////////////////////
+  //
+  // class ScaleTransform<M, N, T>
+
+  template <int M, int N, typename T>
+  inline ScaleTransform<M, N, T>::ScaleTransform(const Matrix<M, N, T> &_transform,
+                                                 const Rect<M, T> &_extent,
+                                                 const Point<M, T> &_divisor)
+    : transform(_transform)
+    , extent(_extent)
+    , divisor(_divisor)
+  {}
+
+  template <int M, int N, typename T>
+  template <typename T2>
+  inline Rect<M, T> ScaleTransform<M, N, T>::operator[](const Point<N, T2> &point) const
+  {
+    long long lo[M], hi[M];
+    ScaleTransformHelpers::apply(transform, extent.lo, extent.hi, divisor, point, lo, hi);
+    Rect<M, T> result;
+    for(int i = 0; i < M; i++) {
+      result.lo[i] = static_cast<T>(lo[i]);
+      result.hi[i] = static_cast<T>(hi[i]);
+    }
+    return result;
+  }
+
   ////////////////////////////////////////////////////////////////////////
   //
   // class StructuredTransform<N, T, N2, T2>
+
+  template <int N, typename T, int N2, typename T2>
+  StructuredTransform<N, T, N2, T2>::StructuredTransform(
+      const ScaleTransform<N, N2, T2> &_transform)
+    : transform_matrix(_transform.transform)
+    , offset(_transform.extent.lo)
+    , extent_hi(_transform.extent.hi)
+    , divisor(_transform.divisor)
+    , type(StructuredTransformType::SCALE)
+  {}
 
   template <int N, typename T, int N2, typename T2>
   StructuredTransform<N, T, N2, T2>::StructuredTransform(
@@ -99,7 +168,25 @@ namespace Realm {
   inline Point<N, T>
   StructuredTransform<N, T, N2, T2>::operator[](const Point<N2, T> &point) const
   {
+    REALM_ASSERT(type != StructuredTransformType::SCALE);
     return (transform_matrix * point) + offset;
+  }
+
+  template <int N, typename T, int N2, typename T2>
+  template <typename T3>
+  inline Rect<N, T>
+  StructuredTransform<N, T, N2, T2>::scale_rect(const Point<N2, T3> &point) const
+  {
+    REALM_ASSERT(type == StructuredTransformType::SCALE);
+    long long lo[N], hi[N];
+    ScaleTransformHelpers::apply(transform_matrix, offset, extent_hi, divisor, point, lo,
+                                 hi);
+    Rect<N, T> result;
+    for(int i = 0; i < N; i++) {
+      result.lo[i] = static_cast<T>(lo[i]);
+      result.hi[i] = static_cast<T>(hi[i]);
+    }
+    return result;
   }
 
   ////////////////////////////////////////////////////////////////////////
@@ -964,7 +1051,8 @@ namespace Realm {
     // transform from an affince transform. This will be extended later
     // to support more transform types.
     assert(typeid(transform) == typeid(AffineTransform<N, N2, T2>) ||
-           typeid(transform) == typeid(TranslationTransform<N2, T2>));
+           typeid(transform) == typeid(TranslationTransform<N2, T2>) ||
+           typeid(transform) == typeid(ScaleTransform<N, N2, T2>));
     return create_subspaces_by_image(DomainTransform<N, T, N2, T2>(transform), sources,
                                      images, reqs, wait_on);
   }
@@ -1059,7 +1147,8 @@ namespace Realm {
     // transform from an affince transform. This will be extended later
     // to support more transform types.
     assert(typeid(transform) == typeid(AffineTransform<N, N2, T2>) ||
-           typeid(transform) == typeid(TranslationTransform<N2, T2>));
+           typeid(transform) == typeid(TranslationTransform<N2, T2>) ||
+           typeid(transform) == typeid(ScaleTransform<N2, N, T>));
     return create_subspaces_by_preimage(DomainTransform<N2, T2, N, T>(transform), targets,
                                         preimages, reqs, wait_on);
   }

@@ -125,6 +125,12 @@ namespace Realm {
     virtual void populate(std::map<int, HybridRectangleList<N, T>*>& bitmasks);
 
     void dispatch(PartitioningOperation* op, bool inline_ok);
+
+   protected:
+    void populate_scale(const std::vector<Rect<N, T>>& parent_rects,
+                        std::map<int, HybridRectangleList<N, T>*>& bitmasks);
+
+   public:
     void add_sparsity_output(IndexSpace<N2, T2> _source,
                              SparsityMap<N, T> _sparsity);
 

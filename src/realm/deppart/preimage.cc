@@ -23,8 +23,10 @@
 #include "realm/deppart/rectlist.h"
 #include "realm/deppart/inst_helper.h"
 #include "realm/deppart/image.h"
+#include "realm/deppart/scale.h"
 #include "realm/logging.h"
 #include "realm/runtime_impl.h"
+#include <algorithm>
 #include <ctime>
 
 namespace Realm {
@@ -302,6 +304,10 @@ namespace Realm {
     int target_node;
     if(!target.dense())
       target_node = ID(target.sparsity).sparsity_creator_node();
+    else if(domain_transform.type ==
+            DomainTransform<N2, T2, N, T>::DomainTransformType::STRUCTURED)
+      // structured transforms have no field data: compute locally
+      target_node = Network::my_node_id;
     else if (!domain_transform.ptr_data.empty())
      target_node =
          ID(domain_transform
@@ -602,6 +608,11 @@ namespace Realm {
   template <typename BM>
   void StructuredPreimageMicroOp<N, T, N2, T2>::populate_bitmasks(
       std::map<int, BM *> &bitmasks) {
+   if (transform.type ==
+       StructuredTransform<N2, T2, N, T>::StructuredTransformType::SCALE) {
+    populate_scale(bitmasks);
+    return;
+   }
    Rect<N2, T2> target_bbox = targets[0].bounds;
    for (size_t i = 1; i < targets.size(); i++) {
     target_bbox = target_bbox.union_bbox(targets[i].bounds);
@@ -626,11 +637,86 @@ namespace Realm {
    }
   }
 
+  // Preimages under a scale transform: a source point x is in the preimage of
+  //  a target when the destination rectangle of x intersects it. When the
+  //  transform is separable, the preimage of each target rectangle is a single
+  //  rectangle, clipped against the rectangles of the parent space; otherwise
+  //  the parent space is walked point by point.
+  template <int N, typename T, int N2, typename T2>
+  template <typename BM>
+  void StructuredPreimageMicroOp<N, T, N2, T2>::populate_scale(
+      std::map<int, BM *> &bitmasks) {
+   for (int d = 0; d < N2; d++) {
+    REALM_ASSERT(static_cast<long long>(transform.divisor[d]) > 0);
+   }
+   std::vector<Rect<N, T>> parent_rects;
+   for (IndexSpaceIterator<N, T> it(parent_space); it.valid; it.step()) {
+    parent_rects.push_back(it.rect);
+   }
+   if (parent_rects.empty() || targets.empty()) return;
+
+   if (ScaleDeppart::is_separable(transform)) {
+    for (size_t i = 0; i < targets.size(); i++) {
+     for (IndexSpaceIterator<N2, T2> it(targets[i]); it.valid; it.step()) {
+      const ScaleDeppart::WideRect<N> pre =
+          ScaleDeppart::rect_preimage(transform, it.rect);
+      if (pre.empty()) continue;
+      for (const auto &parent_rect : parent_rects) {
+       const Rect<N, T> clipped = ScaleDeppart::clip(pre, parent_rect);
+       if (clipped.empty()) continue;
+       BM *&bmp = bitmasks[i];
+       if (!bmp) bmp = new BM;
+       bmp->add_rect(clipped);
+      }
+     }
+    }
+    return;
+   }
+
+   // general transform: test the destination rectangle of every parent point
+   //  against the rectangles of each target
+   std::vector<std::vector<ScaleDeppart::WideRect<N2>>> target_rects(
+       targets.size());
+   ScaleDeppart::WideRect<N2> target_bbox =
+       ScaleDeppart::widen(targets[0].bounds);
+   for (size_t i = 0; i < targets.size(); i++) {
+    for (IndexSpaceIterator<N2, T2> it(targets[i]); it.valid; it.step()) {
+     target_rects[i].push_back(ScaleDeppart::widen(it.rect));
+    }
+    const ScaleDeppart::WideRect<N2> b = ScaleDeppart::widen(targets[i].bounds);
+    for (int d = 0; d < N2; d++) {
+     target_bbox.lo[d] = std::min(target_bbox.lo[d], b.lo[d]);
+     target_bbox.hi[d] = std::max(target_bbox.hi[d], b.hi[d]);
+    }
+   }
+   for (const auto &parent_rect : parent_rects) {
+    for (PointInRectIterator<N, T> pir(parent_rect); pir.valid; pir.step()) {
+     const ScaleDeppart::WideRect<N2> image =
+         ScaleDeppart::point_image(transform, pir.p);
+     if (image.empty() || !ScaleDeppart::overlaps(image, target_bbox)) continue;
+     for (size_t i = 0; i < targets.size(); i++) {
+      for (const auto &target_rect : target_rects[i]) {
+       if (ScaleDeppart::overlaps(image, target_rect)) {
+        BM *&bmp = bitmasks[i];
+        if (!bmp) bmp = new BM;
+        bmp->add_point(pir.p);
+        break;
+       }
+      }
+     }
+    }
+   }
+  }
+
   template <int N, typename T, int N2, typename T2>
   void StructuredPreimageMicroOp<N,T,N2,T2>::execute(void)
   {
     TimeStamp ts("PreimageMicroOp::execute", true, &log_uop_timing);
     std::map<int, DenseRectangleList<N,T> *> rect_map;
+    // scale preimages are built from rectangles that may overlap
+    const bool disjoint =
+        (transform.type !=
+         StructuredTransform<N2, T2, N, T>::StructuredTransformType::SCALE);
 
     populate_bitmasks(rect_map);
 #ifdef DEBUG_PARTITIONING
@@ -651,7 +737,7 @@ namespace Realm {
       typename std::map<int, DenseRectangleList<N, T> *>::const_iterator it2 =
           rect_map.find(i);
       if (it2 != rect_map.end()) {
-        impl->contribute_dense_rect_list(it2->second->rects, true /*disjoint*/);
+        impl->contribute_dense_rect_list(it2->second->rects, disjoint);
         delete it2->second;
       } else {
         impl->contribute_nothing();
