@@ -2058,6 +2058,29 @@ static void run_shrinklatch(void)
     fflush(stdout);
     exit(5);
   }
+  // WHAT THIS RUN DID AND DID NOT EXERCISE.  'applied > 0' above catches
+  //  shrinking being latched OFF, which is the R5-01 regression this probe is
+  //  named for.  It cannot catch the opposite - a cost test that says yes to
+  //  everything - because at a small rank count shrink_pays_locked never says
+  //  no anyway: measured at N=8, applied=16 and declined=0, so an
+  //  always-true gate is indistinguishable from the real one here.
+  //
+  //  The gate only starts declining when removing a node stops reducing the
+  //  multicast cost, which needs a sub_set large enough to have structure -
+  //  around 69 ranks on the default fanout.  Rather than declare min_ranks=69
+  //  and make every min-rank sweep pay for 69 ranks, the probe says plainly
+  //  which half it covered, and asserts the other half only where it is
+  //  reachable.
+  if(declined == 0) {
+    printf("shrinklatch: NOTE - the cost test never declined at N=%d, so this"
+           " run covered 'shrinking still happens' but NOT 'shrinking is"
+           " correctly gated'.  The gated half needs ~69 ranks.\n",
+           N);
+  } else {
+    printf("shrinklatch: the cost test declined %llu time(s), so the gate was"
+           " exercised in both directions\n",
+           (unsigned long long)declined);
+  }
   printf("shrinklatch: PASS - shrinking still live (applied=%llu, left=%zu)\n",
          (unsigned long long)applied, set_sz);
 }
@@ -2225,6 +2248,21 @@ static void run_gatherwaitonly(void)
   //  that is NOT shown to fail against the revert it is meant to guard.
   //  Treat it as 'named', not 'held', until someone finds the configuration
   //  the review measured or a different oracle.
+  //
+  //  AND NOW THE REASON, which round 7 supplied.  The branch this mode is
+  //  meant to guard - R5-04(c)'s '!have_agg' arm, where a gathering
+  //  generation yields nothing - is STRUCTURALLY UNREACHABLE from this
+  //  scenario.  Rank 2 over-arrives (2 instead of 1) at every g >= S, so the
+  //  owner is in flush mode and every report carries a per-node map; 'merged'
+  //  is therefore never empty, 'have_agg' is always true, and the arm is
+  //  never taken.  The deviation is the whole point of the scenario, so this
+  //  is not a tuning mistake: reaching that arm needs a generation that
+  //  gathers and finds NOTHING, which this shape cannot produce.
+  //
+  //  A probe for it would need a different scenario - a gathering declared on
+  //  a generation whose deviation has already resolved - rather than a
+  //  stronger assertion on this one.  Named here so the gap is specific
+  //  instead of a general warning that the oracle is weak.
   printf("gatherwaitonly: PASS (weak: see the comment above)\n");
 }
 
