@@ -391,11 +391,18 @@ static void arr_task(const void *data, size_t, const void *, size_t, Processor)
   Barrier h = a.b;
   if(a.alter != 0) {
     Barrier r = h.alter_arrival_count(a.alter);
+    // THE ALTERER KEEPS THE HANDLE EVEN WHEN IT HANDS ONE OVER.
+    //  alter_arrival_count returns the handle TO THE CALLER, and a raise
+    //  obliges the caller to make its reserved arrival ON IT - so dropping it
+    //  here left the alterer unable to satisfy event.h at all, and every
+    //  caller that gave a handle away then arrived on a plain one instead.
+    //  Handing a copy to another rank is a separate act and does not consume
+    //  it.  This one helper is why four of the probes flagged in round 7 were
+    //  exercising illegal programs: the conforming shape could not be written.
+    my_ts.store(r.timestamp);
     if(a.give_to >= 0) {
       SetTs st{(unsigned long long)r.timestamp};
       cpu(a.give_to).spawn(ALTERSET, &st, sizeof(st)).wait();
-    } else {
-      my_ts.store(r.timestamp);
     }
   }
   if(a.use_ts) {
@@ -899,7 +906,9 @@ static void gp_task(const void *data, size_t, const void *, size_t, Processor)
 {
   const GpArgs &a = *static_cast<const GpArgs *>(data);
   Barrier h = a.b;
-  h.timestamp = (Barrier::timestamp_t)my_ts.load();
+  if(a.step != 2) {
+    h.timestamp = (Barrier::timestamp_t)my_ts.load();
+  }
   if(a.step == 0) {
     // B: back from gen 5 to gen 1 on the handle A gave it, and arrive there
     for(int i = 0; i < 4; i++) {
@@ -933,7 +942,11 @@ static void run_gatephase(void)
         arrive_on(r, bg, 1);
       }
       if(g >= 5) {
-        GpArgs a{bg, 1};
+        // step 1 stamps the alteration's timestamp; step 2 does not.  The
+        //  handle belongs to gen 5, so only gen 5 may carry it - the raise is
+        //  persistent, so B still owes the extra arrival later, but on a plain
+        //  handle.
+        GpArgs a{bg, (g == 5) ? 1 : 2};
         cpu(B).spawn(GP_TASK, &a, sizeof(a)).wait();
       }
       if(!watch(bg, "gatephase")) {
@@ -945,7 +958,7 @@ static void run_gatephase(void)
     //  1 (T2, chained on T1) and arrives at gen 5 again.  Persistent counts:
     //  gens 1-4 N+1 (T2), gens 5+ N+2.  A makes all of the extra arrivals.
     const int A = N - 1;
-    arrive_on(A, at_gen(b, 5), 1, 0, 1); // T1, then one arrival at gen 5
+    arrive_on(A, at_gen(b, 5), 1, 1, 1); // T1, then one arrival ON T1's handle
     arrive_on(A, b, 0, 0, 1);            // T2 for gen 1
     arrive_on(A, at_gen(b, 5), 2);       // two more at gen 5 (floor T2)
     for(int g = 1; g <= G; g++) {
@@ -974,6 +987,9 @@ struct BigArgs {
   Barrier b;
   int what;
   UserEvent e;
+  // the handle a raise returned, handed across so the arrivals that raise
+  //  ADDED can be made on it.  NO_BARRIER when the variant has no raise.
+  Barrier h;
 };
 
 static UserEvent big_held;
@@ -1002,10 +1018,18 @@ static void big_r1(const void *data, size_t, const void *, size_t, Processor)
 {
   const BigArgs &a = *static_cast<const BigArgs *>(data);
   switch(a.what) {
-  case 0: // three INT_MAX arrivals through the tree
-    for(int i = 0; i < 3; i++) {
-      a.b.arrive(INT_MAX);
+  case 0:
+    // THREE INT_MAX ARRIVALS, BUT NOT ALL ON THE SAME HANDLE.  Two of them are
+    //  this rank's own share of the base count and go through the tree on the
+    //  plain handle.  The THIRD is the arrival the owner's +INT_MAX raise
+    //  added, and event.h requires the arrivals a raise adds to be made on the
+    //  handle that raise returned, or one descended from it - which is why the
+    //  owner hands it over here.  All three used to go on the plain handle,
+    //  so the probe was exercising a program the contract forbids.
+    for(int i = 0; i < 2; i++) {
+      a.b.arrive(INT_MAX); // this rank's own share
     }
+    a.h.arrive(INT_MAX); // the arrivals the raise added
     break;
   case 1: // two: stays within UINT32_MAX
     for(int i = 0; i < 2; i++) {
@@ -1035,7 +1059,7 @@ static void run_bigcount(void)
     //  +INT_MAX for gen 1 while holding its own arrival.
     Barrier b = Barrier::create_barrier(UINT_MAX);
     Barrier h = b.alter_arrival_count(INT_MAX);
-    BigArgs a{b, v, UserEvent()};
+    BigArgs a{b, v, UserEvent(), h};
     cpu(1).spawn(BIG_R1, &a, sizeof(a)).wait();
     if(v == 1) {
       // the owner makes the extra INT_MAX on its returned handle (bypass)
@@ -1050,7 +1074,7 @@ static void run_bigcount(void)
   } else if((v == 2) || (v == 3)) {
     Barrier b = Barrier::create_barrier(UINT_MAX);
     if(v == 2) {
-      BigArgs a{b, 2, UserEvent()};
+      BigArgs a{b, 2, UserEvent(), Barrier::NO_BARRIER};
       cpu(1).spawn(BIG_R1, &a, sizeof(a)).wait();
     } else {
       b.arrive(0x80000001u);
@@ -1064,7 +1088,7 @@ static void run_bigcount(void)
   } else if((v == 4) || (v == 5)) {
     Barrier b = Barrier::create_barrier(2);
     if(v == 4) {
-      BigArgs a{b, 4, UserEvent()};
+      BigArgs a{b, 4, UserEvent(), Barrier::NO_BARRIER};
       cpu(1).spawn(BIG_R1, &a, sizeof(a)).wait();
       b.arrive(1);
       if(!watch(b, "bigcount")) {
@@ -1729,16 +1753,18 @@ static void run_latedec(void)
 {
   Barrier b = Barrier::create_barrier(4);
   const int P = 1, Q = 2;
-  arrive_on(P, b, 0, 0, 1, Q); // P alters +1 holding both of its arrivals; handle to Q
+  // P alters +1 and KEEPS the handle - a +1 raise owes k+1 = 2 arrivals on it,
+  //  which P makes below.  Q gets a copy so it can chain its decrement.
+  arrive_on(P, b, 0, 0, 1, Q);
   if(variant == 0) {
     ld(Q, b, 0, 2);
     ld(Q, b, 1, -1);
     printf("latedec: variant=0 after Q's -1: triggered=%d (must be 0: P owes 2)\n",
            int(triggered_now(b)));
     must_not_be_triggered(b, "latedec", "after Q's -1 while P still owes 2");
-    arrive_on(P, b, 2);
+    arrive_on(P, b, 2, 1); // on the raise's handle, not a plain one
   } else if(variant == 1) {
-    arrive_on(P, b, 2);
+    arrive_on(P, b, 2, 1); // on the raise's handle, not a plain one
     ld(Q, b, 0, 2);
     printf("latedec: variant=1 before Q's -1: triggered=%d (must be 0)\n",
            int(triggered_now(b)));
@@ -1751,7 +1777,7 @@ static void run_latedec(void)
     printf("latedec: variant=2 before P's arrivals: triggered=%d (must be 0)\n",
            int(triggered_now(b)));
     must_not_be_triggered(b, "latedec", "before P's arrivals");
-    arrive_on(P, b, 2);
+    arrive_on(P, b, 2, 1); // on the raise's handle, not a plain one
   }
   if(!watch(b, "latedec")) {
     exit(3);
@@ -1915,7 +1941,10 @@ static void run_installslack(void)
   Barrier b19 = at_gen(b, 19), b20 = at_gen(b, 20);
   arrive_on(A, b20, 0, 0, 1, X); // +1 for gen 20; handle to X; plan retired
   usleep(200000);
-  arrive_on(A, b20, 1); // A's reserved arrival (its floor: bypass)
+  // A's reserved arrival goes ON THE RAISE'S HANDLE.  It used to go on a plain
+  //  b20 and rely on A's own arrival floor to gate it - which works, but is
+  //  the implementation being more permissive than event.h.
+  arrive_on(A, b20, 1, 1);
   if(variant == 0) {
     arrive_on(X, b20, 2, 1); // X's base and A's added arrival, on the handle
   }
@@ -1943,7 +1972,11 @@ static void run_installslack(void)
   for(int g = 21; g <= G; g++) {
     Barrier bg = at_gen(b, g);
     for(int r = 0; r < N; r++) {
-      arrive_on(r, bg, (r == X) ? 2 : 1, (r == X) ? 1 : 0);
+      // X still makes TWO arrivals - the +1 raise is persistent - but on a
+      //  PLAIN handle.  The handle it was given belongs to gen 20; carrying
+      //  its timestamp into later generations keeps X out of the arrival tree
+      //  for generations that never needed it, which event.h forbids.
+      arrive_on(r, bg, (r == X) ? 2 : 1, 0);
     }
     if(!watch(bg, "installslack")) {
       exit(3);
@@ -2755,6 +2788,29 @@ static void run_crossgen(void)
 //  Either way the fat rank's count for the generation is at least 2^32, which
 //  is what puts it past a uint32 quota.  The flush rate is measured well
 //  after the plan has settled.
+// KNOWN CONTRACT VIOLATION AT GENERATION 1, LEFT IN DELIBERATELY (R7-12).
+//
+//  event.h requires the arrivals a +k raise ADDS to be made on the handle that
+//  raise returned, or one descended from it.  Here the owner raises
+//  2*INT_MAX+4 across h1/h2/h3 and the fat rank makes most of those arrivals
+//  on a PLAIN handle, so generation 1 is not a legal program.  Generations 2
+//  and up are fine: the raise is persistent and no handle exists for them, so
+//  plain arrivals are the only thing that can be made.
+//
+//  WHY IT IS NOT FIXED HERE.  The arithmetic does not close.  h1 and h2 each
+//  need INT_MAX+1 arrivals and h3 needs 5, so the handles must absorb D+3
+//  arrivals; the owner supplies 3 reserves, leaving the fat rank owing D, but
+//  its share of 'expected' is only D-2.  Making it legal means moving who owes
+//  what at generation 1, and the obvious way - letting the OWNER make all the
+//  added arrivals - makes the owner itself look oversized in the generation-1
+//  plan evidence.  That is the deferred S4 case (an oversized owner flushes
+//  every generation), so the repair would entangle this probe with an unfixed
+//  bug and could silently change what it measures.
+//
+//  This probe and 'ovshift' are what caught BOTH failed attempts at R7-01, so
+//  a restructure that quietly cost them their discriminating power would be a
+//  worse outcome than a documented violation confined to one generation.
+//  Revisit together with S4.
 static void run_oversized(void)
 {
   const int N = num_ranks();
