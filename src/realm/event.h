@@ -337,8 +337,10 @@ namespace Realm {
      * pre-alteration handle carries no such timestamp, so the owner cannot tell
      * it from an arrival you issued before altering and may count it against
      * the OLD count. On the node that altered, a local arrival floor happens to
-     * catch this; once the alteration and the arrival are issued from a node
-     * other than the owner and race to it, nothing does.
+     * catch this - and the floor belongs to the node that ALTERED, so it also
+     * catches a plain arrival made on that same node when the owner is
+     * somewhere else. What nothing catches is an arrival made on a DIFFERENT
+     * node from the one that altered, racing the alteration to the owner.
      *
      * THE ARRIVALS YOU ADD GO ON THIS HANDLE TOO. A `+k` alteration needs
      * `k + 1` arrivals on the returned handle, or on handles descended from it:
@@ -420,10 +422,14 @@ namespace Realm {
      * generation, and the later generation cannot be reached until the earlier
      * one has triggered - which it cannot do until the raise has landed.
      *
-     * WHAT ORDERS WHAT. A timestamp in a handle orders everything chained
-     * through it: alterations and arrivals that carry it reach the barrier in
-     * the order you issued them, and you may rely on that. Nothing else is
-     * ordered. Two chains that do not refer to each other are PARALLEL, and
+     * WHAT ORDERS WHAT. A timestamp orders an operation against the
+     * ALTERATIONS whose handles it descends from, and against nothing else. An
+     * alteration carrying it is applied after every alteration in that chain;
+     * an arrival carrying it is held back until the alteration that produced
+     * it has landed. That is the whole guarantee. In particular, TWO ARRIVALS
+     * MADE ON THE SAME HANDLE ARE NOT ORDERED AGAINST EACH OTHER: they carry
+     * the same timestamp and name the same gate, so they may reach the owner
+     * in either order. Two chains that do not refer to each other are PARALLEL, and
      * every interleaving of them is possible - so your program must be correct
      * under all of them, not just the one you had in mind.
      *
@@ -484,14 +490,22 @@ namespace Realm {
      * zero or below is an error whatever produced it.
      *
      * Realm cannot check that, and the failure is not reported where you made
-     * it: if you cancel an arrival that some other node then makes anyway, the
-     * surplus is detected on THAT node. Cancelling an arrival you own yourself
-     * keeps the mistake local, which is the only reason to prefer it.
+     * it - nor, in general, anywhere useful. If you cancel an arrival that some
+     * other node then makes anyway, that node reports nothing: the surplus is
+     * either absorbed silently or surfaces at the OWNER, which aborts on an
+     * alteration for a generation that has already triggered - an error that
+     * names neither the node that over-arrived nor the node that cancelled.
+     * Cancelling an arrival you own yourself at least keeps the mistake on a
+     * single node, which is the only reason to prefer it.
      *
      * THE HANDLE'S TIMESTAMP IS REALM'S, AND IT BELONGS TO ONE GENERATION.
      * `Barrier::timestamp` is public and you may copy a handle, pass it between
      * nodes, and assign the timestamp Realm gave you onto another handle for
-     * the SAME generation - that is how you hand an obligation to another node.
+     * the SAME GENERATION OF THE SAME BARRIER - that is how you hand an
+     * obligation to another node. The barrier matters as much as the
+     * generation: a timestamp moved onto a handle for a different barrier names
+     * an alteration that barrier's owner has never seen and never will, so an
+     * arrival carrying it is held back for ever.
      *
      * Two things you may not do. Do not invent a timestamp: only a value Realm
      * produced from an alteration means anything, and a made-up one names an
@@ -504,6 +518,14 @@ namespace Realm {
      * for exactly this reason.
      *
      * A zero timestamp means "no alteration branch here" and is always safe.
+     *
+     * COMPARISON AND HASHING IGNORE THE TIMESTAMP. `operator==`, `operator<`
+     * and `std::hash<Barrier>` look only at the id, so two handles for the same
+     * generation that sit on different alteration branches are equal, compare
+     * equivalent, and hash alike. Storing handles in a `std::set`, or using one
+     * as a map key, therefore keeps an arbitrary one of them and silently
+     * discards the other's branch. Keep the handle you were given; do not
+     * round-trip it through a container that deduplicates.
      *
      * Breaking any of these rules is a fatal application error. Realm reports what
      * it can, but a report may come long after the mistake, and which error you get
@@ -580,10 +602,20 @@ namespace Realm {
      * not carried on that path, so the alternative would be a result that
      * silently includes a value from a producer that failed.
      *
-     * ONE NODE'S ARRIVALS FOR ONE GENERATION HAVE A CEILING, counting every
-     * arrival that node makes for that generation however many calls it takes.
-     * It is about 1.4e14 (2^47) on a standard build, which is roughly 39 hours
-     * of arrivals at a billion per second from a single rank. Exceeding it is a
+     * ONE NODE'S ARRIVALS FOR ONE GENERATION HAVE A CEILING. The limit is on
+     * what one node may legitimately contribute to one generation, counting
+     * every arrival it makes however many calls that takes. It is an obligation
+     * on you rather than a running total Realm keeps: the check is applied to
+     * each arrival STREAM as it is summed, so a node that splits its arrivals
+     * across several handles can exceed the limit without any single check
+     * firing.
+     * It is about 1.4e14 (2^47) on a standard build. DO NOT READ THAT AS OUT
+     * OF REACH: arrive() takes a COUNT, so one call contributes as much as you
+     * ask it to, and roughly 65,000 calls of INT_MAX apiece get there in well
+     * under a second. An earlier version of this note described the limit as
+     * "39 hours of arrivals at a billion per second", which silently assumed
+     * one arrival per call and made a reachable limit sound theoretical.
+     * Exceeding it is a
      * fatal error naming the limit.
      *
      * The number is derived, not chosen: the owner sums one count per node into
