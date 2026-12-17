@@ -389,7 +389,8 @@ add_test(
   COMMAND ${CMAKE_COMMAND}
           "-DREACHED=redbig: arriving with count="
           "-DFORBID=redbig: FAIL"
-          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;redbig;-ll:cpu;2"
+          "-DEXPECT=barrier arrive(count > INT_MAX) with a reduction value"
+          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;redbig;-ll:cpu;2;-logfile;stderr"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
 )
 set_tests_properties(
@@ -408,7 +409,8 @@ add_test(
   COMMAND ${CMAKE_COMMAND}
           "-DREACHED=zerocreate: creating a barrier with a zero arrival count"
           "-DFORBID=zerocreate: FAIL"
-          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;zerocreate;-ll:cpu;2"
+          "-DEXPECT=barrier created with a zero arrival count"
+          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;zerocreate;-ll:cpu;2;-logfile;stderr"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
 )
 set_tests_properties(
@@ -418,6 +420,26 @@ set_tests_properties(
 )
 list(APPEND _integ_extra_tests barrier_regression_zerocreate)
 
+# Rule 9 AT THE TRIGGER.  zerocount covers the apply-time half (the next
+#  generation to trigger); this covers the half that decides for a FUTURE
+#  generation, which apply time deliberately lets pass.  Deleting the
+#  trigger-time check left every other in-tree test green.
+add_test(
+  NAME barrier_regression_futzero
+  COMMAND ${CMAKE_COMMAND}
+          "-DREACHED=futzero: gen 3 expects 0 while gens 1-2 still run"
+          "-DFORBID=futzero: FAIL"
+          "-DEXPECT=barrier arrival count driven to zero or below"
+          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;futzero;-ll:cpu;2;-logfile;stderr"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
+)
+set_tests_properties(
+  barrier_regression_futzero
+  PROPERTIES TIMEOUT 300 RESOURCE_LOCK
+             "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+)
+list(APPEND _integ_extra_tests barrier_regression_futzero)
+
 # Rule 9: an alteration may not drive the expected arrival count to zero or
 #  below - another refusal, so another test that passes only when the run
 #  fails.
@@ -426,7 +448,8 @@ add_test(
   COMMAND ${CMAKE_COMMAND}
           "-DREACHED=zerocount: altering -1"
           "-DFORBID=zerocount: FAIL"
-          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;zerocount;-ll:cpu;2"
+          "-DEXPECT=the next generation to trigger"
+          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;zerocount;-ll:cpu;2;-logfile;stderr"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
 )
 set_tests_properties(
@@ -445,7 +468,8 @@ add_test(
   COMMAND ${CMAKE_COMMAND}
           "-DREACHED=ceiling: expected raised to"
           "-DFORBID=ceiling: FAIL"
-          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;ceiling;-ll:cpu;2"
+          "-DEXPECT=barrier arrivals for one node exceed the maximum"
+          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;ceiling;-ll:cpu;2;-logfile;stderr"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
 )
 set_tests_properties(

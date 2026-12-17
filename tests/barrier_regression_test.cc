@@ -2494,6 +2494,60 @@ static void run_zerocreate(void)
   exit(5);
 }
 
+// futzero: rule 9 AT THE TRIGGER, which is a different check from zerocount's.
+//
+// Round 6 split rule 9 in two.  At APPLY time only the next generation to
+//  trigger is fatal; a FUTURE generation left non-positive is counted and
+//  logged but allowed, because "a correct program reaches this too, and the
+//  trigger test is what decides" (barrier_impl.cc, the transient_nonpositive
+//  arm).  So the trigger-time 'expected <= 0' check is the ONLY thing standing
+//  between a future generation driven to zero and a generation that fires
+//  having had no arrivals at all.
+//
+// Nothing tested it.  Deleting that check left every in-tree test passing,
+//  including zerocount - which drives the count to zero at the CURRENT
+//  generation and therefore never reaches the trigger path at all.
+//
+// Here gen 3's count goes to zero while gens 1 and 2 are still running, which
+//  the apply-time rule permits.  Gens 1 and 2 then trigger normally, gen 3
+//  becomes next with a count of zero, and the trigger test must refuse it.
+//
+// PASSES BY DYING (expect_fatal).  A clean exit means a generation triggered
+//  with no arrivals.
+static void run_futzero(void)
+{
+  Barrier b = Barrier::create_barrier(1);
+  // a FUTURE generation - the apply-time check covers only watermark+1, so
+  //  this is allowed to sit non-positive until gen 3 is actually reached
+  at_gen(b, 3).alter_arrival_count(-1);
+  printf("futzero: gen 3 expects 0 while gens 1-2 still run - reaching gen 3"
+         " must abort the job\n");
+  fflush(stdout);
+  for(int g = 1; g <= 2; g++) {
+    at_gen(b, g).arrive(1);
+    if(!watch(at_gen(b, g), "futzero", 10)) {
+      printf("futzero: FAIL - generation %d never triggered, so the probe never"
+             " reached gen 3\n",
+             g);
+      fflush(stdout);
+      exit(5);
+    }
+  }
+  // GEN 3 NEEDS A GENERATION RECORD TO BE EVALUATED AT ALL.  check_triggers
+  //  walks the map of EXISTING records and only tests the one at watermark+1,
+  //  so a generation nobody has touched is never put to the trigger test - it
+  //  simply never fires, which is a hang rather than a refusal.  The first
+  //  version of this probe stopped here and timed out in BOTH arms, proving
+  //  nothing.  Arriving creates the record; the rule is about the COUNT being
+  //  non-positive, not about the arrival tally, so the check still decides.
+  at_gen(b, 3).arrive(1);
+  watch(at_gen(b, 3), "futzero", 10);
+  printf("futzero: FAIL - a generation whose count was driven to zero was"
+         " allowed to trigger with no arrivals\n");
+  fflush(stdout);
+  exit(5);
+}
+
 static void run_zerocount(void)
 {
   Barrier b = Barrier::create_barrier(1);
@@ -3059,6 +3113,7 @@ static const ModeInfo MODES[] = {
     {"redbig", 1, true, "D6 a count above INT_MAX with a reduction value aborts"},
     {"zerocount", 1, true, "rule 9 an alteration may not drive the count to zero"},
     {"zerocreate", 1, true, "create_barrier()'s count must be positive"},
+    {"futzero", 1, true, "rule 9 at the TRIGGER: a future generation driven to zero"},
     // the moved arrival needs a neighbour that is not the owner: N >= 4
     {"planreturn", 4, false, "R6-01 a pattern returning to an earlier plan reconverges"},
     {"crossgen", 1, false,
@@ -3129,6 +3184,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_redbig();
   } else if(mode == "zerocreate") {
     run_zerocreate();
+  } else if(mode == "futzero") {
+    run_futzero();
   } else if(mode == "zerocount") {
     run_zerocount();
   } else if(mode == "planreturn") {

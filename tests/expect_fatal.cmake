@@ -101,6 +101,31 @@ if(_reached EQUAL -1)
     "during startup - says nothing about the rule this test names.")
 endif()
 
+# OPTIONAL: pin the fatal we expect, by its text.
+#
+#  Dying is not by itself evidence.  A probe can reach the illegal call, die,
+#  and have died for an unrelated reason - and then the test is green while the
+#  rule it names goes unenforced.  That is not hypothetical: deleting the
+#  trigger-time rule-9 check left 'futzero' still aborting, with exit 134 in
+#  both arms, and only the ABSENCE of the rule's own fatal line distinguished
+#  the broken build from the working one.
+#
+#  Set EXPECT to the distinctive part of the fatal.  The probe must also be run
+#  with '-logfile stderr' for Realm's logger to reach this harness: a fatal
+#  goes through the logger, abort() does not flush buffered stdout, and the
+#  diagnostic is otherwise lost exactly when it is needed.
+if(DEFINED EXPECT)
+  string(FIND "${_all}" "${EXPECT}" _expect)
+  if(_expect EQUAL -1)
+    message(FATAL_ERROR
+      "expect_fatal: the probe died (result=${_rv}) but NOT of the fatal this "
+      "test names.\n"
+      "  expected to see: ${EXPECT}\n"
+      "A death for another reason is not evidence that this rule is enforced - "
+      "the rule may have been removed entirely and the run still died.")
+  endif()
+endif()
+
 string(FIND "${_all}" "${FORBID}" _pos)
 if(NOT _pos EQUAL -1)
   message(FATAL_ERROR
