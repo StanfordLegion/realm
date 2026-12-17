@@ -2881,6 +2881,23 @@ static void hy_judge(const void *data, size_t, const void *, size_t, Processor)
     fflush(stdout);
     exit(5);
   }
+  // THE RANK MUST ACTUALLY HAVE DEPARTED, and checking depart_K alone does not
+  //  say so.  This probe was written for R6-03, where a rank that waited, went
+  //  quiet and waited again had its depart_K ratcheted as if it were churning.
+  //  But 'depart_K' only moves when a departure is JUDGED, so a build where no
+  //  rank ever departs leaves it at its initial value and sails past the test
+  //  above - the probe reports PASS exactly when the machinery it exists for
+  //  is dead.  That is not hypothetical: the R6-03 fix itself regressed that
+  //  way once, every rank stopped departing, and only the full min-rank sweep
+  //  caught it.  Asserting the departure happened is what makes this probe
+  //  able to fail.
+  if(c.departs_sent == 0) {
+    printf("hysteresis: FAIL - this rank went quiet for a whole stretch and"
+           " never departed (departs_sent=0), so nothing here exercised the"
+           " hysteresis it is meant to measure\n");
+    fflush(stdout);
+    exit(5);
+  }
   printf("hysteresis: PASS\n");
 }
 
