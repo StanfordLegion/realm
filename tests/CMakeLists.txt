@@ -364,20 +364,39 @@ endforeach()
 
 # The poison cap's overflow side: exceeding REALM_BARRIER_POISON_LIMIT is a
 #  deliberate abort, so the test passes only when the run FAILS.
-add_test(
-  NAME barrier_regression_poisoncap_overflow
-  COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:barrier_regression_test>
-          ${MPIEXEC_POSTFLAGS} -mode poisoncap -gens 17 -ll:cpu 2
-)
-# SKIP_RETURN_CODE matters here: this mode needs 2 ranks, and WITHOUT it a
-#  1-rank build exits 77, WILL_FAIL inverts that, and the test reports a pass
-#  having never started Realm.  It did exactly that until it was measured.
-set_tests_properties(
-  barrier_regression_poisoncap_overflow
-  PROPERTIES WILL_FAIL TRUE SKIP_RETURN_CODE 77 TIMEOUT 300 RESOURCE_LOCK
-             "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
-)
-list(APPEND _integ_extra_tests barrier_regression_poisoncap_overflow)
+# '-gens 0' asks the probe for LIMIT+1 generations, so neither this
+#  registration nor the probe hardcodes the cap - it is a build-time setting
+#  (-DREALM_BARRIER_POISON_LIMIT) and '-gens 17' was only right for the default
+#  build.  At a smaller cap the run aborted for an unrelated reason; at a
+#  larger one it never reached the limit at all.
+#
+# expect_fatal.cmake rather than WILL_FAIL, for the reason recorded above it:
+#  WILL_FAIL does not invert a signal death, and it scores an exit-77 SKIP as a
+#  pass.  EXPECT pins the poison fatal so a death for any other reason fails.
+# REGISTERED ONLY WHERE IT CAN RUN.  poisoncap needs >= 2 ranks, so without a
+#  launcher this probe exits 77 and has shown nothing.  It used to carry
+#  SKIP_RETURN_CODE 77 and report a tidy "Skipped" - a test that cannot
+#  execute, in a build that cannot run it, indistinguishable from a pass in
+#  the summary line.  expect_fatal refuses to score a skip, which is how that
+#  came to light; not registering it at all is the honest answer, because then
+#  nothing claims to have been checked.
+if(MPIEXEC_EXECUTABLE)
+  add_test(
+    NAME barrier_regression_poisoncap_overflow
+    COMMAND ${CMAKE_COMMAND}
+            "-DREACHED=poisoncap"
+            "-DFORBID=poisoncap: FAIL"
+            "-DEXPECT=barrier poisoned more than"
+            "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;poisoncap;-gens;0;-ll:cpu;2;-logfile;stderr"
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
+  )
+  set_tests_properties(
+    barrier_regression_poisoncap_overflow
+    PROPERTIES TIMEOUT 300 RESOURCE_LOCK
+               "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+  )
+  list(APPEND _integ_extra_tests barrier_regression_poisoncap_overflow)
+endif()
 
 # Rules that are enforced by REFUSING an illegal program.  These run through
 #  expect_fatal.cmake rather than WILL_FAIL: the process dies by abort(), and

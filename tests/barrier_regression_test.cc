@@ -1176,9 +1176,20 @@ static void pc_late(const void *data, size_t, const void *, size_t, Processor)
 
 static void run_poisoncap(void)
 {
-  // default is the LAST ACCEPTED count: a regression test's default has to be
-  //  the passing one.  '-gens 17' is the overflow case and aborts by design.
-  const int G = (opt_gens > 0) ? opt_gens : 16;
+  // DERIVED FROM THE LIMIT, never a literal.  The cap is a build-time setting
+  //  (-DREALM_BARRIER_POISON_LIMIT), and a probe that hardcodes 16 is only
+  //  correct for the default build: at a smaller cap it sails past the limit
+  //  and aborts for a reason that has nothing to do with what it tests, while
+  //  at a larger one it stops short and tests nothing at all.
+  //
+  //  Default is the LAST ACCEPTED count, because a regression test's default
+  //  has to be the passing one.  '-gens 0' asks for the OVERFLOW case, which
+  //  aborts by design - spelled that way so no caller has to know the number
+  //  either.
+  const int LIMIT = BarrierImpl::POISONED_GENERATION_LIMIT;
+  //  opt_gens defaults to -1 (no flag): that is the PASSING case, G = LIMIT.
+  //  '-gens 0' is the overflow case, G = LIMIT + 1.
+  const int G = (opt_gens > 0) ? opt_gens : ((opt_gens == 0) ? (LIMIT + 1) : LIMIT);
   Barrier b = Barrier::create_barrier(2);
   PcArgs r1{b, G, (variant != 1) ? 1 : 0};
   Event e1 = cpu(1).spawn(PC_ARRIVE, &r1, sizeof(r1));
