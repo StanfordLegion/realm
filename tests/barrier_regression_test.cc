@@ -1196,7 +1196,13 @@ static void sc_issue(const void *data, size_t, const void *, size_t, Processor)
   Barrier bg = at_gen(a.b, a.from);
   for(int g = a.from; g <= a.to; g++) {
     Barrier h = bg;
-    if(a.use_ts) {
+    // A TIMESTAMP BELONGS TO ONE GENERATION, so it goes on the handle for the
+    //  generation the alteration named and nowhere else.  This used to stamp
+    //  the same timestamp onto every generation in the loop, which event.h
+    //  forbids: carrying one forward keeps its node out of the arrival tree
+    //  for generations that never needed it, and the probe was then measuring
+    //  a shape no legal program can produce.
+    if(a.use_ts && (g == a.from)) {
       h.timestamp = (Barrier::timestamp_t)my_ts.load();
     }
     Event pre = (g >= 2) ? Event(bg.get_previous_phase()) : Event::NO_EVENT;
@@ -1791,8 +1797,15 @@ static void da_r(const void *data, size_t, const void *, size_t, Processor)
     da_go.store(1);
   }
   Barrier h = a.b.alter_arrival_count(1);
-  a.b.arrive(1); // the reserved arrival, gated by this node's floor
-  h.arrive(1);   // the added arrival
+  // BOTH ARRIVALS GO ON THE RETURNED HANDLE.  A +1 alteration needs k+1 = 2
+  //  arrivals on 'h' or a descendant: the one held in reserve and the one the
+  //  raise added.  This used to make the reserved arrival on the PRE-alteration
+  //  handle and lean on the alterer's own arrival floor to gate it.  The floor
+  //  does catch it - that is why the probe passed - but it is the
+  //  implementation being more permissive than event.h, and a probe that
+  //  depends on that is testing a promise the contract does not make.
+  h.arrive(1); // the reserved arrival
+  h.arrive(1); // the added arrival
 }
 
 static void da_rel(const void *data, size_t, const void *, size_t, Processor)
