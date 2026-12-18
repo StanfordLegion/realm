@@ -613,14 +613,15 @@ namespace Realm {
     populate_scale(bitmasks);
     return;
    }
+   if(targets.empty()) return;
    Rect<N2, T2> target_bbox = targets[0].bounds;
    for (size_t i = 1; i < targets.size(); i++) {
     target_bbox = target_bbox.union_bbox(targets[i].bounds);
    }
    for (IndexSpaceIterator<N, T> it2(parent_space); it2.valid; it2.step()) {
-    Rect<N2, T2> parent_bbox;
-    parent_bbox.lo = transform[it2.rect.lo];
-    parent_bbox.hi = transform[it2.rect.hi];
+    // Each coefficient's sign determines which corner contributes to each bound.
+    const Rect<N2, T2> parent_bbox =
+        it2.rect.apply_transform(transform.transform_matrix, transform.offset);
 
     if (target_bbox.intersection(parent_bbox).empty()) continue;
 
