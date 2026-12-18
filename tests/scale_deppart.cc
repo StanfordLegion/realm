@@ -26,6 +26,7 @@
 #include "realm/cmdline.h"
 
 #include <cassert>
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <set>
@@ -51,7 +52,8 @@ static int num_checks = 0;
 
 static long long ref_floor_div(long long a, long long b)
 {
-  return static_cast<long long>(std::floor(static_cast<double>(a) / static_cast<double>(b)));
+  return static_cast<long long>(
+      std::floor(static_cast<double>(a) / static_cast<double>(b)));
 }
 
 template <int M, int N, typename T>
@@ -138,10 +140,19 @@ static void report(const std::string &what, size_t idx,
 template <int M, int N, typename T>
 static void check_image(const std::string &name, const ScaleTransform<M, N, T> &xf,
                         IndexSpace<M, T> parent,
-                        const std::vector<IndexSpace<N, T>> &sources)
+                        const std::vector<IndexSpace<N, T>> &sources,
+                        const std::vector<IndexSpace<M, T>> &masks = {})
 {
   std::vector<IndexSpace<M, T>> images;
-  parent.create_subspaces_by_image(xf, sources, images, ProfilingRequestSet()).wait();
+  if(masks.empty()) {
+    parent.create_subspaces_by_image(xf, sources, images, ProfilingRequestSet()).wait();
+  } else {
+    const DomainTransform<M, T, N, T> transform(xf);
+    parent
+        .create_subspaces_by_image_with_difference(transform, sources, masks, images,
+                                                   ProfilingRequestSet())
+        .wait();
+  }
   assert(images.size() == sources.size());
   for(size_t i = 0; i < sources.size(); i++) {
     std::set<std::vector<long long>> expected;
@@ -150,7 +161,7 @@ static void check_image(const std::string &name, const ScaleTransform<M, N, T> &
         long long lo[M], hi[M];
         ref_image(xf, pir.p, lo, hi);
         for_each_in_box<M, T>(lo, hi, [&](const Point<M, T> &y) {
-          if(parent.contains(y))
+          if(parent.contains(y) && (masks.empty() || !masks[i].contains(y)))
             expected.insert(key(y));
         });
       }
@@ -245,12 +256,12 @@ static void test_1d(void)
   typedef Point<1, T> P;
   IndexSpace<1, T> coarse(R(P(-8), P(7)));
   IndexSpace<1, T> fine(R(P(-16), P(15)));
-  IndexSpace<1, T> fine_sparse = make_space<1, T>({R(P(-16), P(-9)), R(P(-3), P(4)), R(P(10), P(15))});
+  IndexSpace<1, T> fine_sparse =
+      make_space<1, T>({R(P(-16), P(-9)), R(P(-3), P(4)), R(P(10), P(15))});
 
   std::vector<IndexSpace<1, T>> coarse_parts = {
       IndexSpace<1, T>(R(P(-8), P(-5))),
-      make_space<1, T>({R(P(-3), P(-2)), R(P(1), P(3))}),
-      IndexSpace<1, T>(R(P(6), P(7))),
+      make_space<1, T>({R(P(-3), P(-2)), R(P(1), P(3))}), IndexSpace<1, T>(R(P(6), P(7))),
       IndexSpace<1, T>::make_empty()};
   std::vector<IndexSpace<1, T>> fine_parts = {
       IndexSpace<1, T>(R(P(-16), P(-11))),
@@ -266,7 +277,8 @@ static void test_1d(void)
     check_image("1d coarsen r=" + rs, coarsen, coarse, fine_parts);
     check_preimage("1d refine r=" + rs, refine, coarse, fine_parts);
     check_preimage("1d coarsen r=" + rs, coarsen, fine, coarse_parts);
-    check_preimage("1d coarsen sparse parent r=" + rs, coarsen, fine_sparse, coarse_parts);
+    check_preimage("1d coarsen sparse parent r=" + rs, coarsen, fine_sparse,
+                   coarse_parts);
   }
   for(T g = 1; g <= 2; g++) {
     ScaleTransform<1, 1, T> dilate = uniform<1, T>(1, -g, g, 1);
@@ -287,6 +299,78 @@ static void test_1d(void)
   check_preimage("1d constant", constant, coarse, coarse_parts);
 }
 
+// These values exceed the precision of the floating-point reference. The
+// transform is the identity, so we know the exact result without enumerating it.
+static void test_coordinate_limits()
+{
+  using P = Point<1, long long>;
+  using R = Rect<1, long long>;
+  using IS = IndexSpace<1, long long>;
+  auto check_identity = [](long long x, long long factor) {
+    const auto xf = uniform<1, long long>(factor, 0, 0, factor);
+    const P p(x);
+    const R bounds(p, p);
+    const IS parent(bounds);
+    const std::vector<IS> input{parent};
+    std::vector<IS> images, preimages;
+    parent.create_subspaces_by_image(xf, input, images, ProfilingRequestSet()).wait();
+    parent.create_subspaces_by_preimage(xf, input, preimages, ProfilingRequestSet())
+        .wait();
+    images[0].make_valid().wait();
+    preimages[0].make_valid().wait();
+    const StructuredTransform<1, long long, 1, long long> structured(xf);
+    num_checks++;
+    if(xf[p] != bounds || structured.scale_rect(p) != bounds || !images[0].contains(p) ||
+       !preimages[0].contains(p)) {
+      num_failures++;
+      log_app.error() << "FAIL identity at " << x << " with factor " << factor;
+    }
+    images[0].destroy();
+    preimages[0].destroy();
+  };
+  check_identity(LLONG_MIN, 1);
+  check_identity(LLONG_MAX, 1);
+#if defined(__SIZEOF_INT128__)
+  check_identity(1LL << 62, 2);
+  check_identity(LLONG_MIN, LLONG_MAX);
+  check_identity(LLONG_MAX, LLONG_MAX);
+#endif
+}
+
+static void test_difference()
+{
+  using P = Point<1>;
+  using R = Rect<1>;
+  using IS = IndexSpace<1>;
+  const IS parent(R(P(0), P(4)));
+  const IS interior(R(P(1), P(3)));
+  IS sparse = make_space<1, int>({R(P(0), P(0)), R(P(3), P(3))});
+  const std::vector<IS> sources{parent, IS::make_empty(), parent, parent, parent};
+  const std::vector<IS> masks{interior, parent, sparse, parent, IS::make_empty()};
+  check_image("identity difference", uniform<1, int>(1, 0, 0, 1), parent, sources, masks);
+  check_image("reflected difference", uniform<1, int>(-1, 4, 4, 1), parent, sources,
+              masks);
+  // A sparse mask may still be under construction when the image is launched.
+  // Use a translation here to exercise the other structured image path too.
+  const UserEvent ready = UserEvent::create_user_event();
+  std::vector<IS> deferred, images;
+  const std::vector<IS> mask_sources{interior};
+  const Event mask_done = parent.create_subspaces_by_image(
+      uniform<1, int>(1, 0, 0, 1), mask_sources, deferred, ProfilingRequestSet(), ready);
+  const DomainTransform<1, int, 1, int> identity(TranslationTransform<1>(P(0)));
+  const std::vector<IS> input{parent};
+  const Event image_done = parent.create_subspaces_by_image_with_difference(
+      identity, input, deferred, images, ProfilingRequestSet());
+  ready.trigger();
+  Event::merge_events(mask_done, image_done).wait();
+  images[0].make_valid().wait();
+  report("deferred mask", 0, {{0}, {4}}, points_of(images[0]));
+  images[0].destroy();
+  deferred[0].destroy();
+  sparse.destroy();
+}
+
+#if REALM_MAX_DIM >= 2
 static void test_2d(void)
 {
   typedef Rect<2> R;
@@ -321,6 +405,7 @@ static void test_2d(void)
   }
   ScaleTransform<2, 2, int> dilate = uniform<2, int>(1, -1, 1, 1);
   check_image("2d dilate", dilate, coarse, coarse_parts);
+  check_image("2d halo", dilate, coarse, coarse_parts, coarse_parts);
   check_preimage("2d dilate", dilate, coarse, coarse_parts);
   ScaleTransform<2, 2, int> shift = uniform<2, int>(1, 3, 3, 1);
   check_image("2d shift", shift, coarse, coarse_parts);
@@ -366,7 +451,9 @@ static void test_2d_to_1d(void)
   check_image("2d->1d", proj, line, plane_parts);
   check_preimage("2d->1d", proj, plane, line_parts);
 }
+#endif
 
+#if REALM_MAX_DIM >= 3
 static void test_3d(void)
 {
   typedef Rect<3> R;
@@ -388,11 +475,12 @@ static void test_3d(void)
   check_preimage("3d refine", refine, coarse, fine_parts);
   check_preimage("3d coarsen", coarsen, fine, coarse_parts);
 }
+#endif
 
+#if REALM_MAX_DIM >= 4
 // level as the leading dimension: (l, x, y, z)
 static void test_4d_levels(void)
 {
-#if REALM_MAX_DIM >= 4
   typedef Rect<4> R;
   typedef Point<4> P;
   // level 0 spans [0,3]^3, level 1 spans [0,7]^3 (a sub-box of it is refined)
@@ -418,8 +506,8 @@ static void test_4d_levels(void)
   check_image("4d dilate", dilate, hierarchy, level1_parts);
   check_preimage("4d refine", refine, hierarchy, level1_parts);
   check_preimage("4d coarsen", coarsen, hierarchy, level0_parts);
-#endif
 }
+#endif
 
 void main_task(const void *args, size_t arglen, const void *userdata, size_t userlen,
                Processor p)
@@ -427,10 +515,18 @@ void main_task(const void *args, size_t arglen, const void *userdata, size_t use
   test_point_transform();
   test_1d<int>();
   test_1d<long long>();
+  test_coordinate_limits();
+  test_difference();
+#if REALM_MAX_DIM >= 2
   test_2d();
   test_2d_to_1d();
+#endif
+#if REALM_MAX_DIM >= 3
   test_3d();
+#endif
+#if REALM_MAX_DIM >= 4
   test_4d_levels();
+#endif
 
   if(num_failures == 0)
     printf("scale_deppart: all %d checks passed\n", num_checks);

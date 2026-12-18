@@ -28,6 +28,8 @@
 #include "realm/logging.h"
 #include "realm/realm_assert.h"
 
+#include <limits>
+
 TEMPLATE_TYPE_IS_SERIALIZABLE2(int N, typename T, Realm::IndexSpace<N, T>);
 
 namespace Realm {
@@ -71,33 +73,62 @@ namespace Realm {
   }
 
   namespace ScaleTransformHelpers {
-    // integer division that rounds toward negative infinity (requires b > 0)
-    template <typename T>
-    inline T floor_div(T a, T b)
+    // Keep intermediate products wide through division and clipping. A full
+    // dot product can overflow even when each product fits individually.
+#if defined(__SIZEOF_INT128__)
+    using Wide = __int128;
+#else
+    using Wide = long long;
+#endif
+
+    inline Wide add(Wide a, Wide b)
     {
-      T q = a / b;
-      if constexpr(std::is_signed<T>::value) {
-        if(((a % b) != 0) && (a < 0))
-          q -= 1;
-      }
-      return q;
+#if defined(__SIZEOF_INT128__)
+      // Older libstdc++ lacks numeric_limits<__int128> in strict C++ mode.
+      Wide sum;
+      const bool overflow = __builtin_add_overflow(a, b, &sum);
+      REALM_ASSERT(!overflow);
+      return sum;
+#else
+      REALM_ASSERT(b >= 0 ? a <= std::numeric_limits<Wide>::max() - b
+                          : a >= std::numeric_limits<Wide>::min() - b);
+      return a + b;
+#endif
     }
 
-    // apply the scale transform described by (matrix, lo, hi, divisor) to a
-    //  point, computing in 64-bit signed arithmetic
+    inline Wide multiply(long long a, long long b)
+    {
+#if !defined(__SIZEOF_INT128__)
+      // Without a wider type, reject overflowing products before evaluating them.
+      constexpr Wide min = std::numeric_limits<Wide>::min();
+      constexpr Wide max = std::numeric_limits<Wide>::max();
+      if(a > 0)
+        REALM_ASSERT(b <= max / a && b >= min / a);
+      else if(a < 0)
+        REALM_ASSERT(b > 0 ? a >= min / b : b >= max / a);
+#endif
+      return static_cast<Wide>(a) * b;
+    }
+
+    // The divisor is positive. Use the remainder to avoid negating the
+    // smallest representable integer.
+    inline Wide floor_div(Wide a, Wide b) { return a / b - (a % b < 0); }
+
+    inline Wide ceil_div(Wide a, Wide b) { return a / b + (a % b > 0); }
+
+    // Apply the scale transform to a point.
     template <int M, int N, typename TM, typename TP>
     inline void apply(const Matrix<M, N, TM> &matrix, const Point<M, TM> &lo,
                       const Point<M, TM> &hi, const Point<M, TM> &divisor,
-                      const Point<N, TP> &point, long long out_lo[M],
-                      long long out_hi[M])
+                      const Point<N, TP> &point, Wide out_lo[M], Wide out_hi[M])
     {
       for(int i = 0; i < M; i++) {
-        long long acc = 0;
+        REALM_ASSERT(divisor[i] > 0 && lo[i] <= hi[i]);
+        Wide acc = 0;
         for(int j = 0; j < N; j++)
-          acc += static_cast<long long>(matrix[i][j]) * static_cast<long long>(point[j]);
-        const long long d = static_cast<long long>(divisor[i]);
-        out_lo[i] = floor_div<long long>(acc + static_cast<long long>(lo[i]), d);
-        out_hi[i] = floor_div<long long>(acc + static_cast<long long>(hi[i]), d);
+          acc = add(acc, multiply(matrix[i][j], point[j]));
+        out_lo[i] = floor_div(add(acc, lo[i]), divisor[i]);
+        out_hi[i] = floor_div(add(acc, hi[i]), divisor[i]);
       }
     }
   }; // namespace ScaleTransformHelpers
@@ -119,7 +150,7 @@ namespace Realm {
   template <typename T2>
   inline Rect<M, T> ScaleTransform<M, N, T>::operator[](const Point<N, T2> &point) const
   {
-    long long lo[M], hi[M];
+    ScaleTransformHelpers::Wide lo[M], hi[M];
     ScaleTransformHelpers::apply(transform, extent.lo, extent.hi, divisor, point, lo, hi);
     Rect<M, T> result;
     for(int i = 0; i < M; i++) {
@@ -178,7 +209,7 @@ namespace Realm {
   StructuredTransform<N, T, N2, T2>::scale_rect(const Point<N2, T3> &point) const
   {
     REALM_ASSERT(type == StructuredTransformType::SCALE);
-    long long lo[N], hi[N];
+    ScaleTransformHelpers::Wide lo[N], hi[N];
     ScaleTransformHelpers::apply(transform_matrix, offset, extent_hi, divisor, point, lo,
                                  hi);
     Rect<N, T> result;

@@ -185,10 +185,11 @@ namespace Realm {
    *  - coarsen (fine to coarse): A = I,   extent = [0, 0],   divisor = r
    *  - dilate by g (ghosts):     A = I,   extent = [-g, g],  divisor = 1
    *
-   * When A is diagonal with non-negative entries a and, in every
-   * dimension, a <= (extent.hi - extent.lo) + divisor, the image of a
-   * rectangle is again a rectangle and images and preimages are computed
-   * per rectangle; otherwise they are computed point by point.
+   * For square diagonal A with non-negative entries a, preimages are
+   * computed per rectangle. Images also use this optimization when
+   * a <= (extent.hi - extent.lo) + divisor in every dimension.
+   * Intermediate products and sums must fit a signed 128-bit integer
+   * (64 bits on platforms without native 128-bit integer support).
    */
   template <int M, int N, typename T = int>
   class REALM_PUBLIC_API ScaleTransform {

@@ -1347,32 +1347,6 @@ namespace Realm {
   }
 
   template <int N, typename T>
-  void subtract_rects(const Rect<N,T>& lhs, const Rect<N,T>& rhs,
-		      std::vector<Rect<N,T> >& pieces)
-  {
-    // should only be called if we have overlapping rectangles
-    assert(!lhs.empty() && !rhs.empty() && lhs.overlaps(rhs));
-    Rect<N,T> r = lhs;
-    for(int i = 0; i < N; i++) {
-      if(lhs.lo[i] < rhs.lo[i]) {
-	// some coverage "below"
-	r.lo[i] = lhs.lo[i];
-	r.hi[i] = rhs.lo[i] - 1;
-	pieces.push_back(r);
-      }
-      if(lhs.hi[i] > rhs.hi[i]) {
-	// some coverage "below"
-	r.lo[i] = rhs.hi[i] + 1;
-	r.hi[i] = lhs.hi[i];
-	pieces.push_back(r);
-      }
-      // clamp to the rhs range for the next dimension
-      r.lo[i] = std::max(lhs.lo[i], rhs.lo[i]);
-      r.hi[i] = std::min(lhs.hi[i], rhs.hi[i]);
-    }
-  }
-
-  template <int N, typename T>
   template <typename BM>
   void DifferenceMicroOp<N,T>::populate_bitmask(BM& bitmask)
   {

@@ -24,7 +24,7 @@
 // independently and images and preimages of rectangles can be computed in
 // closed form, one rectangle at a time, instead of point by point.
 //
-// All arithmetic is done in 64-bit signed integers and clipped against
+// Intermediate bounds are clipped against
 // rectangles of the destination (image) or source (preimage) space before
 // being converted back to the coordinate type of that space.
 
@@ -39,16 +39,16 @@ namespace Realm {
 
   namespace ScaleDeppart {
 
+    using ScaleTransformHelpers::add;
+    using ScaleTransformHelpers::ceil_div;
     using ScaleTransformHelpers::floor_div;
+    using ScaleTransformHelpers::multiply;
+    using ScaleTransformHelpers::Wide;
 
-    // integer division rounding toward positive infinity (requires b > 0)
-    inline long long ceil_div(long long a, long long b) { return -floor_div(-a, b); }
-
-    // a rectangle with 64-bit signed bounds
     template <int N>
     struct WideRect {
-      long long lo[N];
-      long long hi[N];
+      Wide lo[N];
+      Wide hi[N];
 
       bool empty(void) const
       {
@@ -79,8 +79,8 @@ namespace Realm {
       for(int i = 0; i < N; i++) {
         const long long blo = static_cast<long long>(bounds.lo[i]);
         const long long bhi = static_cast<long long>(bounds.hi[i]);
-        const long long lo = (r.lo[i] > blo) ? r.lo[i] : blo;
-        const long long hi = (r.hi[i] < bhi) ? r.hi[i] : bhi;
+        const Wide lo = (r.lo[i] > blo) ? r.lo[i] : blo;
+        const Wide hi = (r.hi[i] < bhi) ? r.hi[i] : bhi;
         if(lo > hi) {
           // empty: return the canonical empty rectangle
           return Rect<N, T>::make_empty();
@@ -131,10 +131,12 @@ namespace Realm {
         return false;
       for(int i = 0; i < ND; i++) {
         const long long a = static_cast<long long>(t.transform_matrix[i][i]);
-        const long long width = static_cast<long long>(t.extent_hi[i]) -
-                                static_cast<long long>(t.offset[i]) +
-                                static_cast<long long>(t.divisor[i]);
-        if(a > width)
+        // Compare a - divisor to the nonnegative extent width. Unsigned
+        // subtraction also handles an extent spanning the full signed range.
+        const long long d = static_cast<long long>(t.divisor[i]);
+        const auto width = static_cast<unsigned long long>(t.extent_hi[i]) -
+                           static_cast<unsigned long long>(t.offset[i]);
+        if(a > d && static_cast<unsigned long long>(a - d) > width)
           return false;
       }
       return true;
@@ -161,17 +163,22 @@ namespace Realm {
         for(int i = 0; i < ND; i++) {
           const long long a = static_cast<long long>(t.transform_matrix[i][i]);
           const long long d = static_cast<long long>(t.divisor[i]);
-          result.lo[i] = floor_div(a * static_cast<long long>(r.lo[i]) +
-                                       static_cast<long long>(t.offset[i]),
-                                   d);
-          result.hi[i] = floor_div(a * static_cast<long long>(r.hi[i]) +
-                                       static_cast<long long>(t.extent_hi[i]),
-                                   d);
+          result.lo[i] = floor_div(add(multiply(a, r.lo[i]), t.offset[i]), d);
+          result.hi[i] = floor_div(add(multiply(a, r.hi[i]), t.extent_hi[i]), d);
         }
       } else {
         REALM_ASSERT(false && "rect_image requires a separable transform");
       }
       return result;
+    }
+
+    inline Wide subtract_offset(Wide value, long long offset)
+    {
+#if !defined(__SIZEOF_INT128__)
+      REALM_ASSERT(offset >= 0 ? value >= LLONG_MIN + offset
+                               : value <= LLONG_MAX + offset);
+#endif
+      return value - offset;
     }
 
     // the preimage of a destination rectangle: all source points x whose
@@ -201,8 +208,8 @@ namespace Realm {
           } else {
             // floor((a x + b) / d) <= rhi  <=>  x <= floor((d (rhi + 1) - b - 1) / a)
             // floor((a x + c) / d) >= rlo  <=>  x >= ceil((d rlo - c) / a)
-            result.lo[i] = ceil_div(d * rlo - c, a);
-            result.hi[i] = floor_div(d * (rhi + 1) - b - 1, a);
+            result.lo[i] = ceil_div(subtract_offset(multiply(d, rlo), c), a);
+            result.hi[i] = floor_div(subtract_offset(add(multiply(d, rhi), d - 1), b), a);
           }
         }
       } else {

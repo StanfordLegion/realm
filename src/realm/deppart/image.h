@@ -117,7 +117,8 @@ namespace Realm {
    public:
     StructuredImageMicroOp(
         const IndexSpace<N, T>& _parent,
-        const StructuredTransform<N, T, N2, T2>& _transform);
+        const StructuredTransform<N, T, N2, T2>& _transform,
+        std::vector<IndexSpace<N, T>> &&_diff_rhss);
 
     virtual ~StructuredImageMicroOp(void);
     virtual void execute(void);
@@ -138,6 +139,7 @@ namespace Realm {
     IndexSpace<N, T> parent_space;
     StructuredTransform<N, T, N2, T2> transform;
     std::vector<IndexSpace<N2, T2>> sources;
+    std::vector<IndexSpace<N, T>> diff_rhss;
     std::vector<SparsityMap<N, T>> sparsity_outputs;
   };
 

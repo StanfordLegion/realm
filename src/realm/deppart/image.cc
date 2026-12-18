@@ -530,7 +530,7 @@ namespace Realm {
 
     StructuredImageMicroOp<N, T, N2, T2> *micro_op =
         new StructuredImageMicroOp<N, T, N2, T2>(
-            parent, domain_transform.structured_transform);
+            parent, domain_transform.structured_transform, std::move(diff_rhss));
 
     for (size_t j = 0; j < sources.size(); j++) {
      micro_op->add_sparsity_output(sources[j], images[j]);
@@ -681,8 +681,9 @@ namespace Realm {
   template <int N, typename T, int N2, typename T2>
   StructuredImageMicroOp<N, T, N2, T2>::StructuredImageMicroOp(
       const IndexSpace<N, T> &_parent,
-      const StructuredTransform<N, T, N2, T2> &_transform)
-      : parent_space(_parent), transform(_transform) {}
+      const StructuredTransform<N, T, N2, T2> &_transform,
+      std::vector<IndexSpace<N, T>> &&_diff_rhss)
+      : parent_space(_parent), transform(_transform), diff_rhss(std::move(_diff_rhss)) {}
 
   template <int N, typename T, int N2, typename T2>
   StructuredImageMicroOp<N, T, N2, T2>::~StructuredImageMicroOp() {}
@@ -696,6 +697,12 @@ namespace Realm {
                               ->add_waiter(this, true /*precise*/);
         if (registered) wait_count.fetch_add(1);
       }
+    }
+
+    for(const auto &mask : diff_rhss) {
+      if(!mask.dense() && SparsityMapImpl<N, T>::lookup(mask.sparsity)
+                               ->add_waiter(this, true /*precise*/))
+        wait_count.fetch_add(1);
     }
 
     if (!parent_space.dense()) {
@@ -753,10 +760,6 @@ namespace Realm {
   template <int N, typename T, int N2, typename T2>
   void StructuredImageMicroOp<N, T, N2, T2>::populate(
       std::map<int, HybridRectangleList<N, T> *> &bitmasks) {
-   // TODO(apyakhin@): Just for now we effectively defaulting to affine
-   // an transform. Consider adding both more generalized version that
-   // works for any type of structured transforms as well as specialized
-   // version.
    std::vector<Rect<N, T>> parent_rects;
    if (this->parent_space.dense()) {
     parent_rects.push_back(this->parent_space.bounds);
@@ -773,7 +776,7 @@ namespace Realm {
     return;
    }
 
-   assert(!parent_rects.empty());
+   if(parent_rects.empty()) return;
    Rect<N, T> parent_bbox = parent_rects[0];
    for (size_t i = 1; i < parent_rects.size(); i++) {
     parent_bbox = parent_bbox.union_bbox(parent_rects[i]);
@@ -787,6 +790,7 @@ namespace Realm {
       Point<N, T> source_point = transform[point.p];
 
       if (!parent_bbox.contains(source_point)) continue;
+      if(!diff_rhss.empty() && diff_rhss[i].contains(source_point)) continue;
 
       for (const auto &parent_rect : parent_rects) {
        if (parent_rect.contains(source_point)) {
@@ -801,6 +805,33 @@ namespace Realm {
    }
   }
 
+  // Subtract the mask one rectangle at a time, keeping the remaining
+  // pieces as rectangles even for large halos.
+  template <int N, typename T>
+  static void add_masked_rect(HybridRectangleList<N, T> &output, const Rect<N, T> &rect,
+                              const IndexSpace<N, T> &mask)
+  {
+    IndexSpaceIterator<N, T> it(mask, rect);
+    if(!it.valid) {
+      output.add_rect(rect);
+      return;
+    }
+
+    std::vector<Rect<N, T>> pieces{rect}, remaining;
+    for(; it.valid && !pieces.empty(); it.step()) {
+      remaining.clear();
+      for(const auto &piece : pieces) {
+        if(piece.overlaps(it.rect))
+          subtract_rects(piece, it.rect, remaining);
+        else
+          remaining.push_back(piece);
+      }
+      pieces.swap(remaining);
+    }
+    for(const auto &piece : pieces)
+      output.add_rect(piece);
+  }
+
   // Images under a scale transform: each source point maps to a destination
   //  rectangle. When the transform is separable and leaves no gaps, the image
   //  of each source rectangle is a single rectangle; otherwise the source is
@@ -811,7 +842,8 @@ namespace Realm {
       const std::vector<Rect<N, T>> &parent_rects,
       std::map<int, HybridRectangleList<N, T> *> &bitmasks) {
    for (int d = 0; d < N; d++) {
-    REALM_ASSERT(static_cast<long long>(transform.divisor[d]) > 0);
+    REALM_ASSERT(transform.divisor[d] > 0 &&
+                 transform.offset[d] <= transform.extent_hi[d]);
    }
    if (parent_rects.empty()) return;
 
@@ -830,7 +862,10 @@ namespace Realm {
       if (clipped.empty()) continue;
       HybridRectangleList<N, T> *&bmp = bitmasks[i];
       if (!bmp) bmp = new HybridRectangleList<N, T>;
-      bmp->add_rect(clipped);
+      if(diff_rhss.empty())
+        bmp->add_rect(clipped);
+      else
+        add_masked_rect(*bmp, clipped, diff_rhss[i]);
      }
     };
     for (IndexSpaceIterator<N2, T2> it2(this->sources[i]); it2.valid;

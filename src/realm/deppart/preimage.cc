@@ -647,7 +647,8 @@ namespace Realm {
   void StructuredPreimageMicroOp<N, T, N2, T2>::populate_scale(
       std::map<int, BM *> &bitmasks) {
    for (int d = 0; d < N2; d++) {
-    REALM_ASSERT(static_cast<long long>(transform.divisor[d]) > 0);
+    REALM_ASSERT(transform.divisor[d] > 0 &&
+                 transform.offset[d] <= transform.extent_hi[d]);
    }
    std::vector<Rect<N, T>> parent_rects;
    for (IndexSpaceIterator<N, T> it(parent_space); it.valid; it.step()) {
