@@ -53,14 +53,45 @@
 #   FORBID  - text that must NOT appear (the probe's survival marker)
 #   CMD     - the command, as a CMake list
 
+# TWO CALLING CONVENTIONS, ONE FILE.  main grew its own expect_fatal.cmake
+#  independently (for the -ll:gpu_ids tests) taking a regex in
+#  EXPECTED_OUTPUT and the command after '--'; this branch grew one taking
+#  CMD/REACHED/FORBID/EXPECT.  Keeping two files with the same name and
+#  different semantics is how a shared utility drifts, so this accepts both -
+#  and the checks that only one of them had now apply to both.  In particular
+#  the exit-77 rejection below is new for EXPECTED_OUTPUT callers: a skipped
+#  probe used to satisfy "the command failed".
+if(NOT DEFINED CMD AND DEFINED EXPECTED_OUTPUT)
+  set(_command)
+  set(_after_separator FALSE)
+  math(EXPR _last "${CMAKE_ARGC} - 1")
+  foreach(_i RANGE 1 ${_last})
+    if(_after_separator)
+      list(APPEND _command "${CMAKE_ARGV${_i}}")
+    elseif("${CMAKE_ARGV${_i}}" STREQUAL "--")
+      set(_after_separator TRUE)
+    endif()
+  endforeach()
+  if(NOT _command)
+    message(FATAL_ERROR "expect_fatal: no command given after --")
+  endif()
+  set(CMD "${_command}")
+  # EXPECTED_OUTPUT is a REGEX; EXPECT is a substring.  Keep them distinct.
+  set(FORBID "\x01no-such-marker\x01")
+  set(REACHED "")
+endif()
+
 if(NOT DEFINED CMD)
-  message(FATAL_ERROR "expect_fatal: CMD is required")
+  message(FATAL_ERROR "expect_fatal: CMD is required (or EXPECTED_OUTPUT + -- <command>)")
 endif()
 if(NOT DEFINED FORBID)
   message(FATAL_ERROR "expect_fatal: FORBID is required")
 endif()
 if(NOT DEFINED REACHED)
   message(FATAL_ERROR "expect_fatal: REACHED is required")
+endif()
+if(DEFINED EXPECTED_OUTPUT)
+  set(_skip_reached TRUE)
 endif()
 
 # An empty TEST_COMMAND_PREFIX or MPIEXEC_POSTFLAGS leaves empty list items,
@@ -93,6 +124,9 @@ endif()
 
 # did the run reach the call at all?
 string(FIND "${_all}" "${REACHED}" _reached)
+if(DEFINED _skip_reached)
+  set(_reached 0) # main's convention has no REACHED marker to look for
+endif()
 if(_reached EQUAL -1)
   message(FATAL_ERROR
     "expect_fatal: the probe never reached the call under test (result=${_rv}).\n"
@@ -136,3 +170,12 @@ if(NOT _pos EQUAL -1)
 endif()
 
 message(STATUS "expect_fatal: refused as required (result=${_rv})")
+
+# main's convention: EXPECTED_OUTPUT is a REGEX over the combined output.
+if(DEFINED EXPECTED_OUTPUT)
+  if(NOT _all MATCHES "${EXPECTED_OUTPUT}")
+    message(FATAL_ERROR
+      "expect_fatal: the command failed (${_rv}), but its output does not "
+      "match '${EXPECTED_OUTPUT}'")
+  endif()
+endif()

@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -213,7 +213,17 @@ namespace Realm {
                                                       const void *initial_value /*= 0*/,
                                                       size_t initial_value_size /*= 0*/)
   {
-    BarrierImpl *impl = get_runtime()->local_barrier_free_list->alloc_entry();
+    return create_barrier(get_runtime(), expected_arrivals, redopid, initial_value,
+                          initial_value_size);
+  }
+
+  /*static*/ BarrierImpl *BarrierImpl::create_barrier(RuntimeImpl *runtime_impl,
+                                                      unsigned expected_arrivals,
+                                                      ReductionOpID redopid,
+                                                      const void *initial_value /*= 0*/,
+                                                      size_t initial_value_size /*= 0*/)
+  {
+    BarrierImpl *impl = runtime_impl->local_barrier_free_list->alloc_entry();
     assert(impl);
     assert(ID(impl->me).is_barrier());
 
@@ -232,7 +242,7 @@ namespace Realm {
       // reduction barriers stay on the legacy (non-scalable) path
       impl->legacy.reset(new BarrierImpl::LegacyReductionState);
       impl->redop_id = redopid; // keep the ID too so we can share it
-      impl->redop = get_runtime()->reduce_op_table.get(redopid, 0);
+      impl->redop = runtime_impl->reduce_op_table.get(redopid, 0);
       if(impl->redop == 0) {
         log_barrier.fatal() << "no reduction op registered for ID " << redopid;
         abort();
@@ -901,6 +911,12 @@ namespace Realm {
     : external_waiter_condvar(external_waiter_mutex)
   {
     remote_subscribe_gens.clear();
+    // NOTE on the merge from main: main initialises 'remote_trigger_gens' and
+    //  'broadcast_radix' here.  Neither is a member any more.  The fixed
+    //  broadcast radix was replaced by the arrival plan (which reads
+    //  'barrier_plan_radix' where it is used, not at construction), and
+    //  'remote_trigger_gens' moved into LegacyReductionState, which is
+    //  allocated on demand and so has nothing to clear up front.
   }
 
   BarrierImpl::~BarrierImpl(void)
