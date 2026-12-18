@@ -42,6 +42,15 @@
 #include "realm/mutex.h"
 #include "realm/utils.h"
 
+#ifdef REALM_ON_WINDOWS
+// security descriptor and object attributes for
+//  GPUAllocation::get_win32_shared_attributes (windows.h comes from realm/utils.h)
+#include <sddl.h>
+#include <winternl.h>
+
+#pragma comment(lib, "advapi32.lib")
+#endif
+
 #ifdef REALM_USE_VALGRIND_ANNOTATIONS
 #include <valgrind/memcheck.h>
 #endif
@@ -4754,7 +4763,7 @@ namespace Realm {
 
     /*static*/ void *GPUAllocation::get_win32_shared_attributes(void)
     {
-#if defined(REALM_IS_WINDOWS)
+#if defined(REALM_ON_WINDOWS)
       // If we require a win32 handle type, then set the security descriptor
       static OBJECT_ATTRIBUTES objAttributes;
       static bool objAttributesConfigured = false;
