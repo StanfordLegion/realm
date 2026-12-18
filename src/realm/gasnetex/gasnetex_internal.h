@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -711,7 +711,6 @@ namespace Realm {
                                    const void *data, size_t bytes_per_line, size_t lines,
                                    size_t line_stride, bool with_congestion,
                                    size_t header_size, uintptr_t dest_payload_addr);
-    size_t recommended_max_payload(bool with_congestion, size_t header_size);
 
     PreparedMessage *prepare_message(gex_rank_t target, gex_ep_index_t target_ep_index,
                                      unsigned short msgid, void *&header_base,
