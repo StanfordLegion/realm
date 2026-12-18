@@ -1,4 +1,4 @@
-# Copyright 2025 Stanford University, NVIDIA Corporation
+# Copyright 2026 Stanford University, NVIDIA Corporation
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -108,6 +108,56 @@ add_benchmark(
   "$<$<BOOL:BENCHMARK_USE_GPU>:${REALM_BENCH_DIR}/task_ubench/task_ubench_gpu.cu>"
 )
 target_link_libraries(task_ubench ${TEST_GPU_LIBS})
+
+add_benchmark(
+  gpu_copy_streams "${REALM_BENCH_DIR}/gpu_copy_streams/gpu_copy_streams.cc"
+  "$<$<BOOL:BENCHMARK_USE_GPU>:${REALM_BENCH_DIR}/gpu_copy_streams/gpu_copy_streams_gpu.cu>"
+)
+target_link_libraries(gpu_copy_streams ${TEST_GPU_LIBS})
+set_tests_properties(gpu_copy_streams PROPERTIES SKIP_RETURN_CODE 77)
+if(REALM_USE_CUDA OR REALM_USE_HIP)
+  # host_cap: verified host<->device copies with the host-copy kernel grid at one block
+  if(REALM_USE_CUDA)
+    set(gpu_copy_streams_host_cap_flag -cuda:host_copy_blocks_per_sm)
+  else()
+    set(gpu_copy_streams_host_cap_flag -hip:host_copy_blocks)
+  endif()
+  foreach(
+    case
+    placement
+    aligned_capacity
+    load_capacity
+    launch_error
+    zero_grid
+    verify
+    host_cap
+    invalid_args
+  )
+    add_test(
+      NAME gpu_copy_streams_${case}
+      COMMAND
+        ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:gpu_copy_streams>" "-DCASE=${case}"
+        "-DHOST_CAP_FLAG=${gpu_copy_streams_host_cap_flag}"
+        "-DMPIEXEC_EXECUTABLE=${MPIEXEC_EXECUTABLE}"
+        "-DMPIEXEC_NUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}" "-DMPIEXEC_PREFLAGS=${MPIEXEC_PREFLAGS}"
+        "-DMPIEXEC_POSTFLAGS=${MPIEXEC_POSTFLAGS}" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/gpu_copy_streams/check.cmake"
+    )
+    set_tests_properties(
+      gpu_copy_streams_${case}
+      PROPERTIES LABELS
+                 integration
+                 RUN_SERIAL
+                 TRUE
+                 RESOURCE_LOCK
+                 "gpu;network"
+                 ENVIRONMENT
+                 "${TEST_ENV}"
+                 TIMEOUT
+                 120
+    )
+  endforeach()
+endif()
 
 set_tests_properties(
   ${_bench_list}
