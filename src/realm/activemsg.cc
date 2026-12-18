@@ -27,6 +27,8 @@
 #include "realm/logging.h"
 #include "realm/realm_assert.h"
 
+#include <cstddef> // std::max_align_t, for staging a misaligned multicast header
+
 #include <math.h>
 #include <cstring>
 
@@ -1876,9 +1878,32 @@ namespace Realm {
     for(size_t i = 0; i < slices.size(); i++)
       send_one_slice(transport, slices[i], out, metrics);
 
-    // 5. deliver the original typed message locally exactly once
-    transport.deliver_local(origin, env.original_message_id, out.hdr, out.hdr_size,
-                            out.payload, out.payload_size, work_until,
+    // 5. deliver the original typed message locally exactly once.
+    //
+    //  THE HEADER MAY BE MISALIGNED, and the handler binds a reference to it.
+    //  'out.hdr' is 'base + targets_bytes': the target encoding is
+    //  variable-length, and the envelope body's own base is only as aligned as
+    //  the transport's payload buffer, so the user header can land at any
+    //  offset.  A handler then does *reinterpret_cast<const T *>(hdr), which is
+    //  undefined when T needs more alignment than that - UBSAN reports
+    //  "reference binding to misaligned address" and a strict-alignment target
+    //  could fault.  It went unseen until a CI job began building this with
+    //  MPI, whose buffers happen to be aligned differently.
+    //
+    //  Staged through an aligned buffer ONLY when the pointer is not already
+    //  suitably aligned, so the ordinary case stays zero-copy.  The size is
+    //  bounded by MAX_FRAGMENT_HEADER_BYTES, which every registered type is
+    //  checked against at build time.
+    alignas(std::max_align_t) unsigned char hdr_staging[MAX_FRAGMENT_HEADER_BYTES];
+    const void *hdr_for_handler = out.hdr;
+    const bool hdr_misaligned =
+        ((reinterpret_cast<uintptr_t>(out.hdr) % alignof(std::max_align_t)) != 0);
+    if(hdr_misaligned && (out.hdr_size <= sizeof(hdr_staging))) {
+      memcpy(hdr_staging, out.hdr, out.hdr_size);
+      hdr_for_handler = hdr_staging;
+    }
+    transport.deliver_local(origin, env.original_message_id, hdr_for_handler,
+                            out.hdr_size, out.payload, out.payload_size, work_until,
                             (tracked ? &token : nullptr));
   }
 
