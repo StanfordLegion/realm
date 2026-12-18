@@ -261,6 +261,17 @@ namespace Realm {
     /**
      * Create a barrier expecting `expected_arrivals` arrivals per generation.
      *
+     * ON A REDUCTION BARRIER, WHERE THE INITIAL VALUE COMES FROM. A value you
+     * supply always wins, and its size must be the reduction's LHS size.
+     * Supply none and the reduction's own IDENTITY is used - but only when it
+     * can serve as an LHS: `identity` is an RHS value, so for an operator
+     * whose LHS and RHS differ it is not a well-typed initial value, and such
+     * an operator needs one supplied explicitly. No identity and no supplied
+     * value is an error, as is a value on a barrier with no reduction at all.
+     * Each of these is refused at creation with a message naming the reason;
+     * they were debug-only assertions once, which meant a null pointer or a
+     * wrong size was undefined behaviour in a release build.
+     *
      * `expected_arrivals` MUST BE POSITIVE, and the count must stay positive
      * for every generation of the barrier's life (see alter_arrival_count). A
      * barrier that expects no arrivals has no defined meaning: there is nothing
@@ -271,7 +282,46 @@ namespace Realm {
                                   const void *initial_value = 0,
                                   size_t initial_value_size = 0);
 
-    void destroy_barrier(void);
+    /**
+     * Release this barrier, allowing the runtime to recycle it.
+     *
+     * CALL IT EXACTLY ONCE, ANYWHERE IN THE MACHINE, ON A HANDLE NAMING THE
+     * LAST GENERATION YOU WILL USE. It is NOT collective: one call from one
+     * node ends the barrier's life for everybody.
+     *
+     * Destruction waits for that generation. Generations trigger in order, so
+     * waiting for the last one you name is waiting for every generation before
+     * it as well - which is what makes recycling safe without a barrier-wide
+     * census of who is still arriving.
+     *
+     * USING THE BARRIER AFTERWARDS IS UNDEFINED. Arriving at, altering, or
+     * reading a generation after the one you named is a use-after-free: the
+     * slot may already belong to a different barrier, so there is no reliable
+     * way for Realm to tell you. It will not try. Naming the right generation
+     * is yours to get right, exactly as with freeing memory.
+     *
+     * That includes READING A REDUCTION RESULT. get_result() reads state that
+     * lives in the barrier, and a read is not an arrival, so nothing holds the
+     * slot open for it. THE RETURNED EVENT IS YOUR DEADLINE: order every
+     * get_result() before it.
+     *
+     * \return an event that triggers when the barrier has been released
+     *         EVERYWHERE and the slot is safe to reuse - not merely when the
+     *         last generation triggered. Remote nodes may still hold handles
+     *         and live subscriptions after that, and this event is what waits
+     *         for them. Chain it into your shutdown precondition if you need
+     *         destruction to have completed.
+     *
+     *         It NEVER carries poison, even if generations of this barrier
+     *         were poisoned: finishing a destruction is not a failure, and
+     *         propagating poison here would taint an unrelated shutdown path.
+     *
+     * TODAY THIS RETURNS Event::NO_EVENT and nothing is recycled. The
+     * semantics above are what a caller may rely on; the implementation is
+     * weaker than the specification and will be completed separately. Code
+     * written against the specification keeps working when it is.
+     */
+    Event destroy_barrier(void);
 
     static const ::realm_event_gen_t MAX_PHASES;
 
@@ -422,6 +472,38 @@ namespace Realm {
      * generation, and the later generation cannot be reached until the earlier
      * one has triggered - which it cannot do until the raise has landed.
      *
+     * NOTHING ORDERS TWO TASKS ON ONE NODE. If a task that arrives must run
+     * after a task that alters, that ordering is YOURS to arrange - with a
+     * precondition, a completion event, whatever your program already uses.
+     * Realm does not derive ordering from scheduling, and the rules below are
+     * the whole of what it does derive: a handle's timestamp, and nothing
+     * else. Two tasks on one node are as unordered as two nodes.
+     *
+     * A DEFERRED ARRIVAL IS ORDERED BY ITS HANDLE, NOT BY ITS PRECONDITION.
+     * "Make it after the alteration" means make it ON THE RETURNED HANDLE; it
+     * does not matter whether the precondition fires before or after the
+     * alteration lands, because the gate is the timestamp the handle carries.
+     * An arrival that reaches the owner carrying a timestamp it has not yet
+     * applied is held back, whenever its precondition happened to fire.
+     *
+     * POISON FLOWS THROUGH AN ARRIVAL. An arrival whose precondition is
+     * poisoned poisons the generation: the arrival still happens, because
+     * withholding it would hang the barrier instead of telling anyone the
+     * truth. A DECREMENT THAT CANCELS AN ARRIVAL CARRIES NO POISON WITH IT -
+     * the cancelled arrival never happened, so there is nothing to carry, and
+     * a decrement is poisoned only by its own precondition. There is
+     * deliberately no poison-proof arrival; if one is ever needed it can be
+     * added without changing any of this.
+     *
+     * USING A BARRIER THAT IS GONE IS A LOUD ERROR WHERE IT CAN BE SEEN.
+     * Arriving at or altering NO_BARRIER, or a generation this node already
+     * knows has triggered, aborts - locally that test is exact, so it never
+     * fires on a correct program. The owner's receive path deliberately does
+     * NOT do this: once a generation's record is freed it cannot tell a stale
+     * cumulative value from a genuinely late arrival, so a check there would
+     * refuse correct programs. Nothing detects use of a DESTROYED barrier; see
+     * destroy_barrier().
+     *
      * WHAT ORDERS WHAT. A timestamp orders an operation against the
      * ALTERATIONS whose handles it descends from, and against nothing else. An
      * alteration carrying it is applied after every alteration in that chain;
@@ -554,7 +636,15 @@ namespace Realm {
      * returned handle carries no adjustment branch: a timestamp belongs to the
      * generation it was created for, and carrying one backwards would re-open
      * a gate below the generation that needed it.
-     * \return the previous phase of the barrier
+     * THERE IS NO PHASE BEFORE THE FIRST ONE. Generation 1 is the first a
+     * caller can arrive at, so asking for the phase before it - or before
+     * generation 0 - returns NO_BARRIER rather than a handle. NO_BARRIER
+     * reads as already-triggered, which is the only thing the old clamped
+     * handle was good for, and it does not compare equal to a live barrier
+     * the way a handle naming generation 0 did.
+     *
+     * \return the previous phase of the barrier, or NO_BARRIER if there is
+     *         none
      */
     Barrier get_previous_phase(void) const;
 
@@ -656,6 +746,12 @@ namespace Realm {
      * from the size alone, because a value-carrying arrival has to be
      * recognised on nodes that have not yet learned the barrier's reduction
      * op.
+     *
+     * `reduce_value` NEED ONLY SURVIVE THE CALL. Realm copies it before
+     * arrive() returns - on every path, including a deferred arrival whose
+     * precondition has not fired and an arrival forwarded to another node -
+     * so you may free or reuse the buffer as soon as the call returns. You do
+     * NOT have to keep it alive until the arrival takes effect.
      *
      * \param reduce_value if non-null, the value will be used to update the
      * reduction value associated with the barrier.

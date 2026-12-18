@@ -282,7 +282,7 @@ static void test_multi_phase_plain_barrier(realm_runtime_t runtime,
   int poisoned = 1;
   VERIFY_REALM(realm_event_wait(runtime, all_done, REALM_WAIT_INFINITE, &poisoned));
   VERIFY(poisoned == 0);
-  VERIFY_REALM(realm_barrier_destroy(runtime, b));
+  VERIFY_REALM(realm_barrier_destroy(runtime, b, NULL));
   log_app.info("test_multi_phase_plain_barrier PASSED");
 }
 
@@ -338,8 +338,8 @@ static void test_deferred_arrive_timedwait_and_merge(realm_runtime_t runtime,
   VERIFY_REALM(realm_event_wait(runtime, merged, REALM_WAIT_INFINITE, &poisoned));
   VERIFY(poisoned == 0);
 
-  VERIFY_REALM(realm_barrier_destroy(runtime, b1));
-  VERIFY_REALM(realm_barrier_destroy(runtime, b2));
+  VERIFY_REALM(realm_barrier_destroy(runtime, b1, NULL));
+  VERIFY_REALM(realm_barrier_destroy(runtime, b2, NULL));
   log_app.info("test_deferred_arrive_timedwait_and_merge PASSED");
 }
 
@@ -414,8 +414,8 @@ static void test_alter_arrival_count(realm_runtime_t runtime,
   VERIFY_REALM(realm_barrier_arrive(runtime, b_dec2, 2, REALM_NO_EVENT, nullptr, 0));
   VERIFY_REALM(realm_event_wait(runtime, b_dec2.id, REALM_WAIT_INFINITE, nullptr));
 
-  VERIFY_REALM(realm_barrier_destroy(runtime, b1));
-  VERIFY_REALM(realm_barrier_destroy(runtime, b_dec));
+  VERIFY_REALM(realm_barrier_destroy(runtime, b1, NULL));
+  VERIFY_REALM(realm_barrier_destroy(runtime, b_dec, NULL));
   log_app.info("test_alter_arrival_count PASSED");
 }
 
@@ -447,7 +447,7 @@ static void test_remote_alter_and_subscribe(realm_runtime_t runtime,
 
   VERIFY_REALM(realm_event_wait(runtime, worker_ev, REALM_WAIT_INFINITE, &poisoned));
   VERIFY(poisoned == 0);
-  VERIFY_REALM(realm_barrier_destroy(runtime, b1));
+  VERIFY_REALM(realm_barrier_destroy(runtime, b1, NULL));
   log_app.info("test_remote_alter_and_subscribe PASSED");
 }
 
@@ -494,7 +494,7 @@ static void test_reduction_barrier(realm_runtime_t runtime,
   int poisoned = 1;
   VERIFY_REALM(realm_event_wait(runtime, all_done, REALM_WAIT_INFINITE, &poisoned));
   VERIFY(poisoned == 0);
-  VERIFY_REALM(realm_barrier_destroy(runtime, b));
+  VERIFY_REALM(realm_barrier_destroy(runtime, b, NULL));
   log_app.info("test_reduction_barrier PASSED");
 }
 

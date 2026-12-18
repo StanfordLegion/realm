@@ -155,7 +155,7 @@ static void REALM_FNPTR top_level_task(const void *args, size_t arglen,
   VERIFY_REALM(realm_event_wait(runtime, merged, REALM_WAIT_INFINITE, &poisoned));
   VERIFY(poisoned == 0);
 
-  VERIFY_REALM(realm_barrier_destroy(runtime, b));
+  VERIFY_REALM(realm_barrier_destroy(runtime, b, NULL));
 }
 
 int main(int argc, char **argv)

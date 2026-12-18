@@ -70,9 +70,16 @@ namespace Realm {
     return b;
   }
 
-  void Barrier::destroy_barrier(void)
+  Event Barrier::destroy_barrier(void)
   {
     log_barrier.info() << "barrier destruction request: " << *this;
+    // NOTHING IS RECYCLED YET, so destruction is already complete as far as
+    //  any caller can observe, and NO_EVENT is the honest answer: it is the
+    //  event that has already triggered.  The CONTRACT in event.h is the real
+    //  one - the returned event means "released everywhere, safe to reuse" -
+    //  and a caller that chains it into a shutdown precondition today keeps
+    //  working unchanged when recycling lands.
+    return Event::NO_EVENT;
   }
 
   Barrier Barrier::advance_barrier(void) const
@@ -105,8 +112,38 @@ namespace Realm {
 
   /*static*/ atomic<Barrier::timestamp_t> BarrierImpl::barrier_adjustment_timestamp(0);
 
+  // RULE: arriving at or altering a barrier that does not exist, or a
+  //  generation this node already knows has triggered, is a LOUD ERROR.
+  //
+  //  CHECKED HERE AND NOT ON THE WIRE.  Locally the test is exact: a
+  //  generation at or below this node's watermark has certainly triggered, so
+  //  there are no false positives, and a stale watermark only means we do not
+  //  catch it - never that we abort a correct program.  The owner's receive
+  //  path deliberately does NOT do this: once a generation's record is freed
+  //  it cannot tell a stale cumulative value from a genuinely late arrival,
+  //  so a check there would fire on correct programs.  That path keeps
+  //  dropping and counting instead.
+  static void reject_dead_barrier_use_locked(const Barrier &b, const char *what)
+  {
+    if(b.id == Barrier::NO_BARRIER.id) {
+      log_barrier.fatal() << "barrier " << what << " on NO_BARRIER"
+                          << " - see event.h";
+      abort();
+    }
+    BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+    const EventImpl::gen_t gen = ID(b.id).barrier_generation();
+    if((gen != 0) && (gen <= impl->generation.load_acquire())) {
+      log_barrier.fatal() << "barrier " << what << " on a generation that has"
+                          << " already triggered: " << b << " (watermark "
+                          << impl->generation.load_acquire() << ")"
+                          << " - see event.h";
+      abort();
+    }
+  }
+
   Barrier Barrier::alter_arrival_count(int delta) const
   {
+    reject_dead_barrier_use_locked(*this, "alteration");
     // a no-op alteration changes nothing and opens no causal branch, so it
     //  keeps whatever branch this handle was already on
     if(delta == 0) {
@@ -130,10 +167,20 @@ namespace Realm {
 
   Barrier Barrier::get_previous_phase(void) const
   {
-    ID previd(id);
     EventImpl::gen_t gen = ID(id).barrier_generation();
-    // can't back up before generation 0
-    previd.barrier_generation() = ((gen > 0) ? (gen - 1) : gen);
+    // THERE IS NO PHASE BEFORE THE FIRST ONE, and saying so is better than
+    //  inventing one.  Generation 1 is the first a caller can arrive at, so
+    //  the phase before it does not exist; this used to CLAMP, handing back
+    //  generation 0 - a handle naming a generation nobody can use, which
+    //  compares equal to a real barrier and reads as already-triggered.
+    //  NO_BARRIER says "no such phase" and still behaves as an
+    //  already-triggered precondition, which is the only use the clamped
+    //  handle had.
+    if(gen <= 1) {
+      return Barrier::NO_BARRIER;
+    }
+    ID previd(id);
+    previd.barrier_generation() = gen - 1;
 
     Barrier prevgen = previd.convert<Barrier>();
     // R5-11: cleared, and going BACKWARDS it would be actively wrong.
@@ -151,6 +198,7 @@ namespace Realm {
                        const void *reduce_value /*= 0*/,
                        size_t reduce_value_size /*= 0*/) const
   {
+    reject_dead_barrier_use_locked(*this, "arrival");
     // D3 - A ZERO COUNT DOES NOTHING, whatever else the call carries.  It
     //  satisfies no arrival, so there is nothing for a precondition to gate and
     //  nothing to report; returning here is what makes that uniform, rather than
@@ -231,7 +279,17 @@ namespace Realm {
     impl->base_arrival_count = expected_arrivals;
 
     if(redopid == 0) {
-      assert(initial_value_size == 0);
+      // A NON-REDUCTION BARRIER HAS NOTHING TO INITIALISE, so an initial value
+      //  is a mistake rather than something to ignore.  This was a debug-only
+      //  assert on the size alone, which vanished in release and said nothing
+      //  about a non-null pointer.
+      if((initial_value != 0) || (initial_value_size != 0)) {
+        log_barrier.fatal() << "barrier created with an initial value but no"
+                            << " reduction operator - there is nothing for the"
+                            << " value to initialise; see create_barrier() in"
+                            << " event.h";
+        abort();
+      }
       impl->redop_id = 0;
       impl->redop = 0;
       impl->initial_value = 0;
@@ -248,11 +306,50 @@ namespace Realm {
         abort();
       }
 
-      assert(initial_value != 0);
-      assert(initial_value_size == impl->redop->sizeof_lhs);
+      // THE INITIAL VALUE, and where it comes from.  Both of these used to be
+      //  debug-only asserts: in a release build a null pointer reached memcpy
+      //  and a wrong size copied the wrong number of bytes.
+      //
+      //  A value the caller supplies always wins, and its size must be the
+      //  reduction's LHS size.  With no value supplied, the reduction's own
+      //  identity is used - but ONLY when it can serve as an LHS.  'identity'
+      //  is an RHS value (ReductionOpUntyped holds REDOP::RHS), so for a
+      //  reduction whose LHS and RHS differ it is not a well-typed initial
+      //  value and using it would reinterpret bytes.  That case needs an
+      //  explicit value, and the test is a property of the operator, so the
+      //  error is deterministic rather than data-dependent.
+      const size_t lhs_size = impl->redop->sizeof_lhs;
+      const void *init_src = initial_value;
+      if(initial_value != 0) {
+        if(initial_value_size != lhs_size) {
+          log_barrier.fatal()
+              << "barrier initial value is the wrong size for reduction "
+              << redopid << ": got " << initial_value_size << ", the operator's"
+              << " LHS is " << lhs_size << "; see create_barrier() in event.h";
+          abort();
+        }
+      } else {
+        if(impl->redop->identity == 0) {
+          log_barrier.fatal()
+              << "barrier created with no initial value and reduction "
+              << redopid << " defines no identity - there is nothing to reduce"
+              << " into; see create_barrier() in event.h";
+          abort();
+        }
+        if(impl->redop->sizeof_rhs != lhs_size) {
+          log_barrier.fatal()
+              << "barrier created with no initial value and reduction "
+              << redopid << " has LHS " << lhs_size << " but RHS "
+              << impl->redop->sizeof_rhs << " - its identity is an RHS value and"
+              << " cannot serve as the initial LHS, so supply one explicitly;"
+              << " see create_barrier() in event.h";
+          abort();
+        }
+        init_src = impl->redop->identity;
+      }
 
-      impl->initial_value = std::make_unique<char[]>(initial_value_size);
-      memcpy(impl->initial_value.get(), initial_value, initial_value_size);
+      impl->initial_value = std::make_unique<char[]>(lhs_size);
+      memcpy(impl->initial_value.get(), init_src, lhs_size);
 
       impl->value_capacity = 0;
       impl->final_values.clear();

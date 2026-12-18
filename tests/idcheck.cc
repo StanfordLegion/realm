@@ -62,7 +62,12 @@ int main(int argc, const char *argv[])
     // check over/underflow on barrier generations
     Barrier b_lo = lo.convert<Barrier>();
     Barrier b_hi = hi.convert<Barrier>();
-    assert(b_lo.get_previous_phase() == b_lo);
+    // There is no phase before the first one: generation 0 and 1 both report
+    //  NO_BARRIER rather than clamping to themselves.  A clamped handle named
+    //  a generation nobody can arrive at while comparing equal to a real
+    //  barrier; NO_BARRIER says "no such phase" and still reads as an
+    //  already-triggered precondition, which was the clamp's only use.
+    assert(!b_lo.get_previous_phase().exists());
     assert(!(b_hi.advance_barrier()).exists());
   }
 

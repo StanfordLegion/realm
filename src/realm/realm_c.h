@@ -896,16 +896,37 @@ realm_status_t REALM_EXPORT realm_barrier_create(
     const void *initial_value, size_t initial_value_size, realm_barrier_t *barrier);
 
 /**
- * @brief Destroys a barrier.
+ * @brief Releases a barrier, allowing the runtime to recycle it.
+ *
+ * CALL IT EXACTLY ONCE, ANYWHERE IN THE MACHINE, on a handle naming the LAST
+ * generation you will use. It is NOT collective: one call from one node ends
+ * the barrier's life for everybody. Destruction waits for that generation,
+ * and since generations trigger in order, waiting for the last one you name
+ * waits for all of them.
+ *
+ * Using the barrier afterwards - arriving, altering, or reading a result from
+ * a later generation - is UNDEFINED. The slot may already belong to a
+ * different barrier, so Realm cannot reliably detect it and does not try.
+ * That includes realm_barrier_get_result(): a read is not an arrival and
+ * nothing holds the slot open for it, so order every read before \p event
+ * triggers.
  *
  * @param runtime The runtime instance to use.
  * @param barrier The barrier to destroy.
+ * @param[out] event Triggers when the barrier has been released EVERYWHERE
+ *                   and the slot is safe to reuse - not merely when the last
+ *                   generation triggered. Never carries poison, even if
+ *                   generations of this barrier were poisoned. May be NULL if
+ *                   the caller does not need it. Today this is always
+ *                   REALM_NO_EVENT, because nothing is recycled yet; the
+ *                   contract above is what callers may rely on.
  * @return Realm status indicating success or failure.
  *
  * @ingroup Barrier
  */
 realm_status_t REALM_EXPORT realm_barrier_destroy(realm_runtime_t runtime,
-                                                  realm_barrier_t barrier);
+                                                  realm_barrier_t barrier,
+                                                  realm_event_t *event);
 
 /**
  * @brief Advances a barrier handle to the next phase (generation).

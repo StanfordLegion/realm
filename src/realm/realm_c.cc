@@ -1101,7 +1101,8 @@ realm_status_t realm_barrier_create(realm_runtime_t runtime, unsigned expected_a
   return REALM_SUCCESS;
 }
 
-realm_status_t realm_barrier_destroy(realm_runtime_t runtime, realm_barrier_t barrier)
+realm_status_t realm_barrier_destroy(realm_runtime_t runtime, realm_barrier_t barrier,
+                                     realm_event_t *event)
 {
   Realm::RuntimeImpl *runtime_impl = nullptr;
   realm_status_t status = check_runtime_validity_and_assign(runtime, runtime_impl);
@@ -1120,7 +1121,10 @@ realm_status_t realm_barrier_destroy(realm_runtime_t runtime, realm_barrier_t ba
   Realm::Barrier b_cxx;
   b_cxx.id = barrier.id;
   b_cxx.timestamp = barrier.timestamp;
-  b_cxx.destroy_barrier();
+  const Realm::Event done = b_cxx.destroy_barrier();
+  if(event != nullptr) {
+    *event = done;
+  }
   return REALM_SUCCESS;
 }
 
