@@ -3117,25 +3117,15 @@ namespace Realm {
         log_hipipc.info() << "requesting hip ipc handles from " << ipc_peers.size()
                           << " peers";
 
-        ActiveMessage<HipIpcRequest> amsg(ipc_peers);
-        amsg->hostid = gethostid();
-        amsg.commit();
+        HipIpcRequest msg{};
+        msg.hostid = gethostid();
+        multicast_message(MulticastTargetSet(ipc_peers), msg);
 
-          // MERGE: our multicast send, main's response tracking.  The send
-          //  moved to the bounded-radix multicast tree on this branch; main
-          //  independently replaced the response COUNTER with a NodeSet of
-          //  outstanding peers (hipipc_pending_responses).  The two changes
-          //  are orthogonal, and the merged header carries main's member.
-          HipIpcRequest msg{};
-          msg.hostid = gethostid();
-          multicast_message(MulticastTargetSet(ipc_peers), msg);
-
-          // wait for responses
-          {
-            AutoLock<> al(hipipc_mutex);
-            while(!hipipc_pending_responses.empty())
-              hipipc_condvar.wait();
-          }
+        {
+          AutoLock<> al(hipipc_mutex);
+          while(!hipipc_pending_responses.empty())
+            hipipc_condvar.wait();
+        }
         log_hipipc.info() << "responses complete";
       }
 #endif
@@ -3157,11 +3147,6 @@ namespace Realm {
     //  nodes, this must be done in the pre-detach cleanup
     void HipModule::pre_detach_cleanup(void)
     {
-      // MERGE: main REMOVED the HipIpc release handshake entirely - the
-      //  HipIpcRelease message and the releases_needed counter are gone from
-      //  the headers, so this branch's multicast version of that send cannot
-      //  be kept: it would name types that no longer exist.  Taking main's
-      //  deletion.  Nothing barrier-related depends on it.
       for(GPU *gpu : gpus) {
         if(gpu->hipipc_mappings.empty())
           continue;

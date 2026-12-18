@@ -4256,14 +4256,16 @@ namespace Realm {
         //  [HOST_NAME_MAX hostname bytes][entries] on POSIX, [entries] on Windows -
         //  but it is now assembled into one contiguous buffer, since the multicast
         //  layer takes a single copied 1-D payload and fragments the envelope itself
-        //  if it is too large for one message.
+        //  if it is too large for one message.  The target set and payload are both
+        //  copied, so the handler may update cudaipc_pending_peers once
+        //  cudaipc_ready is published below.
         // TODO: this could be replaced with ipc_mailbox
         size_t datalen = entries.size() * sizeof(entries[0]);
         CudaIpcImportRequest msg{};
         std::vector<char> msg_payload;
 #if !defined(REALM_ON_WINDOWS)
         msg.hostid = gethostid();
-        char hostname[HOST_NAME_MAX];
+        char hostname[HOST_NAME_MAX] = {};
         gethostname(hostname, sizeof(hostname));
         msg_payload.resize(sizeof(hostname) + datalen);
         memcpy(msg_payload.data(), hostname, sizeof(hostname));

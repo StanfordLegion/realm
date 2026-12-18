@@ -3867,11 +3867,6 @@ namespace Realm {
     }
   }
 
-  // MERGE: this branch removed the target-less recommended_max_payload()
-  //  along with the payload-sizing path the multicast rework replaced; main
-  //  modified it in place.  Its only caller lived in the block below that
-  //  this branch also removed, so the deletion stays and nothing is left
-  //  dangling.
   PreparedMessage *
   GASNetEXInternal::prepare_message(gex_rank_t target, gex_ep_index_t target_ep_index,
                                     unsigned short msgid, void *&header_base,
