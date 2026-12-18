@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -1491,6 +1491,9 @@ namespace {
     NodeID sender = 0; // sender as presented to the handler
     int value = 0;
     std::vector<char> payload;
+    // addresses the handler was given, so tests can check their alignment
+    uintptr_t hdr_addr = 0;
+    uintptr_t payload_addr = 0;
   };
 
   std::vector<TraceEvent> g_trace;
@@ -1549,6 +1552,8 @@ namespace {
                               TimeLimit /*work_until*/)
     {
       record_handled(g_current_node, sender, hdr.value, payload, payload_size);
+      g_handled.back().hdr_addr = reinterpret_cast<uintptr_t>(&hdr);
+      g_handled.back().payload_addr = reinterpret_cast<uintptr_t>(payload);
       TraceEvent ev;
       ev.kind = TraceEvent::HANDLED;
       ev.node = g_current_node;
@@ -2370,12 +2375,14 @@ namespace {
     built.env.original_header_size = sizeof(McastTestMessage);
     built.env.target_encoding_kind = static_cast<unsigned char>(enc.kind());
 
-    built.payload.insert(built.payload.end(), enc.wire_bytes().begin(),
-                         enc.wire_bytes().end());
-    const unsigned char *h = reinterpret_cast<const unsigned char *>(&hdr);
-    built.payload.insert(built.payload.end(), h, h + sizeof(McastTestMessage));
-    built.payload.insert(built.payload.end(), completion_meta.begin(),
-                         completion_meta.end());
+    MulticastEnvelopeBody body;
+    body.targets = enc.wire_bytes().data();
+    body.targets_bytes = enc.bytes();
+    body.hdr = &hdr;
+    body.hdr_bytes = sizeof(McastTestMessage);
+    body.completion = completion_meta.data();
+    body.completion_bytes = completion_meta.size();
+    body.flatten(built.payload);
     return built;
   }
 
@@ -2775,9 +2782,10 @@ TEST_F(MulticastForwardTest, EnvelopeCarriesEverythingPlan74Requires)
     EXPECT_EQ(env.flags, 0u);
     EXPECT_EQ(env.depth, 1u);
     EXPECT_GT(env.target_encoding_size, 0u);
-    EXPECT_EQ(net.all_envelopes[i].payload.size(), env.target_encoding_size +
-                                                       env.original_header_size +
-                                                       env.original_payload_size);
+    EXPECT_EQ(net.all_envelopes[i].payload.size(),
+              MulticastEnvelopeLayout(env.target_encoding_size, env.original_header_size,
+                                      env.original_payload_size, 0)
+                  .total_bytes);
     // the kind byte in the header agrees with the encoded slice that follows
     EXPECT_EQ(net.all_envelopes[i].payload[0], env.target_encoding_kind);
     // and the relay is the first node of the slice it was sent
@@ -2884,11 +2892,13 @@ namespace {
   };
 
   CapturedEnvelope capture_first_hop(SimMulticastNetwork &net, NodeID origin,
-                                     const MulticastTargetSet &targets)
+                                     const MulticastTargetSet &targets,
+                                     const void *payload = nullptr,
+                                     size_t payload_size = 0)
   {
     McastTestMessage hdr;
     hdr.value = 1;
-    net.start(origin, targets, test_msgid(), &hdr, sizeof(hdr));
+    net.start(origin, targets, test_msgid(), &hdr, sizeof(hdr), payload, payload_size);
     CapturedEnvelope captured;
     captured.env = net.all_envelopes.at(0).env;
     captured.payload = net.all_envelopes.at(0).payload;
@@ -2946,9 +2956,10 @@ TEST_F(MulticastForwardTest, TruncatedTargetEncodingIsReportedAndDropped)
   RecordingFatalReporter reporter;
   set_multicast_fatal_reporter(&reporter);
 
-  // claim one more encoded byte than the payload actually holds
+  // claim a whole alignment unit more of target encoding than the payload holds (a
+  //  single extra byte would usually be absorbed by the padding after the encoding)
   MulticastEnvelopeMessage env = captured.env;
-  env.target_encoding_size += 1;
+  env.target_encoding_size += MULTICAST_ENVELOPE_ALIGNMENT;
 
   reset_trace();
   net.cur = captured.to;
@@ -2959,6 +2970,109 @@ TEST_F(MulticastForwardTest, TruncatedTargetEncodingIsReportedAndDropped)
   EXPECT_STREQ(reporter.contexts[0].rule,
                "multicast envelope length fields do not match the received payload");
   EXPECT_TRUE(g_handled.empty());
+}
+
+// What a handler may rely on, stated independently of MULTICAST_ENVELOPE_ALIGNMENT so
+//  that these tests cannot pass vacuously: a header aligned for its own type (UBSAN:
+//  "reference binding to misaligned address" otherwise), and a payload as aligned as
+//  an ordinary incoming message's, whose message blocks use 16 bytes.
+static const size_t EXPECTED_PAYLOAD_ALIGNMENT = 16;
+
+// The original header and payload sit behind a variable-length target encoding in the
+//  envelope; the receiver hands both straight to the original handler, and an inline
+//  handler gets them without any copy.  Every encoding size must still leave them
+//  aligned.
+TEST_F(MulticastForwardTest, InlineHandlerGetsAlignedHeaderAndPayloadForEveryEncoding)
+{
+  std::vector<MulticastTargetSet> shapes;
+  {
+    MulticastTargetSet one;
+    one.add(5);
+    shapes.push_back(one); // SINGLE, via the envelope fallback below
+    MulticastTargetSet few;
+    few.add(3);
+    few.add(9);
+    few.add(17);
+    shapes.push_back(few);
+    MulticastTargetSet range;
+    range.add_range(1, 63);
+    shapes.push_back(range);
+    MulticastTargetSet scattered;
+    for(NodeID n = 1; n < 64; n += 3)
+      scattered.add(n);
+    shapes.push_back(scattered);
+    MulticastTargetSet dense;
+    for(NodeID n = 1; n < 64; n++)
+      if((n % 7) != 0)
+        dense.add(n);
+    shapes.push_back(dense);
+  }
+
+  // an odd-sized payload, so a misplaced payload would also misalign what follows
+  std::vector<unsigned char> payload(13);
+  for(size_t i = 0; i < payload.size(); i++)
+    payload[i] = static_cast<unsigned char>(0xa0 + i);
+
+  for(size_t s = 0; s < shapes.size(); s++) {
+    reset_trace();
+    SimMulticastNetwork net(64, 4);
+    net.allow_unicast_fastpath = false;
+    McastTestMessage hdr;
+    hdr.value = 100 + static_cast<int>(s);
+    net.multicast(0, shapes[s], test_msgid(), &hdr, sizeof(hdr), payload.data(),
+                  payload.size());
+
+    ASSERT_EQ(g_handled.size(), shapes[s].size()) << "shape " << s;
+    for(const HandledMessage &h : g_handled) {
+      EXPECT_EQ(h.value, hdr.value);
+      EXPECT_EQ(h.hdr_addr % alignof(McastTestMessage), 0u)
+          << "shape " << s << " node " << h.node;
+      EXPECT_EQ(h.payload_addr % EXPECTED_PAYLOAD_ALIGNMENT, 0u)
+          << "shape " << s << " node " << h.node;
+      EXPECT_EQ(h.payload, std::vector<char>(payload.begin(), payload.end()));
+    }
+  }
+}
+
+// A backend may hand an envelope over in its own receive buffer (PAYLOAD_KEEP), whose
+//  start has no particular alignment, so the layout's padding alone is not enough -
+//  the receiver has to realign the header before delivering.  The payload is passed
+//  through in place, like any other PAYLOAD_KEEP payload, rather than copied.
+TEST_F(MulticastForwardTest, MisalignedEnvelopeBufferRealignsHeaderOnly)
+{
+  SimMulticastNetwork net(8, 4);
+  MulticastTargetSet targets;
+  targets.add(5);
+  net.allow_unicast_fastpath = false;
+  const std::vector<unsigned char> body = {1, 2, 3, 4, 5, 6, 7};
+  CapturedEnvelope captured =
+      capture_first_hop(net, 0, targets, body.data(), body.size());
+
+  struct alignas(MULTICAST_ENVELOPE_ALIGNMENT) Chunk {
+    unsigned char bytes[MULTICAST_ENVELOPE_ALIGNMENT];
+  };
+  std::vector<Chunk> storage(captured.payload.size() / MULTICAST_ENVELOPE_ALIGNMENT + 2);
+  unsigned char *misaligned = storage.data()->bytes + 1;
+  memcpy(misaligned, captured.payload.data(), captured.payload.size());
+
+  reset_trace();
+  net.cur = captured.to;
+  g_current_node = captured.to;
+  MulticastForwarder::forward(net, captured.from, captured.env, misaligned,
+                              captured.payload.size(), TimeLimit());
+
+  ASSERT_EQ(g_handled.size(), 1u);
+  EXPECT_EQ(g_handled[0].node, 5);
+  EXPECT_EQ(g_handled[0].sender, 0);
+  EXPECT_EQ(g_handled[0].value, 1);
+  EXPECT_EQ(g_handled[0].hdr_addr % alignof(McastTestMessage), 0u);
+  const MulticastEnvelopeLayout layout(
+      captured.env.target_encoding_size, captured.env.original_header_size,
+      captured.env.original_payload_size, captured.env.completion_size);
+  EXPECT_EQ(g_handled[0].hdr_addr % MULTICAST_ENVELOPE_ALIGNMENT, 0u);
+  EXPECT_EQ(g_handled[0].payload_addr,
+            reinterpret_cast<uintptr_t>(misaligned + layout.payload_offset));
+  EXPECT_EQ(g_handled[0].payload, std::vector<char>(body.begin(), body.end()));
 }
 
 TEST_F(MulticastForwardTest, EncodingKindDisagreementIsReportedAndDropped)
@@ -3301,9 +3415,10 @@ TEST_F(MulticastForwardTest, FireAndForgetKeepsNoAcknowledgementStateOrMetadata)
     const MulticastEnvelopeMessage &env = net.all_envelopes[i].env;
     EXPECT_EQ(env.flags, 0u);
     EXPECT_EQ(env.completion_size, 0u);
-    EXPECT_EQ(net.all_envelopes[i].payload.size(), env.target_encoding_size +
-                                                       env.original_header_size +
-                                                       env.original_payload_size);
+    EXPECT_EQ(net.all_envelopes[i].payload.size(),
+              MulticastEnvelopeLayout(env.target_encoding_size, env.original_header_size,
+                                      env.original_payload_size, 0)
+                  .total_bytes);
   }
 }
 
@@ -3387,8 +3502,11 @@ TEST_F(MulticastForwardTest, CompletionTrackedEnvelopesNameTheNodeToAcknowledge)
     const SimMulticastNetwork::QueuedEnvelope &q = net.all_envelopes[i];
     EXPECT_NE(q.env.flags & MulticastEnvelopeFlags::COMPLETION_TRACKED, 0u);
     ASSERT_GT(q.env.completion_size, 0u);
-    EXPECT_EQ(q.payload.size(), q.env.target_encoding_size + q.env.original_header_size +
-                                    q.env.original_payload_size + q.env.completion_size);
+    EXPECT_EQ(q.payload.size(),
+              MulticastEnvelopeLayout(q.env.target_encoding_size,
+                                      q.env.original_header_size,
+                                      q.env.original_payload_size, q.env.completion_size)
+                  .total_bytes);
     // the metadata is a single varint naming the node this subtree acknowledges to,
     //  which is always the node that sent the envelope
     size_t pos = 0;

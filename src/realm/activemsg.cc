@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -26,8 +26,6 @@
 #include "realm/cmdline.h"
 #include "realm/logging.h"
 #include "realm/realm_assert.h"
-
-#include <cstddef> // std::max_align_t, for staging a misaligned multicast header
 
 #include <math.h>
 #include <cstring>
@@ -1751,13 +1749,16 @@ namespace Realm {
     ctx.received_payload_size = payload_size;
     ctx.depth = env.depth;
 
-    // the four variable-length pieces must account for exactly the bytes we received -
-    //  nothing below is sized from an unvalidated remote length (plan section 22)
+    // the four variable-length pieces, plus the alignment padding between them, must
+    //  account for exactly the bytes we received - nothing below is sized from an
+    //  unvalidated remote length (plan section 22)
     const size_t targets_bytes = env.target_encoding_size;
     const size_t hdr_bytes = env.original_header_size;
     const size_t body_bytes = env.original_payload_size;
     const size_t comp_bytes = env.completion_size;
-    if((targets_bytes + hdr_bytes + body_bytes + comp_bytes) != payload_size) {
+    const MulticastEnvelopeLayout layout(targets_bytes, hdr_bytes, body_bytes,
+                                         comp_bytes);
+    if(layout.total_bytes != payload_size) {
       ctx.status = MulticastDecodeStatus::TRUNCATED;
       ctx.rule = "multicast envelope length fields do not match the received payload";
       report_multicast_fatal(ctx);
@@ -1770,7 +1771,26 @@ namespace Realm {
       return;
     }
 
+    // The layout aligns the original header and payload relative to the start of the
+    //  envelope payload, which an IncomingMessageManager message block or a reassembly
+    //  buffer always aligns.  A backend that hands over its own receive buffer
+    //  (PAYLOAD_KEEP) promises no alignment.  The original handler binds a typed
+    //  reference to its header, so a misaligned header is copied into aligned storage;
+    //  the payload is passed through in place, with the same (lack of) alignment
+    //  guarantee as any other PAYLOAD_KEEP message.
     const unsigned char *base = static_cast<const unsigned char *>(payload);
+    const unsigned char *hdr_ptr = base + layout.hdr_offset;
+    struct alignas(MULTICAST_ENVELOPE_ALIGNMENT) AlignedChunk {
+      unsigned char bytes[MULTICAST_ENVELOPE_ALIGNMENT];
+    };
+    std::vector<AlignedChunk> realigned_hdr;
+    if((hdr_bytes > 0) &&
+       ((reinterpret_cast<uintptr_t>(hdr_ptr) % MULTICAST_ENVELOPE_ALIGNMENT) != 0)) {
+      realigned_hdr.resize((hdr_bytes + MULTICAST_ENVELOPE_ALIGNMENT - 1) /
+                           MULTICAST_ENVELOPE_ALIGNMENT);
+      memcpy(realigned_hdr.data(), hdr_ptr, hdr_bytes);
+      hdr_ptr = realigned_hdr.data()->bytes;
+    }
 
     // 0. completion metadata is present if and only if this multicast is tracked, and
     //    names the node this whole subtree must acknowledge to (plan section 7.5)
@@ -1780,7 +1800,7 @@ namespace Realm {
       size_t pos = 0;
       uint64_t raw = 0;
       MulticastDecodeStatus cstat = MulticastWire::read_varint(
-          base + targets_bytes + hdr_bytes + body_bytes, comp_bytes, pos, raw);
+          base + layout.completion_offset, comp_bytes, pos, raw);
       if((cstat != MulticastDecodeStatus::OK) || (pos != comp_bytes) ||
          (raw >= static_cast<uint64_t>(num_nodes))) {
         ctx.status = ((cstat != MulticastDecodeStatus::OK)
@@ -1844,9 +1864,9 @@ namespace Realm {
     out.origin = origin;
     out.multicast_id = env.multicast_id;
     out.msgid = env.original_message_id;
-    out.hdr = base + targets_bytes;
+    out.hdr = hdr_ptr;
     out.hdr_size = hdr_bytes;
-    out.payload = (body_bytes > 0) ? (base + targets_bytes + hdr_bytes) : nullptr;
+    out.payload = (body_bytes > 0) ? (base + layout.payload_offset) : nullptr;
     out.payload_size = body_bytes;
     out.flags = env.flags;
     out.depth = env.depth + 1;
@@ -1878,32 +1898,9 @@ namespace Realm {
     for(size_t i = 0; i < slices.size(); i++)
       send_one_slice(transport, slices[i], out, metrics);
 
-    // 5. deliver the original typed message locally exactly once.
-    //
-    //  THE HEADER MAY BE MISALIGNED, and the handler binds a reference to it.
-    //  'out.hdr' is 'base + targets_bytes': the target encoding is
-    //  variable-length, and the envelope body's own base is only as aligned as
-    //  the transport's payload buffer, so the user header can land at any
-    //  offset.  A handler then does *reinterpret_cast<const T *>(hdr), which is
-    //  undefined when T needs more alignment than that - UBSAN reports
-    //  "reference binding to misaligned address" and a strict-alignment target
-    //  could fault.  It went unseen until a CI job began building this with
-    //  MPI, whose buffers happen to be aligned differently.
-    //
-    //  Staged through an aligned buffer ONLY when the pointer is not already
-    //  suitably aligned, so the ordinary case stays zero-copy.  The size is
-    //  bounded by MAX_FRAGMENT_HEADER_BYTES, which every registered type is
-    //  checked against at build time.
-    alignas(std::max_align_t) unsigned char hdr_staging[MAX_FRAGMENT_HEADER_BYTES];
-    const void *hdr_for_handler = out.hdr;
-    const bool hdr_misaligned =
-        ((reinterpret_cast<uintptr_t>(out.hdr) % alignof(std::max_align_t)) != 0);
-    if(hdr_misaligned && (out.hdr_size <= sizeof(hdr_staging))) {
-      memcpy(hdr_staging, out.hdr, out.hdr_size);
-      hdr_for_handler = hdr_staging;
-    }
-    transport.deliver_local(origin, env.original_message_id, hdr_for_handler,
-                            out.hdr_size, out.payload, out.payload_size, work_until,
+    // 5. deliver the original typed message locally exactly once
+    transport.deliver_local(origin, env.original_message_id, out.hdr, out.hdr_size,
+                            out.payload, out.payload_size, work_until,
                             (tracked ? &token : nullptr));
   }
 
@@ -1987,10 +1984,16 @@ namespace Realm {
         // add_payload_ref rather than add_payload: every piece outlives this call, so
         //  the bytes can be read straight into the wire buffers at commit() time
         //  instead of being staged through a second full-size buffer first
+        //  (the padding between pieces included - see MulticastEnvelopeLayout)
+        const unsigned char *zeros = MulticastEnvelopeLayout::padding_bytes();
         if(body.targets_bytes > 0)
           amsg.add_payload_ref(body.targets, body.targets_bytes);
+        if(body.targets_pad_bytes() > 0)
+          amsg.add_payload_ref(zeros, body.targets_pad_bytes());
         if(body.hdr_bytes > 0)
           amsg.add_payload_ref(body.hdr, body.hdr_bytes);
+        if(body.hdr_pad_bytes() > 0)
+          amsg.add_payload_ref(zeros, body.hdr_pad_bytes());
         if(body.payload_bytes > 0)
           amsg.add_payload_ref(body.payload, body.payload_bytes);
         if(body.completion_bytes > 0)

@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -791,11 +791,55 @@ namespace Realm {
   // aggregate remote completion (plan section 7.5)
   //
 
+  // Alignment of the original header and payload inside an envelope.  A receiver hands
+  //  both straight to the original handler - an inline handler gets the pointers
+  //  as-is - so they must be as aligned as an ordinary incoming message's (the
+  //  IncomingMessageManager's message blocks use 16 bytes).  The variable-length target
+  //  encoding in front of them would otherwise leave them at an arbitrary offset.
+  static constexpr size_t MULTICAST_ENVELOPE_ALIGNMENT = 16;
+
+  // Byte layout of an envelope payload, computed identically by the sender and the
+  //  receiver from the four lengths in MulticastEnvelopeMessage:
+  //
+  //    [targets][pad][original header][pad][original payload][completion]
+  //
+  //  Each pad (zero bytes, at most MULTICAST_ENVELOPE_ALIGNMENT - 1 of them) brings the
+  //  next piece to a multiple of MULTICAST_ENVELOPE_ALIGNMENT from the start of the
+  //  envelope payload.  The completion varint is read bytewise and needs no padding.
+  struct MulticastEnvelopeLayout {
+    size_t hdr_offset = 0;
+    size_t payload_offset = 0;
+    size_t completion_offset = 0;
+    size_t total_bytes = 0;
+
+    MulticastEnvelopeLayout(size_t targets_bytes, size_t hdr_bytes, size_t payload_bytes,
+                            size_t completion_bytes)
+      : hdr_offset(align_up(targets_bytes))
+      , payload_offset(align_up(hdr_offset + hdr_bytes))
+      , completion_offset(payload_offset + payload_bytes)
+      , total_bytes(completion_offset + completion_bytes)
+    {}
+
+    static size_t align_up(size_t n)
+    {
+      return ((n + MULTICAST_ENVELOPE_ALIGNMENT - 1) &
+              ~(MULTICAST_ENVELOPE_ALIGNMENT - 1));
+    }
+
+    // zero bytes for writers that emit the padding by reference
+    static const unsigned char *padding_bytes(void)
+    {
+      static const unsigned char zeros[MULTICAST_ENVELOPE_ALIGNMENT] = {};
+      return zeros;
+    }
+  };
+
   // The variable portion of an envelope, as the pieces it is assembled from rather than
   //  a pre-concatenated buffer.  Within one forwarding step only the target encoding and
   //  the completion varint differ between children, so passing the pieces separately
   //  lets every child share one copy of the payload instead of each materializing its
-  //  own.  Wire order is exactly the field order below.
+  //  own.  Wire order is the field order below, with the padding described by
+  //  MulticastEnvelopeLayout between the pieces - writers must emit it.
   struct MulticastEnvelopeBody {
     const void *targets = nullptr;
     size_t targets_bytes = 0;
@@ -806,9 +850,20 @@ namespace Realm {
     const void *completion = nullptr;
     size_t completion_bytes = 0;
 
-    size_t total_bytes() const
+    MulticastEnvelopeLayout layout() const
     {
-      return (targets_bytes + hdr_bytes + payload_bytes + completion_bytes);
+      return MulticastEnvelopeLayout(targets_bytes, hdr_bytes, payload_bytes,
+                                     completion_bytes);
+    }
+
+    size_t total_bytes() const { return layout().total_bytes; }
+
+    // padding to emit after the target encoding and after the original header
+    size_t targets_pad_bytes() const { return layout().hdr_offset - targets_bytes; }
+    size_t hdr_pad_bytes() const
+    {
+      MulticastEnvelopeLayout l = layout();
+      return l.payload_offset - (l.hdr_offset + hdr_bytes);
     }
 
     // for implementations that want one contiguous buffer after all
@@ -819,8 +874,10 @@ namespace Realm {
       const unsigned char *p;
       p = static_cast<const unsigned char *>(targets);
       out.insert(out.end(), p, p + targets_bytes);
+      out.insert(out.end(), targets_pad_bytes(), static_cast<unsigned char>(0));
       p = static_cast<const unsigned char *>(hdr);
       out.insert(out.end(), p, p + hdr_bytes);
+      out.insert(out.end(), hdr_pad_bytes(), static_cast<unsigned char>(0));
       p = static_cast<const unsigned char *>(payload);
       out.insert(out.end(), p, p + payload_bytes);
       p = static_cast<const unsigned char *>(completion);
