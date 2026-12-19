@@ -223,6 +223,9 @@ ARRIVAL = [
 GATE = [
  ("audit: switch-time value/orphan audit removed", "GateMove.cfg", "MCGateMove", "CATCH",
   [("""                                     /\\ \\/ flushing[Owner][h]
+                                        \\/ /\\ Valve
+                                           /\\ (TsTotal(h) + SubQ(k, Owner)
+                                                 + OvQSum(k) > expected[h])
                                         \\/ \\E s \\in Nodes \\ {Owner} :
                                              \\/ childAcc[Owner][s][h] > SubQ(k, s)
                                              \\/ /\\ childAcc[Owner][s][h] > 0
@@ -420,11 +423,11 @@ ALTER = [
  #  generation is owed an arrival that will never come: no invariant fires,
  #  the run simply stops, and DEADLOCK is the catch.
  ("owner ignores NEGATIVE alterations", "Negative.cfg", "MCNegative", "CATCH",
-  [("""    /\\ expected' = [g \\in Gens |-> IF g >= m.gen THEN expected[g] + m.delta
-                                                 ELSE expected[g]]""",
-    """    /\\ expected' = [g \\in Gens |-> IF (g >= m.gen) /\\ (m.delta > 0)
-                                   THEN expected[g] + m.delta
-                                   ELSE expected[g]]""")],
+  [("""       IN  /\\ expected' = [g \\in Gens |-> IF g >= m.gen THEN expected[g] + m.delta
+                                                         ELSE expected[g]]""",
+    """       IN  /\\ expected' = [g \\in Gens |-> IF (g >= m.gen) /\\ (m.delta > 0)
+                                           THEN expected[g] + m.delta
+                                           ELSE expected[g]]""")],
   {"deadlock", "ExpectedSane"}),
 ]
 
