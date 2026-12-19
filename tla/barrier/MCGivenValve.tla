@@ -28,7 +28,7 @@
 (* This scenario hands node 2 the handle, exactly as MCGiven does, so the  *)
 (* action fires and the fork is checked where it used to be vacuous.       *)
 (***************************************************************************)
-EXTENDS BarrierArrive_Valve
+EXTENDS BarrierArrive
 
 MCNodes  == {0, 1, 2}
 MCOwner  == 0

@@ -919,7 +919,13 @@ namespace Realm {
     //  mode.  That is what stops a relay ever waiting on a child that will
     //  never speak.
     struct ArrivalPlan {
-      uint32_t quota = 0;       // arrivals this plan predicts at this node
+      // arrivals this plan predicts at this node.  INT64, not the uint32 the
+      //  wire carries: on the OWNER this holds 'own_quota', which is never
+      //  serialised (the plan encoder never visits index 0), so the owner is
+      //  not subject to the UINT32_MAX exclusion that applies to every other
+      //  node - S4.  On a non-owner it is filled from a u32 off the wire and
+      //  the wider type simply costs nothing.
+      int64_t quota = 0;
       bool inplan = false;      // quota 0 => not in the tree at all
       NodeID parent = -1;       // -1 => report direct to the owner.  STORED, not
                                 //  derived - the model's global ParentOf() search

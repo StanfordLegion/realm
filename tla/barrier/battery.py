@@ -471,10 +471,12 @@ NOTIFY = [
 VALVE = [
  # T4-03 - the R3-07 owner slack valve, which is the ONLY mechanism carrying
  #  ARRIVAL_PROTOCOL rule 8.4 since the recipient-side flush was removed.  It
- #  lives in an AUXILIARY module (BarrierArrive_Valve.tla) because the
- #  production spec deliberately leaves plan construction out of scope, so it
- #  needs its own suite - without one the fork is never model-checked at all
- #  and drifts silently as the production spec is edited (adversarial review).
+ #  used to live in an AUXILIARY module (BarrierArrive_Valve.tla) and now lives
+ #  in BarrierArrive.tla behind the Valve constant.  It still needs its own
+ #  suite, because only the two Valve = TRUE scenarios turn these reactions on.
+ #  The fork existed so plan construction could stay out of the production
+ #  spec's scope; merging removed the drift it caused without removing that
+ #  separation, which the constant now carries.
  ("no receipt valve: a bypassed credit past the plan's slack does not flush",
   "ValveSlack.cfg", "MCValveSlack", "CATCH",
   [("                        /\\ (newTsTot + SubQ(myEpoch[Owner], Owner)\n                              + OvQSum(myEpoch[Owner]) > expected[m.gen])",
@@ -498,7 +500,7 @@ VALVE = [
  #  receipt check.
  ("no install valve: a bypassed credit past the NEW plan's slack is not re-announced",
   "ValveSlack.cfg", "MCValveSlack", "CATCH",
-  [("                                        \\/ (TsTotal(h) + SubQ(k, Owner)\n                                              + OvQSum(k) > expected[h])",
+  [("                                        \\/ /\\ Valve\n                                           /\\ (TsTotal(h) + SubQ(k, Owner)\n                                                 + OvQSum(k) > expected[h])",
     "                                        \\/ FALSE")]),
 ]
 
@@ -507,7 +509,7 @@ SUITES = {
     "gate": ("BarrierArrive.tla", GATE),
     "alter": ("BarrierArrive.tla", ALTER),
     "notify": ("BarrierNotify.tla", NOTIFY),
-    "valve": ("BarrierArrive_Valve.tla", VALVE),
+    "valve": ("BarrierArrive.tla", VALVE),
 }
 
 

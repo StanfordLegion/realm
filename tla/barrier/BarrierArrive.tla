@@ -98,7 +98,27 @@ CONSTANTS
     Plans,          \* [1..NumPlans -> [Nodes -> [quota, inplan, kids]]]
     PlanStart,      \* [1..NumPlans -> Gens] first generation each plan applies to
     BaseCount,      \* [Gens -> Nat] expected arrival count BEFORE any alteration
-    AlterOps        \* set of [node, gen, delta, ts, prev, anc]
+    AlterOps,       \* set of [node, gen, delta, ts, prev, anc]
+    Valve           \* see VALVE below
+
+\* VALVE.  This module was two modules - BarrierArrive and
+\*  BarrierArrive_Valve - differing in ~115 lines.  The fork modelled three
+\*  OWNER REACTIONS the other left out: rule 9's plan retirement when an
+\*  alteration is applied, the bypass slack valve on a 'tsdirect', and
+\*  'tsSeenBypassing' (react to a given node's first bypass at most once).
+\*
+\*  Keeping them apart meant every protocol change had to be made TWICE, and
+\*  R7-01 showed what that costs: the two copies disagreed about WHICH site
+\*  was load-bearing, so a scenario that looked like it covered a fix did
+\*  not.  One module, one definition of the protocol, and the fork is now a
+\*  constant: Valve = TRUE restores the reactions, Valve = FALSE is exactly
+\*  what plain BarrierArrive did, line for line.
+\*
+\*  'tsSeenBypassing' is declared unconditionally but is held at {} when
+\*  Valve = FALSE, so the state space of a Valve = FALSE scenario is
+\*  identical to what it was before the merge - which is what makes
+\*  "the battery returns the same verdict on every row" a real check and not
+\*  a coincidence.
 
 \* AN ALTERATION RECORD.  'ts' is its causal timestamp - distinct and positive
 \*  across the whole run, because the implementation mints them from a counter
@@ -201,15 +221,17 @@ VARIABLES
     \*  keyed per gate and the owner's streams per (sender, gate).  Scenarios
     \*  must therefore give each node at most one gate per generation.
     tsSent,
-    tsAcc         \* [Gens -> Nat]   owner's count of TIMESTAMPED arrivals
+    tsAcc,        \* [Gens -> Nat]   owner's count of TIMESTAMPED arrivals
+    tsSeenBypassing
 
 vars == << unissued, localTotal, reportedUp, childAcc, flushing, curPlan,
            myEpoch, invalEpoch, deferEpoch, ownerAcc, watermark, triggered, msgs,
-           expected, appliedTs, unaltered, myTs, tsAcc, tsSent, reportTo >>
+           expected, appliedTs, unaltered, myTs, tsAcc, tsSent, reportTo,
+           tsSeenBypassing >>
 
 \* Everything alter_arrival_count adds.  Existing actions leave all of it alone,
 \*  so they gain a single conjunct rather than five entries in a frame list.
-alterVars == << expected, appliedTs, unaltered, myTs, tsAcc >>
+alterVars == << expected, appliedTs, unaltered, myTs, tsAcc, tsSeenBypassing >>
 
 \* Ground truth for how many arrivals generation g will EVER see: the pattern's
 \*  base arrivals plus the deltas of every alteration ISSUED so far (they are
@@ -406,6 +428,10 @@ SubQCur(n) == SubQ(myEpoch[n], n)
 \*  existing configs.
 OvQOf(e, n) == IF "ovq" \in DOMAIN Plans[e][n] THEN Plans[e][n].ovq ELSE 0
 
+\* What the owner has anticipated OUTSIDE the tree under plan 'e'.  The owner's
+\*  progress slack must count it: an excluded node's arrivals are in neither
+\*  'subtree_quota' nor 'ts_acc', so a slack test that omits it compares
+\*  against a total that cannot be reached (R7-01 variant S2).
 OvQSum(e) == SumFn(Nodes, [n \in Nodes |-> OvQOf(e, n)])
 
 \* AN EXEMPTION HOLDS ONLY FOR THE PATTERN THE PLAN RECORDED.  'ovq' is what
@@ -480,6 +506,7 @@ Init ==
     /\ reportTo   = [n \in Nodes |-> [g \in Gens |-> NoTarget]]
     /\ tsSent     = [n \in Nodes |-> [g \in Gens |-> 0]]
     /\ tsAcc      = [n \in Nodes |-> [g \in Gens |-> 0]]
+    /\ tsSeenBypassing = {}
 
 (***************************************************************************)
 (* ACTION 1 - the application issues an arrival.                           *)
@@ -659,20 +686,40 @@ Trigger(g) ==
     /\ watermark' = g
     /\ LET switch == { k \in Epochs : (k > 1) /\ (PlanStart[k] = g + 1) }
        IN  IF switch = {}
-             THEN UNCHANGED << msgs, curPlan, myEpoch, invalEpoch, deferEpoch,
-                               flushing >>
+             THEN LET retireNeg == /\ Valve
+                                   /\ (g + 1 \in Gens)
+                                   /\ curPlan[Owner].inplan
+                                   /\ invalEpoch[Owner] < myEpoch[Owner]
+                                   /\ SubQ(myEpoch[Owner], Owner) > expected[g + 1]
+                  IN  IF retireNeg
+                        THEN /\ msgs' = msgs \cup
+                                 { [ kind |-> "invalidate", from |-> Owner,
+                                     to |-> c, epoch |-> myEpoch[Owner] ] :
+                                     c \in curPlan[Owner].kids }
+                             /\ invalEpoch' = [invalEpoch EXCEPT ![Owner] = myEpoch[Owner]]
+                             /\ UNCHANGED << curPlan, myEpoch, deferEpoch, flushing >>
+                        ELSE UNCHANGED << msgs, curPlan, myEpoch, invalEpoch, deferEpoch,
+                                          flushing >>
              ELSE LET k == CHOOSE x \in switch : TRUE
+                      needInval == IF Valve
+                                     THEN invalEpoch[Owner] < myEpoch[Owner]
+                                     ELSE TRUE
                       deviant == { h \in Gens :
                                      /\ h > g
                                      /\ \/ flushing[Owner][h]
+                                        \/ /\ Valve
+                                           /\ (TsTotal(h) + SubQ(k, Owner)
+                                                 + OvQSum(k) > expected[h])
                                         \/ \E s \in Nodes \ {Owner} :
                                              \/ childAcc[Owner][s][h] > SubQ(k, s)
                                              \/ /\ childAcc[Owner][s][h] > 0
                                                 /\ s \notin Plans[k][Owner].kids }
                   IN  /\ msgs' = msgs
-                                 \cup { [ kind |-> "invalidate", from |-> Owner,
-                                          to |-> c, epoch |-> myEpoch[Owner] ] :
-                                          c \in curPlan[Owner].kids }
+                                 \cup (IF needInval
+                                         THEN { [ kind |-> "invalidate", from |-> Owner,
+                                                  to |-> c, epoch |-> myEpoch[Owner] ] :
+                                                  c \in curPlan[Owner].kids }
+                                         ELSE {})
                                  \cup { [ kind |-> "newplan", from |-> Owner,
                                           to |-> c, epoch |-> k ] :
                                           c \in Plans[k][Owner].kids }
@@ -967,7 +1014,7 @@ Alter(a) ==
                       \cup (UNION { Send(a.node, g, SubtreeKnown(a.node, g)) : g \in held })
     /\ UNCHANGED << localTotal, childAcc, curPlan,
                     myEpoch, invalEpoch, deferEpoch, ownerAcc, watermark, triggered,
-                    expected, appliedTs, tsAcc, tsSent >>
+                    expected, appliedTs, tsAcc, tsSent, tsSeenBypassing >>
     /\ UNCHANGED reportTo
 
 \* THE OWNER-SIDE HOLD (barrier_impl.cc, 'held_alters').  An alteration is
@@ -986,13 +1033,31 @@ RecvAlter(m) ==
     /\ m \in msgs /\ m.kind = "alter"
     /\ ((m.prev = 0) \/ (m.prev \in appliedTs))
     /\ ((m.anc  = 0) \/ (m.anc  \in appliedTs))
-    /\ expected' = [g \in Gens |-> IF g >= m.gen THEN expected[g] + m.delta
-                                                 ELSE expected[g]]
-    /\ appliedTs' = appliedTs \cup {m.ts}
-    /\ msgs' = msgs \ {m}
-    /\ UNCHANGED << unissued, localTotal, reportedUp, childAcc, flushing, curPlan,
-                    myEpoch, invalEpoch, deferEpoch, ownerAcc, watermark, triggered,
-                    unaltered, myTs, tsAcc, tsSent >>
+    /\ LET doRetire == /\ Valve
+                       /\ curPlan[Owner].inplan
+                       /\ (invalEpoch[Owner] < myEpoch[Owner])
+           negAff   == IF Valve /\ (m.delta < 0)
+                         THEN { g \in Gens : g >= m.gen /\ ~triggered[g] /\ ~flushing[Owner][g] }
+                         ELSE {}
+       IN  /\ expected' = [g \in Gens |-> IF g >= m.gen THEN expected[g] + m.delta
+                                                         ELSE expected[g]]
+           /\ appliedTs' = appliedTs \cup {m.ts}
+           /\ invalEpoch' = IF doRetire
+                              THEN [invalEpoch EXCEPT ![Owner] = myEpoch[Owner]]
+                              ELSE invalEpoch
+           /\ flushing' = [flushing EXCEPT ![Owner] =
+                             [g \in Gens |-> IF g \in negAff THEN TRUE
+                                                              ELSE flushing[Owner][g]]]
+           /\ msgs' = (msgs \ {m})
+                      \cup (IF doRetire
+                              THEN { [ kind |-> "invalidate", from |-> Owner,
+                                       to |-> c, epoch |-> myEpoch[Owner] ] :
+                                       c \in curPlan[Owner].kids }
+                              ELSE {})
+                      \cup (UNION { FlushFan(Owner, g) : g \in negAff })
+    /\ UNCHANGED << unissued, localTotal, reportedUp, childAcc, curPlan,
+                    myEpoch, deferEpoch, ownerAcc, watermark, triggered,
+                    unaltered, myTs, tsAcc, tsSent, tsSeenBypassing >>
     /\ UNCHANGED reportTo
 
 (***************************************************************************)
@@ -1033,7 +1098,7 @@ ArriveForAncestor(a, g) ==
             ts |-> a.ts, local_ts |-> myTs[a.node][g], val |-> tsSent[a.node][g] + 1 ]}
     /\ UNCHANGED << localTotal, reportedUp, childAcc, flushing, curPlan,
                     myEpoch, invalEpoch, deferEpoch, ownerAcc, watermark, triggered,
-                    expected, appliedTs, unaltered, myTs, tsAcc >>
+                    expected, appliedTs, unaltered, myTs, tsAcc, tsSeenBypassing >>
     /\ UNCHANGED reportTo
 
 (***************************************************************************)
@@ -1113,9 +1178,14 @@ ArriveOnGivenHandle(a, g) ==
                            \/ /\ gsub < SubQCur(gn)
                               /\ UNCHANGED << msgs, reportedUp >>
                         /\ UNCHANGED flushing
+    \* R5-05: 'alterVars' rather than spelling the alteration variables out.
+    \*  This action was copied from the production spec, whose variable set has
+    \*  no 'tsSeenBypassing' - so the copy left it unspecified and TLC rejected
+    \*  every successor state the moment a given-handle arrival was reachable.
+    \*  Naming the tuple is what stops the next added variable doing it again.
     /\ UNCHANGED << childAcc, curPlan, myEpoch, invalEpoch, deferEpoch,
-                    ownerAcc, watermark, triggered,
-                    expected, appliedTs, unaltered, myTs, tsAcc >>
+                    ownerAcc, watermark, triggered >>
+    /\ UNCHANGED alterVars
 
 (***************************************************************************)
 (* ACTION 8 - a timestamped arrival reaches the owner.  THE GATE: it cannot *)
@@ -1127,10 +1197,37 @@ RecvTsDirect(m) ==
     /\ m \in msgs /\ m.kind = "tsdirect"
     /\ TsGateOpen(m)
     /\ m.val > tsAcc[m.from][m.gen]
-    /\ tsAcc' = [tsAcc EXCEPT ![m.from][m.gen] = m.val]
-    /\ msgs' = msgs \ {m}
-    /\ UNCHANGED << unissued, localTotal, reportedUp, childAcc, flushing, curPlan,
-                    myEpoch, invalEpoch, deferEpoch, ownerAcc, watermark, triggered,
+    /\ LET newTsAcc  == [tsAcc EXCEPT ![m.from][m.gen] = m.val]
+           newTsTot  == SumFn(Nodes, [n \in Nodes |-> newTsAcc[n][m.gen]])
+           firstTime == /\ Valve
+                        /\ (m.from \notin tsSeenBypassing)
+                        /\ curPlan[Owner].inplan
+           doRetire  == firstTime /\ (invalEpoch[Owner] < myEpoch[Owner])
+           retiredAfter == doRetire \/ (invalEpoch[Owner] >= myEpoch[Owner])
+           overSlack == /\ Valve
+                        /\ curPlan[Owner].inplan
+                        /\ ~retiredAfter
+                        /\ ~flushing[Owner][m.gen]
+                        /\ (newTsTot + SubQ(myEpoch[Owner], Owner)
+                              + OvQSum(myEpoch[Owner]) > expected[m.gen])
+       IN  /\ tsAcc' = newTsAcc
+           /\ tsSeenBypassing' = IF Valve THEN tsSeenBypassing \cup {m.from}
+                                             ELSE tsSeenBypassing
+           /\ invalEpoch' = IF doRetire
+                              THEN [invalEpoch EXCEPT ![Owner] = myEpoch[Owner]]
+                              ELSE invalEpoch
+           /\ flushing' = IF overSlack
+                            THEN [flushing EXCEPT ![Owner][m.gen] = TRUE]
+                            ELSE flushing
+           /\ msgs' = (msgs \ {m})
+                      \cup (IF doRetire
+                              THEN { [ kind |-> "invalidate", from |-> Owner,
+                                       to |-> c, epoch |-> myEpoch[Owner] ] :
+                                       c \in curPlan[Owner].kids }
+                              ELSE {})
+                      \cup (IF overSlack THEN FlushFan(Owner, m.gen) ELSE {})
+    /\ UNCHANGED << unissued, localTotal, reportedUp, childAcc, curPlan,
+                    myEpoch, deferEpoch, ownerAcc, watermark, triggered,
                     expected, appliedTs, unaltered, myTs, tsSent >>
     /\ UNCHANGED reportTo
 

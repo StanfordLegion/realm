@@ -14,7 +14,7 @@
 \* limitations under the License.
 
 ---------------------------- MODULE MCValveSlack ----------------------------
-EXTENDS BarrierArrive_Valve
+EXTENDS BarrierArrive
 
 \* Minimal 5-arrival scenario (2 in gen 1, 3 in gen 2) exercising BOTH halves of R3-07:
 \*  - Plan 1 (gen 1): 0 -> 3(q1); node 3 alters +1 (retires Plan 1) -> expected(1)=2.

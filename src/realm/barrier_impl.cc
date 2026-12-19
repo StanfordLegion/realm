@@ -2798,6 +2798,10 @@ namespace Realm {
     //  deliberately left out below.  This is what the completeness test weighs;
     //  'total' is what the over-prediction test weighs.
     int64_t gathered = 0;
+    // S4: the owner's own predicted count.  NOT quota[0] - that element feeds
+    //  the wire encoder's vector and is a uint32; this one is never
+    //  serialised, so it is not bounded by UINT32_MAX.
+    int64_t own_quota = 0;
 
     tv.push_back(me_node);
     quota.push_back(0);
@@ -2823,6 +2827,24 @@ namespace Realm {
                            << " node=" << it->first;
         continue;
       }
+      // S4: THE OWNER IS NOT SUBJECT TO THE UINT32 LIMIT, because its own
+      //  quota never goes on the wire.  'quota' is the vector the plan
+      //  encoder reads, but encode_plan_subtree is only ever entered at index
+      //  1 or above (its one call site loops from k = 1, and its recursion
+      //  computes first_kid = idx*radix + 1), so index 0 - the owner's own
+      //  entry - is unreachable from the encoder.  It is carried in
+      //  'own_quota' as an int64_t instead and index 0 is left at zero.
+      //
+      //  Without this the owner EXCLUDED ITSELF the moment its own count
+      //  exceeded UINT32_MAX: it landed in 'oversized_quota', every report it
+      //  made to itself read as a structural outsider, and the owner flushed
+      //  every generation for the life of the barrier (S4).  An owner cannot
+      //  usefully be an outsider to its own tree.
+      if(it->first == me_node) {
+        total += it->second;
+        own_quota = it->second;
+        continue;
+      }
       if(it->second > static_cast<int64_t>(UINT32_MAX)) {
         // R5-10(b): EXCLUDE THE NODE rather than decline the whole rebuild.  A
         //  quota is a uint32, so this node cannot be given one - but that is a
@@ -2842,9 +2864,7 @@ namespace Realm {
         continue;
       }
       total += it->second;
-      if(it->first == me_node) {
-        quota[0] = static_cast<uint32_t>(it->second);
-      } else {
+      {
         // LOAD-BEARING ORDERING: 'agg' is a std::map, so this appends in
         //  ASCENDING NodeID order, and the heap parent of index i is
         //  (i-1)/radix < i.  Every non-owner therefore gets a parent that is
@@ -3037,6 +3057,13 @@ namespace Realm {
     //  step-change still converges immediately.
     {
       uint64_t h = 0x9E3779B97F4A7C15ull;
+      // S4: fold the owner's own amount explicitly.  It used to ride along as
+      //  quota[0]; now that index 0 is always zero, leaving it out would make
+      //  a plan whose ONLY change is the owner's own count hash identical to
+      //  its predecessor - the install would be skipped as a repeat and the
+      //  owner's quota would never update again.  Exactly the R7-01 failure,
+      //  one node over.
+      h = (h ^ static_cast<uint64_t>(own_quota)) * 0x100000001B3ull;
       for(size_t i = 0; i < tv.size(); i++) {
         h = (h ^ static_cast<uint64_t>(tv[i])) * 0x100000001B3ull;
         h = (h ^ static_cast<uint64_t>(quota[i])) * 0x100000001B3ull;
@@ -3161,7 +3188,7 @@ namespace Realm {
     oversized_quota.swap(new_oversized);
     oversized_quota_sum = new_oversized_sum;
 
-    cur_plan.quota = quota[0];
+    cur_plan.quota = own_quota;
     cur_plan.inplan = true;
     cur_plan.parent = static_cast<NodeID>(-1);
     cur_plan.kids.clear();
@@ -3174,6 +3201,7 @@ namespace Realm {
     {
       const size_t radix = barrier_plan_radix();
       std::vector<int64_t> sub_q(quota.begin(), quota.end());
+      sub_q[0] = own_quota; // S4: index 0 of 'quota' is no longer the amount
       for(size_t i = sub_q.size(); i-- > 1;) {
         sub_q[(i - 1) / radix] += sub_q[i];
       }

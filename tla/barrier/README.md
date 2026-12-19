@@ -75,7 +75,7 @@ Recorded because an uncovered branch that nobody has written down reads as a
 covered one.
 
 - **The VALVE suite reaches only part of its own spec.** Across `MCValveSlack`
-  and `MCGivenValve`, `retireNeg` (`BarrierArrive_Valve.tla:575`), the
+  and `MCGivenValve`, `retireNeg` (`BarrierArrive.tla`, under `Valve = TRUE`), the
   `doRetire` arm of `RecvTsDirect`, the `m.delta < 0` affected-generation
   branch and `ArriveForAncestor` all execute **zero** times. The two scenarios
   there were built for the slack valve, not for retirement under a negative
