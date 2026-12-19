@@ -574,6 +574,21 @@ namespace Realm {
     Barrier b = id.convert<Barrier>();
     BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
 
+    // THE COUNTERPART TO "received barrier arrival" IN
+    //  BarrierAdjustMessage::handle_message, and it was missing.  An incoming
+    //  ARRIVAL was logged where it landed; an incoming ALTERATION was not
+    //  logged at all, and only became visible later - at the point it was
+    //  APPLIED, which for a chained alteration can be many generations after
+    //  it arrived, or never if its predecessor is still outstanding.  Reading
+    //  a trace, that is the difference between "the alteration has not got
+    //  here" and "it got here and is being held", which are different bugs.
+    //  The two timestamps are included because they are what a holding
+    //  decision turns on (see 'held_alters').
+    log_barrier.info() << "received barrier alteration: from=" << sender
+                       << " gen=" << args.gen << " delta=" << args.delta
+                       << " ts=" << args.ts << " prev_ts=" << args.prev_ts
+                       << " anc_ts=" << args.anc_ts;
+
     impl->handle_remote_alter(sender, args.gen, args.delta, args.ts, args.prev_ts,
                               args.anc_ts, work_until);
   }

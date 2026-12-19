@@ -2267,6 +2267,98 @@ static void run_gatherwaitonly(void)
 }
 
 ////////////////////////////////////////////////////////////////////////
+// gatherresolved (R5-04c, the arm gatherwaitonly cannot reach)
+//
+// gatherwaitonly names a gap it cannot close: the '!have_agg' arm of
+// check_triggers_locked - a DECLARED gathering generation that drains yielding
+// NOTHING - is structurally unreachable from its scenario, because its
+// deviation is SUSTAINED.  Rank 2 over-arrives at every generation from S on,
+// so the owner is in flush mode throughout, every report carries a per-node
+// map, 'merged' is never empty and 'have_agg' is always true.
+//
+// This scenario deviates exactly ONCE.  The declaration is always for wm + 1
+// (build_new_plan_locked's caller), and enter_flush_locked forces that
+// generation into flush mode at the OWNER - but the flush it fans out only
+// makes a report carry a map if it reaches the other ranks BEFORE they report.
+// So: install a plan, deviate once, and issue every remaining arrival UP FRONT
+// so the arriving ranks are far past the declared generation by the time the
+// flush is sent.  That generation then drains with no map in any report,
+// 'merged' is empty, and the arm runs.
+//
+// THE ORACLE IS A COUNTER, NOT A SYMPTOM: 'retires' is
+// counters.gathering_failed_retirements, incremented only inside that arm, so
+// a non-zero value is proof the branch executed rather than evidence that
+// something downstream looked right.  gatherwaitonly asserts the opposite
+// direction (no declaration left armed) and keeps doing so here, because with
+// R5-04(c) reverted this scenario leaks the declaration instead.
+static void run_gatherresolved(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 26;
+  Barrier b = Barrier::create_barrier(N - 1);
+  std::vector<Event> prev(N, Event::NO_EVENT);
+
+  // phase 1 - lockstep until a plan exists.  A deviation cannot decline, and a
+  //  gathering cannot be declared, while every node is still planless.
+  const int S = G / 3;
+  for(int g = 1; g < S; g++) {
+    for(int r = 1; r < N; r++) {
+      GcArgs a{at_gen(b, g), 1, 0};
+      prev[r] = cpu(r).spawn(GC_WAITARR, &a, sizeof(a), prev[r]);
+    }
+    if(!watch(at_gen(b, g), "gatherresolved", 30)) {
+      exit(3);
+    }
+  }
+  usleep(200000);
+
+  // phase 2 - ONE deviating generation, then back to the predicted pattern,
+  //  and everything issued at once so the arrivals run far ahead of the
+  //  wait-only owner.  g == S is the only generation whose shape differs.
+  for(int g = S; g <= G; g++) {
+    for(int r = 1; r < N; r++) {
+      int cnt = 1;
+      if(g == S) {
+        cnt = (r == 1) ? 0 : ((r == 2) ? 2 : 1);
+      }
+      if(cnt > 0) {
+        GcArgs a{at_gen(b, g), cnt, 0};
+        prev[r] = cpu(r).spawn(GC_WAITARR, &a, sizeof(a), prev[r]);
+      }
+    }
+  }
+  for(int g = S; g <= G; g++) {
+    if(!watch(at_gen(b, g), "gatherresolved", 30)) {
+      exit(3);
+    }
+  }
+  Event::merge_events(prev).wait();
+  usleep(300000);
+
+  const GatherSnap g = gsnap(b);
+  printf("gatherresolved: N=%d gens=%d retires=%llu declined=%llu rebuilds=%llu "
+         "declared_for=%llu\n",
+         N, G, g.retires, g.declined, g.rebuilds, g.declared_for);
+  fflush(stdout);
+
+  // the same check gatherwaitonly makes: nothing may be left armed
+  if((g.declared_for != 0) && (g.declared_for <= (unsigned long long)G)) {
+    printf("gatherresolved: FAIL - declaration for gen %llu still armed after gen %d\n",
+           g.declared_for, G);
+    fflush(stdout);
+    exit(5);
+  }
+  // ... and the one it cannot make: the arm actually ran
+  if(g.retires == 0) {
+    printf("gatherresolved: FAIL - no declared gathering ever drained empty, so the "
+           "R5-04(c) arm did not execute and this probe proved nothing\n");
+    fflush(stdout);
+    exit(6);
+  }
+  printf("gatherresolved: PASS - the R5-04(c) arm ran %llu time(s)\n", g.retires);
+}
+
+////////////////////////////////////////////////////////////////////////
 // redpoison (R5-07)
 
 struct RpArgs {
@@ -3223,6 +3315,8 @@ static const ModeInfo MODES[] = {
     {"gathercoalesce", 4, false, "R5-04b complete evidence survives a coalesced drain"},
     {"gatherwaitonly", 4, false,
      "R5-04c a declaration that drains empty is still answered"},
+    {"gatherresolved", 4, false,
+     "R5-04c the arm itself: a declaration whose deviation already resolved"},
     {"redpoison", 3, true, "R5-07 poisoned precondition on a reduction barrier aborts"},
     {"unheldalter", 3, false, "R5-11 an unheld raising alteration is reported"},
     {"remoteprecond", 6, false, "R5-10c a remote-precondition pattern keeps the tree"},
@@ -3290,6 +3384,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_gathercoalesce();
   } else if(mode == "gatherwaitonly") {
     run_gatherwaitonly();
+  } else if(mode == "gatherresolved") {
+    run_gatherresolved();
   } else if(mode == "redpoison") {
     run_redpoison();
   } else if(mode == "unheldalter") {
