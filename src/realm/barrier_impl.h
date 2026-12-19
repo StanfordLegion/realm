@@ -1518,6 +1518,18 @@ namespace Realm {
     Barrier::timestamp_t ts_floor_locked(gen_t gen) const;
 
     // OWNER ONLY - expected(gen).  See alter_floor / alter_steps.
+    //
+    // PRECONDITION: 'gen' must be at or above the generation that
+    //  prune_alter_state_locked() last absorbed through.  Below that the steps
+    //  in (gen, pruned_watermark] have been folded into 'alter_floor' and
+    //  ERASED from 'alter_steps', so this returns a count that is too HIGH for
+    //  the historical generation and no longer describes what it waited for.
+    //
+    // The caller this matters for is the drain loop in check_triggers_locked,
+    //  which advances the watermark as it goes and then calls this for each
+    //  generation it drained.  It is correct ONLY because the prune is
+    //  deferred until after that loop - moving it earlier is not the tidy-up
+    //  it looks like.  See the note at the prune call site.
     int64_t expected_locked(gen_t gen) const;
 
     // OWNER ONLY - is every timestamp in this gate applied?  EXACT SET
@@ -1609,6 +1621,10 @@ namespace Realm {
 
     // owner only: has 'g' accounted for every arrival it is waiting for?
     bool generation_complete_locked(gen_t gen, const Generation &g) const;
+    // DEBUG_REALM only, called from the above: recompute 'child_sum' and
+    //  'ts_acc' from the maps they cache and abort on divergence.  See the
+    //  definition for the two CONDITIONS under which each invariant holds.
+    void audit_cached_sums_locked(gen_t gen, const Generation &g) const;
 
     // ---- NOTIFICATION_PROTOCOL helpers.  ALL of these require 'mutex' ------
 

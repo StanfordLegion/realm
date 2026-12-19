@@ -3940,9 +3940,69 @@ namespace Realm {
   //  legacy path's count-down.  The owner's accepted total is child_sum - the
   //  model's ownerAcc[g] - which the report handler maintains by REPLACING each
   //  child's previous contribution.
+  // DEBUG ONLY.  'child_sum' and 'ts_acc' are CACHES of a sum over a map, each
+  //  maintained incrementally at exactly one write site, and both are operands
+  //  of the trigger decision below.  A cache that runs HIGH makes the barrier
+  //  trigger BEFORE every arrival is in - the one outcome event.h promises can
+  //  never happen - and one that runs low hangs it.  Nothing else recomputes
+  //  either, so the invariant is checked here, at the point that depends on it.
+  //
+  // BOTH INVARIANTS ARE CONDITIONAL, and a flat recompute-and-compare would
+  //  fire falsely on a reduction barrier:
+  //   - 'child_sum' tracks sum(child_acc[*].total) only when NOT the
+  //     'legacy_fold' case (owner == me && redop_id != 0), which updates
+  //     child_acc and deliberately leaves child_sum alone, folding into
+  //     'unguarded_delta' instead (see the report handler).
+  //   - 'ts_acc' tracks sum of 'seen' over COUNTED ts_streams only when
+  //     redop_id == 0, because credit_arrivals_locked() routes to
+  //     'unguarded_delta' otherwise.
+  //  Both conditions are fixed for the life of a BarrierImpl.
+  void BarrierImpl::audit_cached_sums_locked(gen_t gen, const Generation &g) const
+  {
+    REALM_BARRIER_ASSERT_LOCKED();
+    const bool legacy_fold = (owner == Network::my_node_id) && (redop_id != 0);
+    if(!legacy_fold) {
+      int64_t sum = 0;
+      for(std::map<NodeID, Generation::ChildReport>::const_iterator it =
+              g.child_acc.begin();
+          it != g.child_acc.end(); ++it) {
+        sum += it->second.total;
+      }
+      if(sum != g.child_sum) {
+        log_barrier.fatal() << "barrier child_sum cache diverged: " << me << "/" << gen
+                            << " cached=" << g.child_sum << " recomputed=" << sum
+                            << " over " << g.child_acc.size() << " children"
+                            << " - the trigger test would fire "
+                            << ((g.child_sum > sum) ? "EARLY" : "LATE");
+        abort();
+      }
+    }
+    if(redop_id == 0) {
+      int64_t sum = 0;
+      for(std::map<Generation::TsStreamKey, Generation::TsStream>::const_iterator it =
+              g.ts_streams.begin();
+          it != g.ts_streams.end(); ++it) {
+        if(it->second.counted) {
+          sum += it->second.seen;
+        }
+      }
+      if(sum != g.ts_acc) {
+        log_barrier.fatal() << "barrier ts_acc cache diverged: " << me << "/" << gen
+                            << " cached=" << g.ts_acc << " recomputed=" << sum
+                            << " over " << g.ts_streams.size() << " streams"
+                            << " - the trigger test would fire "
+                            << ((g.ts_acc > sum) ? "EARLY" : "LATE");
+        abort();
+      }
+    }
+  }
+
   bool BarrierImpl::generation_complete_locked(gen_t gen, const Generation &g) const
   {
     REALM_BARRIER_ASSERT_LOCKED();
+#ifdef DEBUG_REALM
+    audit_cached_sums_locked(gen, g);
+#endif
     // expected(gen) is base_arrival_count until somebody alters the barrier,
     //  so both tests below are exactly what they were before stage C6 for a
     //  barrier nobody alters.
@@ -4231,6 +4291,18 @@ namespace Realm {
     // ARRIVAL_PROTOCOL section 8.8 - the alteration state a triggered
     //  generation put beyond reach is reclaimed here, while the watermark that
     //  makes it unreachable has just moved.
+    //
+    // ITS POSITION HERE, AFTER THE DRAIN LOOP, IS LOAD-BEARING - this is not a
+    //  statement that happens to sit at the end of the function.  Pruning
+    //  folds every step at or below 'trigger_gen' into 'alter_floor' and
+    //  erases it, after which expected_locked() is no longer exact for any
+    //  generation below 'trigger_gen' (see its declaration).  The drain loop
+    //  above calls expected_locked(it->first) for EACH generation it drains,
+    //  and when several drain in one critical section every one but the last
+    //  is below 'trigger_gen'.  Prune before the loop and those calls return
+    //  an inflated count: 'tree_arr' comes out too large, the gathered maps
+    //  never add up to it, and the gathering is discarded as incomplete - so
+    //  the barrier silently loses its plan instead of failing visibly.
     prune_alter_state_locked(trigger_gen);
 
     // R2-04 - BOUND THE LIVE PLAN'S LIFETIME.  A plan is checked against the
