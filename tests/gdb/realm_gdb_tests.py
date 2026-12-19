@@ -47,12 +47,31 @@ import re
 import sys
 import traceback
 
+import rgt_trace_trap
+
 try:
     import gdb
 except ImportError:  # imported by the driver, outside gdb
     gdb = None
 
 _U64 = (1 << 64) - 1
+
+# Commands that run the program on until it next stops for good, for which
+# `continue` past a stray single-step trap is what they would have done (see
+# Context._execute): the console's, and MI's (alone or with a console one).
+_RUNS_ON = re.compile(r"\s*(?:r|run|c|cont|continue|fg|signal\s+0)(?:\s|$)")
+_RUNS_ON_MI = re.compile(r'\s*(?:-exec-(?:continue|run)(?:\s|$)|-interpreter-exec\s+console\s+"'
+                         r'(?:r|run|c|cont|continue|fg|signal\s+0)(?:\s|"))')
+
+
+def _runs_on(cmd):
+    return cmd is not None and bool(_RUNS_ON.match(cmd) or _RUNS_ON_MI.match(cmd))
+
+
+def _continue_past(rec):
+    """Say, in the log, that the harness continues past stray single-step
+    trap `rec` (see rgt_trace_trap)."""
+    sys.stdout.write(rgt_trace_trap.note(rec))
 
 # Must match realm_gdb_test.h.
 NUM_CHAIN = 3
@@ -223,6 +242,7 @@ class Context(object):
         self.exit_codes = []
         self.exited = False
         self.last_stop = None
+        self.background = None  # (See recover_background.)
         self.stop_thread = None
         self.roles = {}
         gdb.events.exited.connect(self._on_exited)
@@ -282,15 +302,38 @@ class Context(object):
         """Run a gdb command, returning its output.  Any error fails the
         test."""
         try:
-            return _cli_text(gdb.execute(cmd, to_string=True))
+            return self._execute(cmd)
         except gdb.error as e:
             raise TestFailure("command {!r} failed: {}".format(cmd, e))
 
     def try_run(self, cmd):
         try:
-            return True, _cli_text(gdb.execute(cmd, to_string=True))
+            return True, self._execute(cmd)
         except gdb.error as e:
             return False, str(e)
+
+    def _execute(self, cmd):
+        """gdb.execute(cmd, to_string=True)'s output.  A command that runs
+        the program on (`run`, `continue`, `signal 0`) and ends at a stray
+        single-step trap (see rgt_trace_trap) is followed by `continue`,
+        which is what it would have done, saying so in the log; its output
+        is added.  (Other commands, `finish` and `next` say, would mean
+        something else from there: such a stop fails the test, saying what
+        it was.)"""
+        seq = rgt_trace_trap.mark()
+        out = _cli_text(gdb.execute(cmd, to_string=True))
+        # (In the background, the stop comes later: see recover_background.)
+        self.background = (seq, cmd) if _RUNS_ON.match(cmd) and \
+            cmd.rstrip().endswith("&") else None
+        if _RUNS_ON.match(cmd):
+            for _ in range(3):
+                rec = rgt_trace_trap.stray_since(seq)
+                if rec is None:
+                    break
+                _continue_past(rec)
+                seq = rgt_trace_trap.mark()
+                out += _cli_text(gdb.execute("continue", to_string=True))
+        return out
 
     def expect_error(self, cmd, pattern=None):
         """Run a command that must fail (cleanly) and return its message."""
@@ -749,13 +792,6 @@ class Context(object):
                    "continue_to_exit only makes sense for a live process")
         ok, out = self.try_run(cmd)
         sys.stdout.write(out if ok else ("error: " + out + "\n"))
-        for _ in range(3):
-            if self.exited or not _stray_rtld_trap():
-                break
-            sys.stdout.write("RGT: continuing past gdb's own trap in r_debug_state\n")
-            ok, more = self.try_run("continue")
-            sys.stdout.write(more if ok else ("error: " + more + "\n"))
-            out += more
         if not self.exited:
             where = ""
             if gdb.selected_inferior().pid != 0:
@@ -765,26 +801,57 @@ class Context(object):
         self.check_eq(self.exit_code, 0, "program exit code")
         return out
 
-    def wait_for_stop(self, seconds=60):
+    def recover_background(self):
+        """Before a test's next step: if the program ran on in the background
+        (`continue &`, see _execute) and is stopped at a stray single-step
+        trap, run it on again, as _execute does."""
+        if self.background is None:
+            return
+        seq, cmd = self.background
+        rec = rgt_trace_trap.stray_since(seq)
+        if rec is not None:
+            _continue_past(rec)
+            self.background = (rgt_trace_trap.mark(), cmd)
+            sys.stdout.write(_cli_text(gdb.execute(cmd, to_string=True)))
+
+    def wait_for_stop(self, resumed_by=None, seconds=60):
         """Generator: wait for the selected thread to stop again (yield after
-        each item)."""
+        each item), after command `resumed_by` (typed or MI: see
+        _continue_past_stray)."""
         import time
         deadline = time.time() + seconds
         while time.time() < deadline:
             thread = gdb.selected_thread()
             if thread is None or not thread.is_running():
+                self._continue_past_stray(resumed_by)
                 return
             time.sleep(0.1)
             yield
 
-    def wait_for_exit(self, seconds=120):
+    def wait_for_exit(self, resumed_by=None, seconds=120):
         """Generator: give gdb's event loop a chance to notice the program
-        exiting (yield after each item)."""
+        exiting (yield after each item), after command `resumed_by` (see
+        _continue_past_stray)."""
         import time
         deadline = time.time() + seconds
         while not self.exited and time.time() < deadline:
+            self._continue_past_stray(resumed_by)
             time.sleep(0.1)
             yield
+
+    def _continue_past_stray(self, resumed_by):
+        """After a resume the harness didn't run itself, with command
+        `resumed_by` (typed, or MI's): if that ran the program on (see
+        _execute), continue past the stray single-step trap the program is
+        stopped at, if it is."""
+        if not _runs_on(resumed_by):
+            return
+        for _ in range(3):
+            rec = rgt_trace_trap.stray_since(0)
+            if rec is None:
+                return
+            _continue_past(rec)
+            sys.stdout.write(_cli_text(gdb.execute("continue", to_string=True)))
 
     def mi_result(self):
         """(result class, rest) of the latest MI command a test typed, e.g.
@@ -910,6 +977,8 @@ class _Runner(object):
                 self.gen = self.info.func(self.ctx)
                 if self.gen is None or not hasattr(self.gen, "send"):
                     raise StopIteration
+            else:
+                self.ctx.recover_background()
             req = next(self.gen)
             if isinstance(req, Type):
                 typed = req
@@ -922,7 +991,7 @@ class _Runner(object):
             _out("SKIP {}".format(e))
         except TestFailure as e:
             self.done = True
-            _out("FAIL {}".format(e))
+            _out("FAIL {}{}".format(e, rgt_trace_trap.describe_last()))
             _out("FAIL at step {}".format(n))
         except Exception:
             self.done = True
@@ -992,6 +1061,7 @@ def start(name, config_json):
         atexit.register(_exit_handler, _protocol)
     info = TESTS[name]
     _out("BEGIN {} ({})".format(name, info.doc.splitlines()[0] if info.doc else ""))
+    rgt_trace_trap.install()
     _current = _Runner(info, config)
     _StepCommand()
 
@@ -2618,7 +2688,7 @@ def test_select_dropped_when_running(t):
             '-interpreter-exec console "signal 0"'
     yield typed(cmd)
     t.check_mi_result("running")
-    for _ in t.wait_for_stop():
+    for _ in t.wait_for_stop(cmd):
         yield
     t.expect_error("rt bt", "no parked user thread is selected")
     t.check_not_in("(selected", t.run("realm-thread"), "realm-thread list")
@@ -3173,7 +3243,7 @@ def test_plain_failed_execute_mi(t):
     t.select("chain0")
     t.expect_error("print rgt_nosuchvar", "No symbol")
     gdb.execute_mi("-exec-continue")
-    for _ in t.wait_for_exit():
+    for _ in t.wait_for_exit("-exec-continue"):
         yield
     t.check_exited("gdb.execute_mi('-exec-continue')")
 
@@ -3745,28 +3815,6 @@ def test_window_after_exit(t):
     for cmd in ("thread apply all bt", "realm-thread"):
         t.run_clean(cmd)
     t.check_in("no process", t.expect_error("realm-thread apply all bt"))
-
-
-def _stray_rtld_trap():
-    """Whether the program is stopped (FreeBSD) at a single-step trap
-    (TRAP_TRACE) in rtld's r_debug_state, gdb's own breakpoint for shared
-    library events, which gdb didn't take for the end of its own step over
-    that breakpoint.  FreeBSD's gdb 15.1 stopped there once in CI, as the
-    program exited and a thread's exit loaded libgcc_s (libthr's unwinder),
-    with no window open; realm-gdb steps no thread."""
-    import signal
-    trap_trace = 2  # (FreeBSD's TRAP_TRACE.)
-    if not sys.platform.startswith("freebsd"):
-        return False
-    try:
-        if gdb.selected_inferior().pid == 0:
-            return False
-        info = gdb.parse_and_eval("$_siginfo")
-        return (int(info["si_signo"]) == int(signal.SIGTRAP) and
-                int(info["si_code"]) == trap_trace and
-                gdb.newest_frame().name() == "r_debug_state")
-    except gdb.error:
-        return False
 
 
 def _signal_gdb_later(sig, delay):
@@ -7858,7 +7906,7 @@ def test_mi_resume(t):
     yield
     yield typed("-exec-continue")
     t.check_mi_result("running")
-    for _ in t.wait_for_exit():
+    for _ in t.wait_for_exit("-exec-continue"):
         yield
     t.check_exited("-exec-continue")
 
@@ -8115,6 +8163,123 @@ def test_running_in_background(t):
         time.sleep(0.1)
         yield
     t.run("set var realm_gdb_test_hold = 0")
+    t.continue_to_exit()
+
+
+@test(scenarios=("live",))
+def test_running_registry_unreadable(t):
+    """While the program runs in the background, a registry that can't be
+    read (on FreeBSD, where a running process's registers can't be, between
+    `continue &` and the end of gdb's step over the breakpoint: simulated
+    here, `info address` failing too) is said to be unreadable because the
+    program is running, not for want of debug information, and `thread
+    apply all bt` still ends with the section saying so; while an error that
+    says what it is whatever runs (librealm without debug information) is
+    reported as it is."""
+    t.run("set var realm_gdb_test_hold = 1")
+    t.run("continue &")
+    yield
+    main = sys.modules["__main__"]
+
+    def unreadable():
+        main._registry_error = "Couldn't get registers: Device busy."
+        return None
+    with t.patched("_registry_head", unreadable), \
+            t.patched("_registry_symbol", lambda: False):
+        listed = t.run("realm-thread")
+        error, applied = t.run_capturing("thread apply all bt")
+    _check_says_why(t, listed, "realm-thread list", "the program is running")
+    t.check_not_in("debug information", listed, "realm-thread list")
+    t.check(error is not None, "thread apply all bt didn't fail:\n" + applied)
+    _check_not_shown(t, applied, None, "the program is running")
+    t.check_not_in("debug information", applied, "thread apply all bt")
+
+    # (But an error that says what it is whatever runs is reported as it is:
+    # librealm without its debug information, here.)
+    def untyped():
+        main._registry_error = ("'Realm::user_thread_registry_head' has unknown type; "
+                                "cast it to its declared type")
+        return None
+    with t.patched("_registry_head", untyped), t.patched("_registry_symbol", lambda: True):
+        listed = t.run("realm-thread")
+    t.check_in("debug information may be missing", listed, "realm-thread list, no debug info")
+    t.check_not_in("the program is running", listed, "realm-thread list, no debug info")
+    yield
+    t.run("interrupt")
+    import time
+    deadline = time.time() + 30
+    while (any(th.is_running() for th in gdb.selected_inferior().threads())
+           and time.time() < deadline):
+        time.sleep(0.1)
+        yield
+    t.run("set var realm_gdb_test_hold = 0")
+    t.continue_to_exit()
+
+
+def _set_trace_flag(on):
+    """Set or clear the selected thread's trace flag (x86 eflags.TF)."""
+    v = int(gdb.parse_and_eval("$eflags")) & 0xffffffff
+    gdb.execute("set var $eflags = {:#x}".format(v | 0x100 if on else v & ~0x100))
+
+
+@test(scenarios=("live",),
+      variants=["recovered", "sequential", "after_stepi", "disabled", "flag_left"])
+def test_stray_trace_trap(t):
+    """The harness's own handling of stray single-step traps (rgt_trace_trap,
+    REALM_GDB.md "A stray single-step trap"): with the thread's trace flag
+    set before `continue` steps it over its breakpoint, it traps after that
+    instruction (the end of gdb's step) and again after the next; clearing
+    the flag at that second trap leaves what FreeBSD's kernel leaves when it
+    doesn't see DR6.BS, which the harness continues past, saying so (from a
+    breakpoint before a return, or before an ordinary instruction, or after
+    `stepi`s).  Not without RGT_STRAY_TRACE_TRAPS=1, and not with the flag
+    left set (it would trap after every instruction)."""
+    if "x86-64" not in gdb.selected_frame().architecture().name():
+        raise TestSkip("the trace flag is x86's")
+    if not rgt_trace_trap._state.get("details"):
+        raise TestSkip("this gdb's stop events don't say why it stopped (StopEvent.details)")
+    if t.variant == "disabled":
+        os.environ.pop("RGT_STRAY_TRACE_TRAPS", None)
+    else:
+        os.environ["RGT_STRAY_TRACE_TRAPS"] = "1"
+    if t.variant == "sequential":
+        # (realm_gdb_test_opaque's first instructions after its prologue are
+        # ordinary ones; it is called again after this, so ignore the rest.)
+        t.run("break realm_gdb_test_opaque")
+        num = max(b.number for b in gdb.breakpoints())
+        t.run("continue")
+        t.check_eq(t.frame_name(gdb.selected_frame()), "realm_gdb_test_opaque", "the stop")
+        t.run("ignore {} 1000000".format(num))
+    elif t.variant == "after_stepi":
+        # (Twice: one instruction past the first would be two past the
+        # breakpoint too.)
+        t.run("stepi")
+        t.run("stepi")
+        rec = rgt_trace_trap._state["last"]
+        t.check(rec is not None and rec.get("step_end") and not rec["absorb"],
+                "stepi's own stop taken for a stray trap: {}".format(rec))
+    _set_trace_flag(True)
+    if t.variant != "flag_left":
+        rgt_trace_trap.before_next_stop(lambda: _set_trace_flag(False))
+    yield
+    if t.variant in ("recovered", "sequential", "after_stepi"):
+        t.continue_to_exit()
+        rec = rgt_trace_trap._state["last"]
+        t.check(rec is not None and rec["absorb"], "no stray trap was continued past: {}".format(rec))
+        want = "one instruction past its step" if t.variant == "after_stepi" else \
+            "two instructions past the breakpoint"
+        t.check_in(want, rec["why"], "where the stray trap was")
+        return
+    try:
+        t.continue_to_exit()
+    except TestFailure:
+        pass
+    else:
+        t.fail("a stray trap was continued past")
+    words = rgt_trace_trap.describe_last()
+    t.check_in("only with RGT_STRAY_TRACE_TRAPS=1" if t.variant == "disabled" else
+               "trace flag is still set", words, "what the failure says")
+    _set_trace_flag(False)
     t.continue_to_exit()
 
 

@@ -268,6 +268,12 @@ class _X86_64Linux(_X86_64):
 
 class _X86_64FreeBSD(_X86_64):
     fallback_regs = _X86_64_GP_REGS + _X86_64_OTHER_REGS
+    # (No kernel_bits: FreeBSD's PT_GETREGS shows the live trace flag,
+    # eflags.TF, and PT_SETREGS sets it.  A step gdb began that a SIGINT cut
+    # short (see _stop_before_run) leaves it set, and putting the host's own
+    # eflags back clears it, as it must: left, the host would trap after its
+    # next instruction once resumed.  See REALM_GDB.md, "A stray single-step
+    # trap".)
 
     @staticmethod
     def matches():
@@ -510,6 +516,13 @@ def _registry_dropped():
         return False
 
 
+# What `realm-thread` says when it can't read the registry while the program
+# runs.
+_RUNNING_REGISTRY_WORDS = ("realm-thread: cannot read the Realm user thread registry while "
+                           "the program is running.  To list them, stop it ('interrupt') "
+                           "and rerun this command.")
+
+
 # What _check_selection and _no_registry_words say of that.
 _REGISTRY_DROPPED = ("gdb no longer has librealm's symbols, which 'nosharedlibrary' "
                      "drops ('sharedlibrary' reads them again)")
@@ -524,6 +537,15 @@ def _no_registry_words(no_realm=True):
         return "realm-thread: no user thread can be found: {}.".format(_REGISTRY_DROPPED)
     if _registry_error is None:
         return None
+    if _selected_thread_running() and not _registry_error.startswith("No symbol") and \
+            "unknown type" not in _registry_error:
+        # (Neither missing debug information, nor no symbols, nor no Realm,
+        # which say so whatever runs: a running program can't always be
+        # read.  On FreeBSD neither its registers nor its memory can be, and
+        # between `continue &` and the end of gdb's step over the breakpoint
+        # it started at, the threads gdb hasn't resumed yet have frames gdb
+        # tries to read, `info address` too.  See live.running_in_background.)
+        return _RUNNING_REGISTRY_WORDS
     if _registry_error.startswith('No symbol "') or not _registry_symbol():
         if not no_realm:
             return None
@@ -535,6 +557,17 @@ def _no_registry_words(no_realm=True):
             "librealm's debug information may be missing (gdb's --readnever, or a "
             "librealm built without it).".format(
                 re.sub(r'\.?\s+Use the "file" command\.?$', "", _registry_error.rstrip("."))))
+
+
+def _selected_thread_running():
+    """Whether the selected thread is running, as gdb shows it (in all-stop
+    mode, every thread from a resume until the stop is reported)."""
+    try:
+        thread = _selected_thread()
+        return thread is not None and thread.is_valid() and thread.is_running()
+    except Exception:
+        _debug_exc()
+        return False
 
 
 def _registry_symbol():
@@ -8303,9 +8336,7 @@ class RealmThread(gdb.Command):
                                    else "realm-thread: cannot read the Realm user thread "
                                    "registry: {}".format(e))
             else:
-                print("realm-thread: cannot read the Realm user thread registry while "
-                      "the program is running.  To list them, stop it ('interrupt') "
-                      "and rerun this command.")
+                print(_RUNNING_REGISTRY_WORDS)
         else:
             if not rows:
                 print(_no_registry_words() or

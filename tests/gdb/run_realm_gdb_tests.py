@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright 2025 Stanford University, NVIDIA Corporation
+# Copyright 2026 Stanford University, NVIDIA Corporation
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -52,6 +52,13 @@ import tty
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+
+# A gdb command that has gdb classify every stop as a stray single-step trap
+# or not (see rgt_trace_trap), for the drivers that run gdb's commands
+# themselves.
+STRAY_TRAPS_CMD = ("python import sys; sys.dont_write_bytecode = True; "
+                   "sys.path.insert(0, {!r}); import rgt_trace_trap; "
+                   "rgt_trace_trap.install()".format(HERE))
 sys.dont_write_bytecode = True  # keep the source tree clean
 import realm_gdb_tests  # noqa: E402
 
@@ -417,9 +424,13 @@ def make_gcore(args, core):
     tmp = os.path.dirname(core)
     cmd = [args.gdb, "-nx", "-nh", "-q", "-batch",
            "-iex", "set auto-load python-scripts off",
+           "-iex", STRAY_TRAPS_CMD,
            "-ex", "break realm_gdb_test_stop",
            # (`run ARGS` replaces the arguments, so give them again.)
            "-ex", "run {} < /dev/null".format(" ".join(program_args() + ["-mode", "stop"])),
+           # (A core file of a stray single-step trap would fail every core
+           # test: see rgt_trace_trap.)
+           "-ex", "python rgt_trace_trap.continue_past()",
            "-ex", "gcore " + core,
            "-ex", "kill",
            "--args", args.program] + program_args() + ["-mode", "stop"]
@@ -765,7 +776,7 @@ def dap_test(args):
     if "Error" in probe or "Traceback" in probe:
         print("SKIP: this gdb has no DAP")
         return SKIP
-    dap = _Dap(gdb_base_cmd(args) + ["-i=dap"], args.timeout)
+    dap = _Dap(gdb_base_cmd(args) + ["-iex", STRAY_TRAPS_CMD, "-i=dap"], args.timeout)
     failures = []
 
     def check(ok, what):
@@ -790,7 +801,17 @@ def dap_test(args):
         # configuration is done, and answer accordingly.)
         dap.send("launch", program=args.program, args=program_args() + ["-mode", "stop"])
         dap.send("configurationDone")
-        thread = dap.wait(lambda m: m.get("event") == "stopped", "a stop")["body"]["threadId"]
+        stop = dap.wait(lambda m: m.get("event") == "stopped", "a stop")["body"]
+        for _ in range(3):
+            # (Continued past if a stray single-step trap: see rgt_trace_trap.)
+            said = dap.repl("python import rgt_trace_trap as r; rec = r.stray_since(0); "
+                            "print('RGT-STRAY ' + r.note(rec) if rec else 'RGT-NO-STRAY')")
+            if not re.search(r"^RGT-STRAY ", said, re.M):
+                break
+            print(said.strip())
+            dap.request("continue", threadId=stop["threadId"])
+            stop = dap.wait(lambda m: m.get("event") == "stopped", "a stop")["body"]
+        thread = stop["threadId"]
         own = dap.stack(thread)
         probe_task = [f for f in own if f["name"] == "probe_task"]
         own_vars = variables(probe_task[0]) if probe_task else []

@@ -733,6 +733,17 @@ jobs:
           .github/workflows/freebsd-vm.sh run 'gdb --version | head -n 1'
           .github/workflows/freebsd-vm.sh run "gdb -nx -batch -ex 'python import sys; print(\"Python \" + sys.version)'"
 
+      # How often a single step leaves its trace flag set in this VM, and on
+      # which CPU (see REALM_GDB.md, "A stray single-step trap").  For the
+      # record only: the gdb tests continue past such traps (below).
+      - name: Check single-stepping
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          .github/workflows/freebsd-vm.sh run 'sysctl -n hw.model'
+          .github/workflows/freebsd-vm.sh run 'cc -O2 -o /root/freebsd_step_check /root/realm/tests/gdb/freebsd_step_check.c -lpthread && /root/freebsd_step_check 2000000 3'
+
       - name: Configure
         run: >
           .github/workflows/freebsd-vm.sh run
@@ -750,7 +761,8 @@ jobs:
       - name: Run Tests
         run: >
           .github/workflows/freebsd-vm.sh run
-          'ctest --test-dir /root/build
+          'env RGT_STRAY_TRACE_TRAPS=1
+          ctest --test-dir /root/build
           --label-regex gdb
           --no-tests=error
           --output-junit /root/test-results.xml
