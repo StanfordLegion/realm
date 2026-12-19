@@ -1,4 +1,4 @@
-# Copyright 2025 Stanford University, NVIDIA Corporation, Los Alamos National Laboratory
+# Copyright 2026 Stanford University, NVIDIA Corporation, Los Alamos National Laboratory
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -146,12 +146,12 @@ set_property(
 )
 
 option(REALM_ENABLE_INSTALL "Enable installation support" ${PROJECT_IS_TOP_LEVEL})
-option(REALM_BUILD_TESTS "Build tests" ${PROJECT_IS_TOPLEVEL})
-option(REALM_BUILD_EXAMPLES "Build examples" ${PROJECT_IS_TOPLEVEL})
-option(REALM_BUILD_BENCHMARKS "Build benchmarks" ${PROJECT_IS_TOPLEVEL})
-option(REALM_BUILD_TUTORIALS "Build tutorials" ${PROJECT_IS_TOPLEVEL})
+option(REALM_BUILD_TESTS "Build tests" ${PROJECT_IS_TOP_LEVEL})
+option(REALM_BUILD_EXAMPLES "Build examples" ${PROJECT_IS_TOP_LEVEL})
+option(REALM_BUILD_BENCHMARKS "Build benchmarks" ${PROJECT_IS_TOP_LEVEL})
+option(REALM_BUILD_TUTORIALS "Build tutorials" ${PROJECT_IS_TOP_LEVEL})
 if(Doxygen_FOUND)
-  option(REALM_BUILD_DOCS "Build documentation" ${PROJECT_IS_TOPLEVEL})
+  option(REALM_BUILD_DOCS "Build documentation" ${PROJECT_IS_TOP_LEVEL})
 else()
   option(REALM_BUILD_DOCS "Build documentation" OFF)
 endif()
