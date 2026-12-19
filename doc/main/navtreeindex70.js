@@ -1,5 +1,9 @@
 var NAVTREEINDEX70 =
 {
+"structRealm_1_1Cuda_1_1AffineCopyInfo.html#a03f5bd0f0920427a4144876d16048fb8":[2,0,3,1,46,0],
+"structRealm_1_1Cuda_1_1AffineCopyInfo.html#af7e60ecbacfd78526175417653ce5327":[1,0,3,5,46,1],
+"structRealm_1_1Cuda_1_1AffineCopyInfo.html#af7e60ecbacfd78526175417653ce5327":[2,0,3,1,46,1],
+"structRealm_1_1Cuda_1_1AffineCopyPair.html":[1,0,3,5,42],
 "structRealm_1_1Cuda_1_1AffineCopyPair.html":[2,0,3,1,42],
 "structRealm_1_1Cuda_1_1AffineCopyPair.html#a2efb859c8367076981b1a006035128ba":[1,0,3,5,42,3],
 "structRealm_1_1Cuda_1_1AffineCopyPair.html#a2efb859c8367076981b1a006035128ba":[2,0,3,1,42,3],
@@ -245,9 +249,5 @@ var NAVTREEINDEX70 =
 "structRealm_1_1Cuda_1_1GPU_1_1GPUReductionOpEntry.html#a21c022362af68613612493cb66b0f654":[2,0,3,1,9,3,11],
 "structRealm_1_1Cuda_1_1GPU_1_1GPUReductionOpEntry.html#a4b27673561e5ea4ea81b6b94a51766e9":[1,0,3,5,9,3,8],
 "structRealm_1_1Cuda_1_1GPU_1_1GPUReductionOpEntry.html#a4b27673561e5ea4ea81b6b94a51766e9":[2,0,3,1,9,3,8],
-"structRealm_1_1Cuda_1_1GPU_1_1GPUReductionOpEntry.html#a53fe6925708a23604795b2b62e7c2b25":[1,0,3,5,9,3,1],
-"structRealm_1_1Cuda_1_1GPU_1_1GPUReductionOpEntry.html#a53fe6925708a23604795b2b62e7c2b25":[2,0,3,1,9,3,1],
-"structRealm_1_1Cuda_1_1GPU_1_1GPUReductionOpEntry.html#a67481ae0b09099d01af9da09987796b0":[1,0,3,5,9,3,2],
-"structRealm_1_1Cuda_1_1GPU_1_1GPUReductionOpEntry.html#a67481ae0b09099d01af9da09987796b0":[2,0,3,1,9,3,2],
-"structRealm_1_1Cuda_1_1GPU_1_1GPUReductionOpEntry.html#a6cc9cf7f41caa5ee1ea33600caba41c5":[1,0,3,5,9,3,3]
+"structRealm_1_1Cuda_1_1GPU_1_1GPUReductionOpEntry.html#a53fe6925708a23604795b2b62e7c2b25":[1,0,3,5,9,3,1]
 };

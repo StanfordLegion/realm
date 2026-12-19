@@ -1,5 +1,9 @@
 var NAVTREEINDEX27 =
 {
+"classRealm_1_1Hip_1_1GPUChannel.html#a2c5b8113580e9f6fd8f622e1bea00879":[1,0,3,12,28,4],
+"classRealm_1_1Hip_1_1GPUChannel.html#a2c5b8113580e9f6fd8f622e1bea00879":[2,0,3,5,28,4],
+"classRealm_1_1Hip_1_1GPUChannel.html#a6de3ff78ca5aff90a07549f008f2d2c9":[1,0,3,12,28,0],
+"classRealm_1_1Hip_1_1GPUChannel.html#a6de3ff78ca5aff90a07549f008f2d2c9":[2,0,3,5,28,0],
 "classRealm_1_1Hip_1_1GPUChannel.html#a7882fccfdf7895ad633a3bb14d1f6327":[1,0,3,12,28,3],
 "classRealm_1_1Hip_1_1GPUChannel.html#a7882fccfdf7895ad633a3bb14d1f6327":[2,0,3,5,28,3],
 "classRealm_1_1Hip_1_1GPUChannel.html#ade469053730f38592b32f87f0f5664f4":[1,0,3,12,28,2],
@@ -245,9 +249,5 @@ var NAVTREEINDEX27 =
 "classRealm_1_1Hip_1_1GPUProcessor.html#ae7d9dfea2076d1dd92c7505cdc08a21c":[1,0,3,12,11,17],
 "classRealm_1_1Hip_1_1GPUProcessor.html#ae7d9dfea2076d1dd92c7505cdc08a21c":[2,0,3,5,11,17],
 "classRealm_1_1Hip_1_1GPUProcessor.html#af432a4bc131ca5cd7397f71df3fe0b81":[1,0,3,12,11,14],
-"classRealm_1_1Hip_1_1GPUProcessor.html#af432a4bc131ca5cd7397f71df3fe0b81":[2,0,3,5,11,14],
-"classRealm_1_1Hip_1_1GPUReplHeapListener.html":[1,0,3,12,37],
-"classRealm_1_1Hip_1_1GPUReplHeapListener.html":[2,0,3,5,37],
-"classRealm_1_1Hip_1_1GPUReplHeapListener.html#a2b93fb2f16b7b5024c04eefb16b44fb7":[1,0,3,12,37,2],
-"classRealm_1_1Hip_1_1GPUReplHeapListener.html#a2b93fb2f16b7b5024c04eefb16b44fb7":[2,0,3,5,37,2]
+"classRealm_1_1Hip_1_1GPUProcessor.html#af432a4bc131ca5cd7397f71df3fe0b81":[2,0,3,5,11,14]
 };

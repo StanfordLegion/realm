@@ -1,5 +1,7 @@
 var NAVTREEINDEX17 =
 {
+"classRealm_1_1Cuda_1_1GPUEventPool.html#a89670e7bd7c7a9a6162519d19d8c8da3":[1,0,3,5,7,4],
+"classRealm_1_1Cuda_1_1GPUEventPool.html#a89670e7bd7c7a9a6162519d19d8c8da3":[2,0,3,1,7,4],
 "classRealm_1_1Cuda_1_1GPUEventPool.html#a8aa388406174e15c4660e3a1462c83e1":[1,0,3,5,7,5],
 "classRealm_1_1Cuda_1_1GPUEventPool.html#a8aa388406174e15c4660e3a1462c83e1":[2,0,3,1,7,5],
 "classRealm_1_1Cuda_1_1GPUEventPool.html#a8cb797e1fdce5143a6cb12ad60637da8":[1,0,3,5,7,0],
@@ -247,7 +249,5 @@ var NAVTREEINDEX17 =
 "classRealm_1_1Cuda_1_1GPUTransferCompletion.html#aeb77bf7c77e1d770ea5277ba148cea37":[1,0,3,5,20,3],
 "classRealm_1_1Cuda_1_1GPUTransferCompletion.html#aeb77bf7c77e1d770ea5277ba148cea37":[2,0,3,1,20,3],
 "classRealm_1_1Cuda_1_1GPUWorkFence.html":[1,0,3,5,3],
-"classRealm_1_1Cuda_1_1GPUWorkFence.html":[2,0,3,1,3],
-"classRealm_1_1Cuda_1_1GPUWorkFence.html#a02aefbd786ff29cde1dccbc5df23d2d7":[1,0,3,5,3,7],
-"classRealm_1_1Cuda_1_1GPUWorkFence.html#a02aefbd786ff29cde1dccbc5df23d2d7":[2,0,3,1,3,7]
+"classRealm_1_1Cuda_1_1GPUWorkFence.html":[2,0,3,1,3]
 };

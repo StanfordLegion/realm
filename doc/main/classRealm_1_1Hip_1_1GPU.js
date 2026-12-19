@@ -27,6 +27,7 @@ var classRealm_1_1Hip_1_1GPU =
     [ "load_hip_module", "classRealm_1_1Hip_1_1GPU.html#a489318f4622a75b2dfb0c9f33a06ce7a", null ],
     [ "pop_context", "classRealm_1_1Hip_1_1GPU.html#a7ed00ad93a279cb16145d9ccd979f839", null ],
     [ "push_context", "classRealm_1_1Hip_1_1GPU.html#a9ca1dffa6fab692e1ce3275052503a5c", null ],
+    [ "transpose_kernel_fits", "classRealm_1_1Hip_1_1GPU.html#a3000e096c5d25c0a515901da834d2366", null ],
     [ "batch_affine_fill_kernels", "classRealm_1_1Hip_1_1GPU.html#a578ff4d34fd2feb71cf432bfe331a2a8", null ],
     [ "batch_affine_host_kernels", "classRealm_1_1Hip_1_1GPU.html#aecd6e84a3218ac66b445f9586c2d54cc", null ],
     [ "batch_affine_kernels", "classRealm_1_1Hip_1_1GPU.html#ac4d58a9173cc0888f529a314a48e3014", null ],

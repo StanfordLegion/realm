@@ -1,5 +1,9 @@
 var NAVTREEINDEX52 =
 {
+"classRealm_1_1SparsityMapImplWrapper.html#a78801b16b2a4f3f0643718e9ec0791fb":[1,0,3,124,6],
+"classRealm_1_1SparsityMapImplWrapper.html#a78801b16b2a4f3f0643718e9ec0791fb":[2,0,3,113,6],
+"classRealm_1_1SparsityMapImplWrapper.html#a7e8b31df0e8ec826644d9a86a05d9794":[1,0,3,124,9],
+"classRealm_1_1SparsityMapImplWrapper.html#a7e8b31df0e8ec826644d9a86a05d9794":[2,0,3,113,9],
 "classRealm_1_1SparsityMapImplWrapper.html#a81666ad283ff646239b872e6acaf6031":[1,0,3,124,11],
 "classRealm_1_1SparsityMapImplWrapper.html#a81666ad283ff646239b872e6acaf6031":[2,0,3,113,11],
 "classRealm_1_1SparsityMapImplWrapper.html#a9301cd9ebdc62cc3d1d1cdcafed0bb74":[1,0,3,124,19],
@@ -245,9 +249,5 @@ var NAVTREEINDEX52 =
 "classRealm_1_1SubgraphImpl.html":[1,0,3,358],
 "classRealm_1_1SubgraphImpl.html":[2,0,3,347],
 "classRealm_1_1SubgraphImpl.html#a20d33a5e19f493d75734b5bdb25ce193":[1,0,3,358,10],
-"classRealm_1_1SubgraphImpl.html#a20d33a5e19f493d75734b5bdb25ce193":[2,0,3,347,10],
-"classRealm_1_1SubgraphImpl.html#a409c79ad6219772d0b8ed79c71bdf349":[1,0,3,358,7],
-"classRealm_1_1SubgraphImpl.html#a409c79ad6219772d0b8ed79c71bdf349":[2,0,3,347,7],
-"classRealm_1_1SubgraphImpl.html#a48135ff2c6f465999f6794320f30e6d2":[1,0,3,358,5],
-"classRealm_1_1SubgraphImpl.html#a48135ff2c6f465999f6794320f30e6d2":[2,0,3,347,5]
+"classRealm_1_1SubgraphImpl.html#a20d33a5e19f493d75734b5bdb25ce193":[2,0,3,347,10]
 };

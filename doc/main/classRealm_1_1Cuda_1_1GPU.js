@@ -31,6 +31,7 @@ var classRealm_1_1Cuda_1_1GPU =
     [ "pop_context", "classRealm_1_1Cuda_1_1GPU.html#a07ff4287d5cd97ce7c658ec69512b113", null ],
     [ "push_context", "classRealm_1_1Cuda_1_1GPU.html#a79044b0584f9796999973ad261fb7fe5", null ],
     [ "register_reduction", "classRealm_1_1Cuda_1_1GPU.html#aa3bd1d648df707f607ba6ad995eaf765", null ],
+    [ "transpose_kernel_fits", "classRealm_1_1Cuda_1_1GPU.html#a3fa83f018b5ea8f9deac95911ac7cba6", null ],
     [ "alloc_mutex", "classRealm_1_1Cuda_1_1GPU.html#a4c9b2e9dd8e15c915f6af9a10e4a74a7", null ],
     [ "allocations", "classRealm_1_1Cuda_1_1GPU.html#a772aaa1bb76a8a128dc4b2e5a23c537a", null ],
     [ "batch_affine_kernels", "classRealm_1_1Cuda_1_1GPU.html#a31e95b5a6c632c8bc6f09e79aaf4af2d", null ],

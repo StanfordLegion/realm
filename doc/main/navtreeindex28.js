@@ -1,5 +1,9 @@
 var NAVTREEINDEX28 =
 {
+"classRealm_1_1Hip_1_1GPUReplHeapListener.html":[1,0,3,12,37],
+"classRealm_1_1Hip_1_1GPUReplHeapListener.html":[2,0,3,5,37],
+"classRealm_1_1Hip_1_1GPUReplHeapListener.html#a2b93fb2f16b7b5024c04eefb16b44fb7":[1,0,3,12,37,2],
+"classRealm_1_1Hip_1_1GPUReplHeapListener.html#a2b93fb2f16b7b5024c04eefb16b44fb7":[2,0,3,5,37,2],
 "classRealm_1_1Hip_1_1GPUReplHeapListener.html#a50661849b4202328c6d951c6443c8b57":[1,0,3,12,37,1],
 "classRealm_1_1Hip_1_1GPUReplHeapListener.html#a50661849b4202328c6d951c6443c8b57":[2,0,3,5,37,1],
 "classRealm_1_1Hip_1_1GPUReplHeapListener.html#aaa035a8b969cf4c8da3f650d4cff1aa0":[1,0,3,12,37,0],
@@ -245,9 +249,5 @@ var NAVTREEINDEX28 =
 "classRealm_1_1Hip_1_1GPUreduceXferDes.html#ab99f3162e105257d7c746f0018aa3e9e":[1,0,3,12,31,1],
 "classRealm_1_1Hip_1_1GPUreduceXferDes.html#ab99f3162e105257d7c746f0018aa3e9e":[2,0,3,5,31,1],
 "classRealm_1_1Hip_1_1GPUreduceXferDes.html#ad2c3efa45e541bfa3e9773661b011eb6":[1,0,3,12,31,7],
-"classRealm_1_1Hip_1_1GPUreduceXferDes.html#ad2c3efa45e541bfa3e9773661b011eb6":[2,0,3,5,31,7],
-"classRealm_1_1Hip_1_1GPUreduceXferDes.html#afff893cdffbe1b874e332d617fefb769":[1,0,3,12,31,12],
-"classRealm_1_1Hip_1_1GPUreduceXferDes.html#afff893cdffbe1b874e332d617fefb769":[2,0,3,5,31,12],
-"classRealm_1_1Hip_1_1HipDeviceMemoryInfo.html":[1,0,3,12,12],
-"classRealm_1_1Hip_1_1HipDeviceMemoryInfo.html":[2,0,3,5,12]
+"classRealm_1_1Hip_1_1GPUreduceXferDes.html#ad2c3efa45e541bfa3e9773661b011eb6":[2,0,3,5,31,7]
 };

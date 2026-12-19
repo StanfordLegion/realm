@@ -1,5 +1,9 @@
 var NAVTREEINDEX34 =
 {
+"classRealm_1_1LocalManagedMemory.html#ada5637044c0146189833e81bb97bb565":[1,0,3,244,7],
+"classRealm_1_1LocalManagedMemory.html#ada5637044c0146189833e81bb97bb565":[2,0,3,233,7],
+"classRealm_1_1LocalManagedMemory.html#add03f8500df2de467bb4f032f9e27658":[1,0,3,244,15],
+"classRealm_1_1LocalManagedMemory.html#add03f8500df2de467bb4f032f9e27658":[2,0,3,233,15],
 "classRealm_1_1LocalManagedMemory.html#adfdabcd7e82d8846996abaf4316d7d16":[1,0,3,244,18],
 "classRealm_1_1LocalManagedMemory.html#adfdabcd7e82d8846996abaf4316d7d16":[2,0,3,233,18],
 "classRealm_1_1LocalManagedMemory.html#aec90446ab15f751bd7c53e70fbcbb5ee":[1,0,3,244,17],
@@ -245,9 +249,5 @@ var NAVTREEINDEX34 =
 "classRealm_1_1Logger.html#ac07760fe7328e78f7aaa0e5485c093b1":[1,0,3,219,29],
 "classRealm_1_1Logger.html#ac07760fe7328e78f7aaa0e5485c093b1":[2,0,3,208,29],
 "classRealm_1_1Logger.html#ac2dba3bddeaefe3b543a33b40aa37b51":[1,0,3,219,16],
-"classRealm_1_1Logger.html#ac2dba3bddeaefe3b543a33b40aa37b51":[2,0,3,208,16],
-"classRealm_1_1Logger.html#acb168bc0fa28ad5d0d55d06c5448a0ef":[1,0,3,219,18],
-"classRealm_1_1Logger.html#acb168bc0fa28ad5d0d55d06c5448a0ef":[2,0,3,208,18],
-"classRealm_1_1Logger.html#ad5676a603133805d41c99b851bd05251":[1,0,3,219,20],
-"classRealm_1_1Logger.html#ad5676a603133805d41c99b851bd05251":[2,0,3,208,20]
+"classRealm_1_1Logger.html#ac2dba3bddeaefe3b543a33b40aa37b51":[2,0,3,208,16]
 };

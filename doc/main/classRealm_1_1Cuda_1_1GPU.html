@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.9.1+0ba28548</button>
+     <button class="dropbtn">Version 26.12.0+a1030f5f</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -175,6 +175,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:aaffdf2a60daa75d8cca1346f9bebecb7" id="r_aaffdf2a60daa75d8cca1346f9bebecb7"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aaffdf2a60daa75d8cca1346f9bebecb7">launch_batch_affine_fill_kernel</a> (void *fill_info, size_t dim, size_t elemSize, size_t volume, <a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *stream)</td></tr>
 <tr class="memitem:a56a931291d6404db6d34b24b4bd47376" id="r_a56a931291d6404db6d34b24b4bd47376"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a56a931291d6404db6d34b24b4bd47376">launch_batch_affine_kernel</a> (void *copy_info, size_t dim, size_t elemSize, size_t volume, bool multifield_optimized, <a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *stream, uint64_t max_blocks)</td></tr>
 <tr class="memitem:a0c27c69b930e9470de0297c598c5fad5" id="r_a0c27c69b930e9470de0297c598c5fad5"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0c27c69b930e9470de0297c598c5fad5">launch_transpose_kernel</a> (<a class="el" href="structRealm_1_1Cuda_1_1MemcpyTransposeInfo.html">MemcpyTransposeInfo</a>&lt; size_t &gt; &amp;copy_info, size_t elemSize, <a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *stream)</td></tr>
+<tr class="memitem:a3fa83f018b5ea8f9deac95911ac7cba6" id="r_a3fa83f018b5ea8f9deac95911ac7cba6"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3fa83f018b5ea8f9deac95911ac7cba6">transpose_kernel_fits</a> (size_t row_bytes, size_t elem_size) const</td></tr>
 <tr class="memitem:a86401309baa87373f932d0ba11c6972a" id="r_a86401309baa87373f932d0ba11c6972a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a86401309baa87373f932d0ba11c6972a">launch_indirect_copy_kernel</a> (void *copy_info, size_t dim, size_t addr_size, size_t field_size, size_t volume, <a class="el" href="classRealm_1_1Cuda_1_1GPUStream.html">GPUStream</a> *stream)</td></tr>
 <tr class="memitem:adb1a7b0c3e96590ea8f9a7adacf962b6" id="r_adb1a7b0c3e96590ea8f9a7adacf962b6"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adb1a7b0c3e96590ea8f9a7adacf962b6">is_accessible_host_mem</a> (const <a class="el" href="classRealm_1_1MemoryImpl.html">MemoryImpl</a> *mem) const</td></tr>
 <tr class="memitem:afba538603cb5b33ebd45f123ecd43acc" id="r_afba538603cb5b33ebd45f123ecd43acc"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afba538603cb5b33ebd45f123ecd43acc">is_accessible_gpu_mem</a> (const <a class="el" href="classRealm_1_1MemoryImpl.html">MemoryImpl</a> *mem) const</td></tr>
@@ -867,6 +868,27 @@ Protected Member Functions</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">CUfunction</td>          <td class="paramname"><span class="paramname"><em>fold_nonexcl_transpose</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a3fa83f018b5ea8f9deac95911ac7cba6" name="a3fa83f018b5ea8f9deac95911ac7cba6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3fa83f018b5ea8f9deac95911ac7cba6">&#9670;&#160;</a></span>transpose_kernel_fits()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool Realm::Cuda::GPU::transpose_kernel_fits </td>
+          <td>(</td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>row_bytes</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>elem_size</em></span>&#160;) const</td>
         </tr>
       </table>
 </div><div class="memdoc">

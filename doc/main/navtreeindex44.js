@@ -1,5 +1,9 @@
 var NAVTREEINDEX44 =
 {
+"classRealm_1_1ProcessorGroupImpl.html#a41321b2944a4f57c64736d17e6edcfba":[1,0,3,306,12],
+"classRealm_1_1ProcessorGroupImpl.html#a41321b2944a4f57c64736d17e6edcfba":[2,0,3,295,12],
+"classRealm_1_1ProcessorGroupImpl.html#a422fd2be8810b8cf8909ffaf095ae8f6":[1,0,3,306,8],
+"classRealm_1_1ProcessorGroupImpl.html#a422fd2be8810b8cf8909ffaf095ae8f6":[2,0,3,295,8],
 "classRealm_1_1ProcessorGroupImpl.html#a436882bbc988e1e625333018786d50d2":[1,0,3,306,20],
 "classRealm_1_1ProcessorGroupImpl.html#a436882bbc988e1e625333018786d50d2":[2,0,3,295,20],
 "classRealm_1_1ProcessorGroupImpl.html#a51d6d7c7094b6b17a2dbdad8e1176ce1":[1,0,3,306,1],
@@ -245,9 +249,5 @@ var NAVTREEINDEX44 =
 "classRealm_1_1ProfilingGauges_1_1AbsoluteGauge.html#afd20f2857e5ceb8c482a83fda8119fa3":[1,0,3,23,1,2],
 "classRealm_1_1ProfilingGauges_1_1AbsoluteGauge.html#afd20f2857e5ceb8c482a83fda8119fa3":[2,0,3,13,1,2],
 "classRealm_1_1ProfilingGauges_1_1AbsoluteGauge.html#aff8c9f8ccd779d5497d8755ff72a58b4":[1,0,3,23,1,4],
-"classRealm_1_1ProfilingGauges_1_1AbsoluteGauge.html#aff8c9f8ccd779d5497d8755ff72a58b4":[2,0,3,13,1,4],
-"classRealm_1_1ProfilingGauges_1_1AbsoluteRangeGauge.html":[1,0,3,23,2],
-"classRealm_1_1ProfilingGauges_1_1AbsoluteRangeGauge.html":[2,0,3,13,2],
-"classRealm_1_1ProfilingGauges_1_1AbsoluteRangeGauge.html#a39dc542262cd92cba7d3e9d357224578":[1,0,3,23,2,1],
-"classRealm_1_1ProfilingGauges_1_1AbsoluteRangeGauge.html#a39dc542262cd92cba7d3e9d357224578":[2,0,3,13,2,1]
+"classRealm_1_1ProfilingGauges_1_1AbsoluteGauge.html#aff8c9f8ccd779d5497d8755ff72a58b4":[2,0,3,13,1,4]
 };
