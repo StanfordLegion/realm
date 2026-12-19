@@ -235,11 +235,15 @@ void REALM_FNPTR remote_alter_worker_task(const void *args, size_t arglen,
   VERIFY_REALM(realm_event_wait(runtime, a->barrier.id, REALM_WAIT_INFINITE, &poisoned));
   VERIFY(poisoned == 0);
 
-  // Gen 2 uses the base arrival count of 2 (1 from owner, 1 from this worker).
+  // Gen 2 goes back to 2 (1 from owner, 1 from this worker) - BUT NOT BY
+  //  ITSELF.  The +1 above is persistent, so the raiser cancels it with a
+  //  matching -1; lowering needs no reserved arrival of its own.
   realm_barrier_t b2 = REALM_NO_BARRIER;
   VERIFY_REALM(realm_barrier_advance(runtime, b1_raised, &b2));
   VERIFY(b2.timestamp == 0ULL);
-  VERIFY_REALM(realm_barrier_arrive(runtime, b2, 1, REALM_NO_EVENT, nullptr, 0));
+  realm_barrier_t b2_lowered = REALM_NO_BARRIER;
+  VERIFY_REALM(realm_barrier_alter_arrival_count(runtime, b2, -1, &b2_lowered));
+  VERIFY_REALM(realm_barrier_arrive(runtime, b2_lowered, 1, REALM_NO_EVENT, nullptr, 0));
   VERIFY_REALM(realm_event_wait(runtime, b2.id, REALM_WAIT_INFINITE, &poisoned));
   VERIFY(poisoned == 0);
 }
@@ -278,7 +282,7 @@ static void test_multi_phase_plain_barrier(realm_runtime_t runtime,
   int poisoned = 1;
   VERIFY_REALM(realm_event_wait(runtime, all_done, REALM_WAIT_INFINITE, &poisoned));
   VERIFY(poisoned == 0);
-  VERIFY_REALM(realm_barrier_destroy(runtime, b));
+  VERIFY_REALM(realm_barrier_destroy(runtime, b, NULL));
   log_app.info("test_multi_phase_plain_barrier PASSED");
 }
 
@@ -334,8 +338,8 @@ static void test_deferred_arrive_timedwait_and_merge(realm_runtime_t runtime,
   VERIFY_REALM(realm_event_wait(runtime, merged, REALM_WAIT_INFINITE, &poisoned));
   VERIFY(poisoned == 0);
 
-  VERIFY_REALM(realm_barrier_destroy(runtime, b1));
-  VERIFY_REALM(realm_barrier_destroy(runtime, b2));
+  VERIFY_REALM(realm_barrier_destroy(runtime, b1, NULL));
+  VERIFY_REALM(realm_barrier_destroy(runtime, b2, NULL));
   log_app.info("test_deferred_arrive_timedwait_and_merge PASSED");
 }
 
@@ -374,12 +378,13 @@ static void test_alter_arrival_count(realm_runtime_t runtime,
   VERIFY_REALM(realm_barrier_arrive(runtime, b1_raised, 1, REALM_NO_EVENT, nullptr, 0));
   VERIFY_REALM(realm_event_wait(runtime, b1.id, REALM_WAIT_INFINITE, nullptr));
 
-  // Gen 2 uses the base arrival count of 2
+  // GEN 2 STILL EXPECTS 4: alterations are persistent, so the +2 at gen 1
+  //  applies here too and the base count does not return on its own.
   realm_barrier_t b2 = REALM_NO_BARRIER;
   VERIFY_REALM(realm_barrier_advance(runtime, b1_raised, &b2));
   VERIFY(b2.timestamp == 0ULL);
 
-  VERIFY_REALM(realm_barrier_arrive(runtime, b2, 1, REALM_NO_EVENT, nullptr, 0));
+  VERIFY_REALM(realm_barrier_arrive(runtime, b2, 3, REALM_NO_EVENT, nullptr, 0));
   VERIFY_REALM(realm_event_has_triggered(runtime, b2.id, &triggered, nullptr));
   VERIFY(triggered == 0);
   VERIFY_REALM(realm_barrier_arrive(runtime, b2, 1, REALM_NO_EVENT, nullptr, 0));
@@ -398,14 +403,19 @@ static void test_alter_arrival_count(realm_runtime_t runtime,
       realm_barrier_arrive(runtime, b_dec_lowered, 1, REALM_NO_EVENT, nullptr, 0));
   VERIFY_REALM(realm_event_wait(runtime, b_dec.id, REALM_WAIT_INFINITE, nullptr));
 
-  // Next phase of b_dec uses base count 4 again
+  // THE NEXT PHASE STILL EXPECTS 2: persistence works in BOTH directions, so
+  //  the -2 keeps applying and the base count of 4 does not come back.
+  //  Arriving 4 here is an OVER-ARRIVAL and is refused outright - that abort
+  //  ("barrier generation over-arrived: expected=2 counted=4") is how this
+  //  was found, and it is the runtime enforcing the contract rather than a
+  //  defect.
   realm_barrier_t b_dec2 = REALM_NO_BARRIER;
   VERIFY_REALM(realm_barrier_advance(runtime, b_dec_lowered, &b_dec2));
-  VERIFY_REALM(realm_barrier_arrive(runtime, b_dec2, 4, REALM_NO_EVENT, nullptr, 0));
+  VERIFY_REALM(realm_barrier_arrive(runtime, b_dec2, 2, REALM_NO_EVENT, nullptr, 0));
   VERIFY_REALM(realm_event_wait(runtime, b_dec2.id, REALM_WAIT_INFINITE, nullptr));
 
-  VERIFY_REALM(realm_barrier_destroy(runtime, b1));
-  VERIFY_REALM(realm_barrier_destroy(runtime, b_dec));
+  VERIFY_REALM(realm_barrier_destroy(runtime, b1, NULL));
+  VERIFY_REALM(realm_barrier_destroy(runtime, b_dec, NULL));
   log_app.info("test_alter_arrival_count PASSED");
 }
 
@@ -437,7 +447,7 @@ static void test_remote_alter_and_subscribe(realm_runtime_t runtime,
 
   VERIFY_REALM(realm_event_wait(runtime, worker_ev, REALM_WAIT_INFINITE, &poisoned));
   VERIFY(poisoned == 0);
-  VERIFY_REALM(realm_barrier_destroy(runtime, b1));
+  VERIFY_REALM(realm_barrier_destroy(runtime, b1, NULL));
   log_app.info("test_remote_alter_and_subscribe PASSED");
 }
 
@@ -484,7 +494,7 @@ static void test_reduction_barrier(realm_runtime_t runtime,
   int poisoned = 1;
   VERIFY_REALM(realm_event_wait(runtime, all_done, REALM_WAIT_INFINITE, &poisoned));
   VERIFY(poisoned == 0);
-  VERIFY_REALM(realm_barrier_destroy(runtime, b));
+  VERIFY_REALM(realm_barrier_destroy(runtime, b, NULL));
   log_app.info("test_reduction_barrier PASSED");
 }
 

@@ -1,0 +1,864 @@
+#!/usr/bin/env python3
+# Copyright 2026 Stanford University, NVIDIA Corporation
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# The MUTATION BATTERY for the scalable-barrier specifications.
+#
+# Both protocol documents end with the same instruction: "if you change any of
+# these rules, re-run the battery."  This is the battery.  Each row disables
+# one protocol rule and model-checks a scenario CHOSEN TO CATCH exactly that
+# mutation - the pairing is load-bearing, not cosmetic: this project produced
+# two false verification results from mutations paired with scenarios that
+# lacked the structure to catch them (see ARRIVAL_PROTOCOL.md section 7, the
+# masking note).
+#
+# Verdicts:
+#   OK  caught      - the scenario rejects the mutated spec, as expected
+#   OK  benign      - a deliberate negative control passed, as expected
+#   XX  ...         - a mismatch: either a rule has silently become redundant
+#                     (investigate before celebrating - see the child-wait and
+#                     stale-edge histories, which went opposite ways) or a
+#                     scenario has lost its teeth
+#   EDIT-FAIL       - a mutation pattern no longer matches the spec exactly
+#                     once; the battery REFUSES to run rather than silently
+#                     testing the wrong site (this exact failure produced a
+#                     false result once)
+#
+# Usage:  python3 battery.py [arrival|gate|alter|notify|valve|liveness|all]
+# Needs:  java on PATH or at JAVA below; tools/tla2tools.jar (see README.md).
+# Time:   ~15-30 min for 'all', of which the liveness suite is ~2 min.  Rows that catch stop at the violation and are
+#         fast; NOT-CAUGHT rows and negative controls explore the whole state
+#         space.  TLC scratch can reach tens of GB - it is confined to a
+#         temp dir and removed per row.
+#
+# NEVER point this at the canonical .tla files in place: every row runs on a
+# COPY in a scratch directory.  A killed run must not be able to leave a
+# mutated spec on disk (that also happened once).
+
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+JAVA = os.environ.get("TLA_JAVA", "/opt/homebrew/opt/openjdk/bin/java")
+if not os.path.exists(JAVA):
+    JAVA = "java"
+JAR = os.environ.get("TLA_JAR", os.path.join(HERE, "tools", "tla2tools.jar"))
+
+# (name, config, module, expect, [(old, new), ...][, {allowed invariants}])
+#   expect:  "CATCH"  - the mutation must be caught, and by a protocol
+#                       property (see NOT_A_CATCH) and, if the row names a
+#                       set, by one of those
+#            "BENIGN" - a negative control: the mutation must NOT be caught
+#   The SCENARIO is part of the claim, not a backdrop.  The same mutation can
+#   be load-bearing in one scenario and benign in another - ANCESTOR_HOLD is
+#   caught on MCHandoff and benign on MCAlter, because on MCAlter the altering
+#   node's own arrival floor already gates the generation.
+ARRIVAL = [
+ ("no deferral: park condition disabled", "Park.cfg", "MCPark", "CATCH",
+  [("         ELSE IF curPlan[m.to].inplan /\\ (invalEpoch[m.to] < myEpoch[m.to])",
+    "         ELSE IF FALSE")]),
+ ("forget the child list BEFORE forwarding the invalidation", "Park.cfg", "MCPark", "CATCH",
+  [("""                                 \\cup { [ kind |-> "invalidate", from |-> m.to,
+                                          to |-> c, epoch |-> m.epoch ] : c \\in kids }""", "")]),
+ ("accept stale reports (running total may go down)", "Double.cfg", "MCDouble", "CATCH",
+  [("    /\\ m.val > childAcc[m.to][m.from][m.gen]\n", "")]),
+ # SUBSUMED BY THE OWNER VALVE (BarrierArrive rule 6): under quota-gated
+ #  forwarding the mask probe found NO scenario that strands without the
+ #  case-3 flush signal - the owner's non-kid/value tests recover every one.
+ #  The signal stays in the implementation regardless: its flush traffic is
+ #  the plan-learning evidence (ARRIVAL_PROTOCOL.md section 11).
+ ("case 3 sends its count but NO flush signal (subsumed)", "Stale.cfg", "MCStale", "BENIGN",
+  [("""                /\\ msgs' = msgs \\cup Send(n, g, sub)
+                           \\cup {[ kind |-> "flush", from |-> n, to |-> Owner, gen |-> g,
+                                   cum |-> sub ]}""",
+    """                /\\ msgs' = msgs \\cup Send(n, g, sub)""")]),
+ # R6-22: THE MUTATION HAS TO LEAVE THE NODE ABLE TO ARRIVE.  Setting case
+ #  2's guard to FALSE on its own also disables the LAST disjunct for the same
+ #  state, because that one requires 'lt <= quota' - so a node with lt > quota
+ #  had no enabled disjunct and the run deadlocked.  That deadlock was the
+ #  mutation breaking Arrive, not evidence that eager flush matters.  Widening
+ #  the last guard to TRUE removes the FLUSH while keeping the ARRIVAL, which
+ #  is what the row claims to test.
+ ("no eager flush on over-arrival", "OverRelay.cfg", "MCOverRelay", "CATCH",
+  [("                /\\ lt > curPlan[n].quota                            \\* case 2: over-arrival",
+    "                /\\ FALSE"),
+   ("                /\\ lt <= curPlan[n].quota",
+    "                /\\ TRUE")]),
+ # THE LEAF SCENARIO CANNOT SEE IT, and saying so is the point.  MCOver's
+ #  over-arriving node is a LEAF, so its subtree total IS its own total and
+ #  already meets its subtree quota: case 1 reports whether or not case 2
+ #  exists.  Recorded as a negative control so that a future change which
+ #  makes this fire is visible as a change in meaning - and so nobody
+ #  re-points the row above back at the scenario that taught nothing.
+ ("no eager flush on over-arrival, at a LEAF (control)", "Over.cfg", "MCOver", "BENIGN",
+  [("                /\\ lt > curPlan[n].quota                            \\* case 2: over-arrival",
+    "                /\\ FALSE"),
+   ("                /\\ lt <= curPlan[n].quota",
+    "                /\\ TRUE")]),
+ ("no pinning: reports follow the current plan", "Double.cfg", "MCDouble", "CATCH",
+  [("TargetOf(n, g) == IF reportTo[n][g] # NoTarget THEN reportTo[n][g] ELSE ParentOf(n)",
+    "TargetOf(n, g) == ParentOf(n)")]),
+ # T4-05 / T4-02: the R2-09 and R3-06 plan-switch guards are UNREACHABLE in
+ #  every scenario with three plans or fewer, which was all of them.  Plan4Tiny
+ #  is the minimal 3-node, 4-plan scenario that executes all four branches, so
+ #  these two rows are the first thing that can tell us whether the guards
+ #  matter.  The round-4 TLA+ review claims both are safety-critical, contrary
+ #  to the "convergence only" comments; these rows decide it.
+ ("R2-09: stale invalidation clears a newer installed plan", "Plan4Tiny.cfg", "MCPlan4Tiny", "CATCH",
+  [("""                      /\\ curPlan' = IF live THEN [curPlan EXCEPT ![m.to] = Plans[dk][m.to]]
+                                     ELSE IF myEpoch[m.to] > m.epoch THEN curPlan""",
+    """                      /\\ curPlan' = IF live THEN [curPlan EXCEPT ![m.to] = Plans[dk][m.to]]
+                                     ELSE IF FALSE THEN curPlan""")],
+  {"ReachableWhileHolding"}),
+ ("R3-06: stale invalidation unparks a newer plan", "Plan4Tiny.cfg", "MCPlan4Tiny", "CATCH",
+  [("                      live == (dk > m.epoch) /\\ (myEpoch[m.to] <= m.epoch)",
+    "                      live == (dk > m.epoch)")]),
+ ("no live guard: parked plan installed by its own retirement", "Strand2.cfg", "MCStrand2", "CATCH",
+  # R3-06 added the myEpoch conjunct; the mutation still removes the liveness
+  #  guard, which is what it tests.
+  [("                      live == (dk > m.epoch) /\\ (myEpoch[m.to] <= m.epoch)",
+    "                      live == (dk > 0) /\\ (myEpoch[m.to] <= m.epoch)")]),
+ # R5-12 - IS GUARD #3 SAFETY OR CONVERGENCE?  Round 4 put "this is SAFETY, not
+ #  convergence" on the RecvNewPlan guard that keeps the NEWER parked epoch.
+ #  Review round 5 says that is the wrong guard: the install guard above already
+ #  drops a newplan no newer than what this node holds, so letting an older one
+ #  displace a newer PARK costs convergence, not safety.  Recorded as BENIGN so
+ #  the battery states the answer rather than the claim - if it is ever caught,
+ #  this row fails and the comment goes back.
+ ("older newplan displaces a newer parked plan (convergence, not safety)",
+  "Plan4Tiny.cfg", "MCPlan4Tiny", "BENIGN",
+  [("""                     /\\ deferEpoch' = [deferEpoch EXCEPT ![m.to] =
+                                         IF m.epoch > deferEpoch[m.to]
+                                           THEN m.epoch ELSE deferEpoch[m.to]]""",
+    """                     /\\ deferEpoch' = [deferEpoch EXCEPT ![m.to] = m.epoch]""")]),
+ # R5-13: a row that applied the SAME edit as "unparks a newer plan" above,
+ #  under a name claiming it covered the DEFERRED guard as well.  It did not -
+ #  identical mutations cannot test different guards - and the dk conjunct it
+ #  was supposed to reach is already covered by the "dk > 0" row above it.
+ #  Removed rather than renamed: two names for one mutation inflate what the
+ #  battery looks like it checks.
+ ("no install guard: newplan installed after its retirement was seen", "Strand2.cfg", "MCStrand2", "CATCH",
+  [("    /\\ IF (myEpoch[m.to] >= m.epoch) \\/ (invalEpoch[m.to] >= m.epoch)",
+    "    /\\ IF myEpoch[m.to] >= m.epoch")]),
+ # REPOINTED under quota-gated forwarding: the owner valve rescues MCStale's
+ #  strand, but five other scenarios still catch this one.
+ ("no planless-outsider", "Double.cfg", "MCDouble", "CATCH",
+  # R2-09 reshaped this branch (the stale-invalidation guard); the mutation
+  #  still removes the planless-outsider transition, which is what it tests.
+  [("""                                     ELSE IF myEpoch[m.to] > m.epoch THEN curPlan
+                                     ELSE [curPlan EXCEPT ![m.to] =
+                                             [quota |-> 0, inplan |-> FALSE,
+                                              kids |-> {}]]""",
+    """                                     ELSE curPlan""")]),
+ # SUBSUMED BY THE OWNER VALVE, same verdict and same caveat as the
+ #  immediate case-3 signal above: retained for plan learning.
+ ("no retroactive case 3 (subsumed)", "Stale.cfg", "MCStale", "BENIGN",
+  [("""                                 \\cup (IF ~live /\\ (m.to # Owner)
+                                         THEN { [ kind |-> "flush", from |-> m.to,
+                                                  to |-> Owner, gen |-> g ] :
+                                                  g \\in { h \\in Gens :
+                                                            ~triggered[h]
+                                                            /\\ localTotal[m.to][h] > 0 } }
+                                         ELSE {})""", "")]),
+ # R6-22: and the same correction here.  A flushing OUTSIDER had no enabled
+ #  disjunct once case 3 required ~flushing, because the "already eager"
+ #  branch requires inplan - so again the catch was a broken Arrive.  Letting
+ #  the eager branch take a flushing outsider is what "flushing wins over case
+ #  3" actually means.
+ # SUBSUMED BY THE OWNER VALVE, like the two 'subsumed' rows above.  Letting
+ #  'flushing' win over case 3 drops the case-3 flush signal, and the owner's
+ #  receipt valve recovers it; the run explores a few MORE states rather than
+ #  fewer, so it is not vacuous.  It was recorded as a CATCH on the strength
+ #  of a deadlock that the mutation itself caused by leaving a flushing
+ #  outsider with no enabled disjunct (R6-22).
+ ("case 3 loses priority to the flushing flag (subsumed)", "Stale.cfg", "MCStale", "BENIGN",
+  [("""             \\/ /\\ ~curPlan[n].inplan                                \\* case 3""",
+    """             \\/ /\\ ~flushing[n][g] /\\ ~curPlan[n].inplan            \\* case 3"""),
+   ("""             \\/ /\\ flushing[n][g] /\\ curPlan[n].inplan              \\* already eager""",
+    """             \\/ /\\ flushing[n][g]                                    \\* already eager""")]),
+ ("a plan install clears flush (the race)", "Stale.cfg", "MCStale", "CATCH",
+  [("""                             \\* a plan install NEVER clears flush: a flushed
+                             \\*  generation stays eager until it triggers (see
+                             \\*  RecvInvalidate).  Planned mode is what governs
+                             \\*  the generations that are NOT flushed.
+                             /\\ UNCHANGED flushing""",
+    """                             /\\ flushing' = [flushing EXCEPT ![m.to] =
+                                               [g \\in Gens |-> IF ~triggered[g] THEN FALSE
+                                                                        ELSE flushing[m.to][g]]]""")]),
+ ("no stale-edge forwarding", "Double.cfg", "MCDouble", "CATCH",
+  [("                      \\/ (m.from \\notin KidsOf(m.to))", "")]),
+ # SUBSUMED, kept as a documented negative result (ARRIVAL_PROTOCOL rule 6):
+ #  the rule-10 machinery covers what invalidate-time all-generation flushing
+ #  used to.  If this row ever starts CATCHING, rule 6's honesty note is stale.
+ ("flush only the switch generation at invalidate (subsumed)", "Strand2.cfg", "MCStrand2", "BENIGN",
+  [("""                                           IF ~triggered[g] /\\ SubtreeKnown(m.to, g) > 0
+                                             THEN TRUE""",
+    """                                           IF (g = watermark + 1) /\\ ~triggered[g]
+                                                /\\ SubtreeKnown(m.to, g) > 0
+                                             THEN TRUE""")]),
+]
+
+# QUOTA-GATED FORWARDING (BarrierArrive rules 1 and 6).  Each row removes one
+#  of the gate's mechanisms; the MCGate* scenarios were each built to strand
+#  without exactly one of them (the iteration record is SCALE_TEST_PLAN.md).
+#  MCGatePark catches two different mechanisms through its two interleavings:
+#  counts arriving before the parked install need the re-fan, counts arriving
+#  after it need the stale-edge signal.
+GATE = [
+ ("audit: switch-time value/orphan audit removed", "GateMove.cfg", "MCGateMove", "CATCH",
+  [("""                                     /\\ \\/ flushing[Owner][h]
+                                        \\/ \\E s \\in Nodes \\ {Owner} :
+                                             \\/ childAcc[Owner][s][h] > SubQ(k, s)
+                                             \\/ /\\ childAcc[Owner][s][h] > 0
+                                                /\\ s \\notin Plans[k][Owner].kids }""",
+    """                                     /\\ flushing[Owner][h] }""")]),
+ ("valve: receipt-time value-exceeds test removed", "GateOver.cfg", "MCGateOver", "CATCH",
+  [("""OwnerDeviant(m) == /\\ m.to = Owner
+                   /\\ \\/ /\\ m.from \\in KidsOf(Owner)
+                         /\\ m.val > SubQ(myEpoch[Owner], m.from)
+                      \\/ /\\ m.from \\notin KidsOf(Owner)
+                         /\\ ~OvWithin(m.from, m.gen, m.val)""",
+    """OwnerDeviant(m) == /\\ m.to = Owner
+                   /\\ /\\ m.from \\notin KidsOf(Owner)
+                      /\\ m.val > OvQOf(myEpoch[Owner], m.from)""")]),
+ ("valve: receipt-time non-kid test removed", "GateDemote.cfg", "MCGateDemote", "CATCH",
+  [("""OwnerDeviant(m) == /\\ m.to = Owner
+                   /\\ \\/ /\\ m.from \\in KidsOf(Owner)
+                         /\\ m.val > SubQ(myEpoch[Owner], m.from)
+                      \\/ /\\ m.from \\notin KidsOf(Owner)
+                         /\\ ~OvWithin(m.from, m.gen, m.val)""",
+    """OwnerDeviant(m) == /\\ m.to = Owner
+                   /\\ /\\ m.from \\in KidsOf(Owner)
+                      /\\ m.val > SubQ(myEpoch[Owner], m.from)""")]),
+ # R7-01.  THE EXEMPTION IS A QUANTITY, AND THIS ROW IS WHAT SAYS SO.  R6-02
+ #  recorded only the FACT that a node was excluded for being oversized
+ #  (std::set<NodeID> oversized_nodes) and suppressed the owner valve for it
+ #  unconditionally.  Membership cannot distinguish a node making the arrivals
+ #  that were anticipated from one making MORE, so an over-arrival outside a
+ #  gated relay's subtree stopped producing the flush that un-gates the relay:
+ #  three deterministic deadlocks on legal programs.  The mutation below is
+ #  exactly that regression - 'val > ovq' degraded to 'ovq = 0' - and
+ #  MCOversized must deadlock on it.  The catcher is PINNED to deadlock: this
+ #  claim is about forward progress, and an incidental invariant catch would
+ #  not be the same statement.
+ ("oversized exemption as membership, not quantity (R7-01 S1)",
+  "Oversized.cfg", "MCOversized", "CATCH",
+  [(r"""                      \/ /\ m.from \notin KidsOf(Owner)
+                         /\ ~OvWithin(m.from, m.gen, m.val)""",
+    r"""                      \/ /\ m.from \notin KidsOf(Owner)
+                         /\ OvQOf(myEpoch[Owner], m.from) = 0"""),
+   # ...and the OTHER half of the same C++ expression.  'structurally_direct'
+   #  suppressed 'is_direct' AND the over-quota test, so a mutation that flips
+   #  only one of them is not the regression: the surviving half still signals
+   #  and the scenario still completes.  Both, or the row proves nothing.
+   (r"""                   /\ OvWithin(m.from, m.gen, m.cum)""",
+    r"""                   /\ OvQOf(myEpoch[Owner], m.from) > 0""")],
+  {"deadlock"}),
+ # R7-01, REQUIREMENT 1: THE SAME PATTERN REPEATED MUST STAY CHEAP.
+ #  Reports are CUMULATIVE and arrivals are made one at a time, so a node
+ #  contributing exactly the recorded amount reports 1, then 2, ... on the way
+ #  there.  Demanding equality rejects every intermediate report as a
+ #  deviation and flushes on the pattern the tree exists to make fast.  I
+ #  wrote '=' here and TLC caught it on the first run; this row is why it
+ #  cannot come back.
+ ("exemption demands equality instead of 'at or below' (R7-01 req 1)",
+  "OvSteady.cfg", "MCOvSteady", "CATCH",
+  [(r"""                     /\ v <= OvQOf(myEpoch[Owner], n)""",
+    r"""                     /\ v = OvQOf(myEpoch[Owner], n)""")],
+  {"OwnerNeverFlushes"}),
+ # R7-01, REQUIREMENT 2: A CHANGED PATTERN MAY BE SLOW BUT MUST NOT HANG.
+ #  Dropping the amount from the test is R6-02 exactly - the exemption becomes
+ #  mere membership, a node contributing MORE than was recorded is still
+ #  silent, and the relay whose subtree is short stays gated for ever.  The
+ #  catcher is the progress invariant, not deadlock: the stuck state usually
+ #  still has enabled actions, so TLC's deadlock check does not see it.
+ ("exemption ignores the amount, as R6-02 did (R7-01 req 2)",
+  "OvChange.cfg", "MCOvChange", "CATCH",
+  [(r"""                     /\ v <= OvQOf(myEpoch[Owner], n)""",
+    r"""                     /\ TRUE""")],
+  {"OwnerHasAll"}),
+ ("audit: orphaned-sender branch removed", "GateDemote.cfg", "MCGateDemote", "CATCH",
+  [("""                                             \\/ /\\ childAcc[Owner][s][h] > 0
+                                                /\\ s \\notin Plans[k][Owner].kids }""",
+    """                                             }""")]),
+ ("re-fan: newplan install does not re-announce flush", "GateDemote.cfg", "MCGateDemote", "CATCH",
+  [("""                                        \\cup (UNION { { [ kind |-> "flush", from |-> m.to,
+                                                          to |-> c, gen |-> h ] :
+                                                          c \\in Plans[m.epoch][m.to].kids } :
+                                                        h \\in { x \\in Gens :
+                                                                  ~triggered[x]
+                                                                  /\\ flushing[m.to][x] } })
+""", "")]),
+ ("re-fan: parked install does not re-announce flush", "GatePark.cfg", "MCGatePark", "CATCH",
+  [("""                                              \\cup
+                                              (UNION { { [ kind |-> "flush", from |-> m.to,
+                                                           to |-> c, gen |-> x ] :
+                                                           c \\in Plans[dk][m.to].kids } :
+                                                         x \\in { h \\in Gens :
+                                                                   ~triggered[h]
+                                                                   /\\ (flushing[m.to][h]
+                                                                        \\/ SubtreeKnown(m.to, h) > 0) } })
+""", "")]),
+ ("stale-edge receipt sends no owner flush signal", "GatePark.cfg", "MCGatePark", "CATCH",
+  [("""                      \\cup (IF (m.from \\notin KidsOf(m.to)) /\\ (m.to # Owner)
+                              THEN {[ kind |-> "flush", from |-> m.to, to |-> Owner,
+                                      gen |-> m.gen ]} ELSE {})
+""", "")]),
+ ("gate: closes on exact equality (>= becomes =)", "GateJump.cfg", "MCGateJump", "CATCH",
+  [("""                /\\ \\/ /\\ sub >= SubQCur(n)                          \\* case 1: subtree done""",
+    """                /\\ \\/ /\\ sub = SubQCur(n)                           \\* case 1: subtree done"""),
+   ("""                   \\/ /\\ sub < SubQCur(n)""",
+    """                   \\/ /\\ ~( sub = SubQCur(n) )"""),
+   ("""                         /\\ sub2 >= SubQCur(m.to)""",
+    """                         /\\ sub2 = SubQCur(m.to)""")]),
+ # the gate itself is an OPTIMIZATION: removing it reverts to the previously
+ #  verified eager design, so its removal is documented-benign.
+ ("gate removed entirely (reverts to verified eager design)", "GateMove.cfg", "MCGateMove", "BENIGN",
+  [("""                /\\ \\/ /\\ sub >= SubQCur(n)                          \\* case 1: subtree done""",
+    """                /\\ \\/ /\\ TRUE                                       \\* eager: no gate"""),
+   ("""                   \\/ /\\ sub < SubQCur(n)""",
+    """                   \\/ /\\ FALSE"""),
+   ("""                         /\\ sub2 >= SubQCur(m.to)""",
+    """                         /\\ localTotal[m.to][m.gen] = curPlan[m.to].quota""")]),
+]
+
+ALTER = [
+ ("owner counts a ts arrival WITHOUT applying its alteration", "Alter.cfg", "MCAlter", "CATCH",
+  # anchored on RecvTsDirect's header: DropStale tests the same gate, at a
+  #  different indentation, and must keep it - dropping a message whose gate is
+  #  still shut is a different mutation with a different meaning.
+  [("""    /\\ m \\in msgs /\\ m.kind = "tsdirect"
+    /\\ TsGateOpen(m)
+""", """    /\\ m \\in msgs /\\ m.kind = "tsdirect"
+""")],
+  {"TriggerCorrect", "NoEarlyTrigger", "NoOverCount"}),
+ ("timestamped arrivals aggregate through the TREE (ts erased)", "Alter.cfg", "MCAlter", "CATCH",
+  [("          /\\ myTs[n][g] > 0\n", "          /\\ FALSE\n"),
+   ("       \\/ /\\ myTs[n][g] = 0\n", "       \\/ /\\ TRUE\n")]),
+ ("altering node does NOT enter eager flush (stops relaying)", "Alter.cfg", "MCAlter", "CATCH",
+  [("""       IN  /\\ flushing' = [flushing EXCEPT ![a.node] =
+                             [g \\in Gens |-> IF g \\in aff THEN TRUE
+                                                          ELSE flushing[a.node][g]]]""",
+    """       IN  /\\ flushing' = flushing""")]),
+ ("no reserved-arrival contract guard", "Alter.cfg", "MCAlter", "CATCH",
+  [("    /\\ unissued[a.node][a.gen] > 0\n", "")],
+  {"TriggerCorrect", "NoEarlyTrigger"}),
+ # THE CROSS-NODE ANCESTRY HOLD.  Runs on MCHandoff, where the ancestor's node
+ #  makes no arrivals of its own, so nothing local gates the generation; on
+ #  MCAlter the altering node's own floor hides the hazard and this mutation
+ #  is benign, which is why the scenario is part of the row and not an
+ #  afterthought.
+ ("owner applies an alteration before its ANCESTOR", "Handoff.cfg", "MCHandoff", "CATCH",
+  [("    /\\ ((m.anc  = 0) \\/ (m.anc  \\in appliedTs))\n", "")],
+  {"TriggerCorrect", "NoEarlyTrigger", "NoOverCount"}),
+ # THE SAME-NODE CHAIN HOLD.  The scenario has to be MCChainSign and not
+ #  MCNegative, and the battery is how we found that out: on MCNegative the
+ #  chain is -1 then +1, and applying the +1 first only ever leaves 'expected'
+ #  too HIGH, so the trigger waits instead of firing early and the mutation is
+ #  benign.  +1 then -1 is what puts the owner BELOW the count the application
+ #  asked for.
+ ("owner applies an alteration before its PREDECESSOR", "ChainSign.cfg", "MCChainSign", "CATCH",
+  [("    /\\ ((m.prev = 0) \\/ (m.prev \\in appliedTs))\n", "")],
+  {"TriggerCorrect", "NoEarlyTrigger", "NoOverCount"}),
+ # HOW LONG A RECEIVED HANDLE GATES.  advance_barrier preserves the causal
+ #  timestamp, so as shipped a handle gates for ever and its recipient never
+ #  returns to the tree - which is why the owner must exclude recipients from
+ #  every future plan.  Narrowing the window to the generation the alteration
+ #  NAMED lets the recipient back in, and MCReadmit is the scenario that says
+ #  whether re-admitting it is then safe: node 3 is outside plan 1 (it
+ #  contributed nothing through the tree) and taken back in plan 2.
+ #
+ #  Widening the window again must be caught.  NOTE the asymmetry: under the
+ #  spec as written this invariant is vacuous, so what establishes SAFETY is
+ #  MCReadmit running exhaustively clean with deadlock detection on - not
+ #  this row.  This row establishes that the OLD behaviour was unsafe.
+ ("a received handle gates for ever (the recipient never rejoins)", "Readmit.cfg", "MCReadmit", "CATCH",
+  [("HandleGateWindow(a, g) == g = a.gen", "HandleGateWindow(a, g) == g >= a.gen")],
+  {"NoLingeringBypasser", "deadlock"}),
+ ("received handle drops its causal timestamp on the gated generation", "Given.cfg", "MCGiven", "CATCH",
+  [("ts |-> a.ts, local_ts |-> 0,", "ts |-> 0, local_ts |-> 0,")],
+  {"TriggerCorrect", "NoEarlyTrigger"}),
+ # THE ALTERING NODE'S FLUSH FAN IS NOT LOAD-BEARING, and the implementation
+ #  relies on that: adjust_arrival's bypass branches only announce to their
+ #  children while the plan still gives this node a quota, so that one
+ #  alteration costs a few generations of re-learning instead of eager flush
+ #  for the rest of the barrier's life.  MCAlter is the scenario that can
+ #  speak to it - its altering node is a RELAY WITH A CHILD, which is the
+ #  structure a lost announcement would strand.  The altering node still has
+ #  'flushing' set by Alter, so it keeps reporting eagerly and the child's
+ #  counts still flow up; the child never needed to be eager itself.
+ #
+ #  Recorded as BENIGN so that a future change which makes it fire shows up as
+ #  a change in meaning.  NOTE: this mutation is VACUOUS on any scenario whose
+ #  AlterOps is empty, and on one whose altering node is a leaf - check the
+ #  distinct-state count moved before believing a pass.
+ ("altering node never announces to its children (control)", "Alter.cfg", "MCAlter", "BENIGN",
+  [("                      \\cup (UNION { FlushFan(a.node, g) : g \\in aff })\n", "")]),
+ # NEGATIVE CONTROL for the prev-hold row: the same mutation, the same rule,
+ #  the other sign order - and it must NOT be caught.  Recorded so that a future
+ #  change which makes it fire is visible as a change in meaning.
+ ("prev hold removed, negative alteration FIRST (control)", "Negative.cfg", "MCNegative", "BENIGN",
+  [("    /\\ ((m.prev = 0) \\/ (m.prev \\in appliedTs))\n", "")]),
+ # NEGATIVE ALTERATIONS ARE REAL WORK, not a no-op the owner may skip.  An
+ #  owner that drops them never lowers 'expected', so the terminal-negative
+ #  generation is owed an arrival that will never come: no invariant fires,
+ #  the run simply stops, and DEADLOCK is the catch.
+ ("owner ignores NEGATIVE alterations", "Negative.cfg", "MCNegative", "CATCH",
+  [("""    /\\ expected' = [g \\in Gens |-> IF g >= m.gen THEN expected[g] + m.delta
+                                                 ELSE expected[g]]""",
+    """    /\\ expected' = [g \\in Gens |-> IF (g >= m.gen) /\\ (m.delta > 0)
+                                   THEN expected[g] + m.delta
+                                   ELSE expected[g]]""")],
+  {"deadlock", "ExpectedSane"}),
+]
+
+NOTIFY = [
+ ("apply a delta notification DESPITE a gap", "Notify.cfg", "MCNotify", "CATCH",
+  [("           gap   == m.prev > known[m.to]", "           gap   == FALSE")]),
+ ("no recovery: removed node with a live waiter does NOT re-subscribe", "Notify.cfg", "MCNotify", "CATCH",
+  [('           resub == (mem0 = "NO") /\\ (w2 # {})', "           resub == FALSE")]),
+ ("no version gate: stale notify may resurrect membership", "Notify.cfg", "MCNotify", "CATCH",
+  [('''           mem0  == IF newv THEN (IF m.inset THEN "YES" ELSE "NO")
+                            ELSE member[m.to]''',
+    '''           mem0  == IF m.inset THEN "YES" ELSE "NO"''')]),
+ ("no version gate on subscribe reply: stale reply may resurrect membership", "Small.cfg", "MCNotifySmall", "CATCH",
+  [('''           /\\ member'    = [member    EXCEPT ![m.to] =
+                              IF newv THEN "YES" ELSE member[m.to]]''',
+    '''           /\\ member'    = [member    EXCEPT ![m.to] = "YES"]''')],
+  {"MembershipPublished"}),
+ ("shrink published to the POST-shrink set", "Notify.cfg", "MCNotify", "CATCH",
+  [("inset |-> (c \\notin R), sv |-> sv2 ] : c \\in subSet }",
+    "inset |-> (c \\notin R), sv |-> sv2 ] : c \\in (subSet \\ R) }")]),
+ ("adds are discretionary (owner may refuse a subscribe)", "Notify.cfg", "MCNotify", "CATCH",
+  [("""    /\\ LET sv2 == IF m.from \\in subSet THEN setVer ELSE setVer + 1
+       IN  /\\ subSet'  = subSet \\cup {m.from}""",
+    """    /\\ \\E addit \\in BOOLEAN :
+       LET sv2 == IF (m.from \\in subSet) \\/ ~addit THEN setVer ELSE setVer + 1
+       IN  /\\ subSet'  = IF addit THEN subSet \\cup {m.from} ELSE subSet""")]),
+ ("subscribe reply carries no watermark", "Notify.cfg", "MCNotify", "CATCH",
+  [('{[ kind |-> "reply", to |-> m.from, wm |-> watermark,',
+    '{[ kind |-> "reply", to |-> m.from, wm |-> 0,')]),
+ # anchored on the RecvReply comment: RecvNotify contains an identically-worded
+ #  merge line, and an unanchored replace once silently mutated the wrong site
+ ("delta reply SUBSTITUTED rather than merged", "Notify.cfg", "MCNotify", "CATCH",
+  [("""\\*  is unioned in - substituting it would drop older poison
+           np    == IF fresh THEN knownPois[m.to] \\cup m.pois ELSE knownPois[m.to]""",
+    """\\*  is unioned in - substituting it would drop older poison
+           np    == IF fresh THEN m.pois ELSE knownPois[m.to]""")]),
+ # NEGATIVE CONTROL: the depart guard is an optimisation; rule 6's recovery is
+ #  the correctness rule.  Runs on the SMALL scenario - a guard removal grows
+ #  the state space, and MCNotify cannot finish it.
+ ("may depart while holding a waiter (control)", "Small.cfg", "MCNotifySmall", "BENIGN",
+  [("    /\\ waiting[n] = {}\n", "")]),
+]
+
+VALVE = [
+ # T4-03 - the R3-07 owner slack valve, which is the ONLY mechanism carrying
+ #  ARRIVAL_PROTOCOL rule 8.4 since the recipient-side flush was removed.  It
+ #  lives in an AUXILIARY module (BarrierArrive_Valve.tla) because the
+ #  production spec deliberately leaves plan construction out of scope, so it
+ #  needs its own suite - without one the fork is never model-checked at all
+ #  and drifts silently as the production spec is edited (adversarial review).
+ ("no receipt valve: a bypassed credit past the plan's slack does not flush",
+  "ValveSlack.cfg", "MCValveSlack", "CATCH",
+  [("                        /\\ (newTsTot + SubQ(myEpoch[Owner], Owner)\n                              + OvQSum(myEpoch[Owner]) > expected[m.gen])",
+    "                        /\\ FALSE")]),
+ # R5-05 - the fork's ONLY scenario handed no handle to anybody, so
+ #  ArriveOnGivenHandle was unreachable and its missing frame variable could not
+ #  bite.  MCGivenValve reaches it.  The mutation drops the handle's causal
+ #  timestamp, which is what the gate is made of: without this row the scenario
+ #  would prove only that the fork still parses.
+ ("given handle arrives without its causal timestamp",
+  "GivenValve.cfg", "MCGivenValve", "CATCH",
+  [("                      ts |-> a.ts, local_ts |-> 0,",
+    "                      ts |-> 0, local_ts |-> 0,")]),
+ # T4-03b - the OTHER half of the same valve: the switch-time over_slack test
+ #  in Trigger's deviant audit.  The receipt row above only covers the case
+ #  where the bypassed arrival lands AFTER the plan installs; this one covers
+ #  it running ahead of the install, when the owner has no tree state to show
+ #  for the credit but the new tree still cannot reach its predicted total.
+ #  Without this row the install half was in the spec and in the checked state
+ #  space, but nothing showed it was load-bearing rather than subsumed by the
+ #  receipt check.
+ ("no install valve: a bypassed credit past the NEW plan's slack is not re-announced",
+  "ValveSlack.cfg", "MCValveSlack", "CATCH",
+  [("                                        \\/ (TsTotal(h) + SubQ(k, Owner)\n                                              + OvQSum(k) > expected[h])",
+    "                                        \\/ FALSE")]),
+]
+
+SUITES = {
+    "arrival": ("BarrierArrive.tla", ARRIVAL),
+    "gate": ("BarrierArrive.tla", GATE),
+    "alter": ("BarrierArrive.tla", ALTER),
+    "notify": ("BarrierNotify.tla", NOTIFY),
+    "valve": ("BarrierArrive_Valve.tla", VALVE),
+}
+
+
+# THE LIVENESS RUNS.  These are NOT mutation rows: nothing is edited, and the
+#  claim is about the canonical spec itself.  They are here because the four
+#  *Live.cfg configs existed but nothing ever ran them (R5-13), which is the
+#  state in which a temporal property rots: the properties are declared, the
+#  fairness conjuncts drift, and no one finds out because the safety battery
+#  never evaluates either.
+#
+# WHY A TIMEOUT IS A FAILURE HERE, unlike everywhere else above.  Safety is
+#  prefix-closed, so a truncated safety run has still established something
+#  about every state it reached, and the battery records it as "bounded clean".
+#  Liveness is not: <>P is only decided over a COMPLETE behaviour, and TLC
+#  evaluates temporal properties against the finished state graph.  A liveness
+#  run that was killed has established NOTHING, so it may not be reported as
+#  anything but a failure.  Raise TLA_LIVE_TIMEOUT rather than reading a
+#  timeout as a pass.
+#
+# NO SYMMETRY in any of these configs - symmetry reduction is unsound for
+#  temporal properties.  The configs say so; this is the note for whoever adds
+#  the next one.
+LIVENESS = [
+    ("arrival progress under alteration", "BarrierArrive.tla", "AlterLive.cfg",
+     "MCAlter"),
+    ("arrival progress across a gate handoff", "BarrierArrive.tla",
+     "HandoffLive.cfg", "MCHandoff"),
+    ("arrival progress with four plans", "BarrierArrive.tla",
+     "Plan4TinyLive.cfg", "MCPlan4Tiny"),
+    ("notification progress: every waiter wakes", "BarrierNotify.tla",
+     "SmallLive.cfg", "MCNotifySmall"),
+]
+
+
+# Invariants that are NOT acceptable as a mutation catch.  Both describe the
+#  SCENARIO rather than the protocol: TypeOK catches a value leaving its
+#  declared range, ExpectedSane catches a mis-specified alteration set.  A
+#  mutation "caught" by one of these has not demonstrated that the rule it
+#  removed was protecting anything - it has demonstrated that the mutated spec
+#  no longer type-checks, which is a different and much weaker claim.
+#  (ExpectedSane is NOT in here: it used to be a scenario bound, but it now
+#  states an equality about the owner's applied-alteration set, which is a
+#  protocol property and a legitimate thing for a mutation to break.)
+NOT_A_CATCH = {"TypeOK"}
+
+
+# How long a single TLC run may take.  A MUTATION is expected to be caught, and
+#  a catch is usually shallow, so it does not need long; a CONTROL has to
+#  explore, and the canonical notification scenario is ~150M distinct states.
+#  Neither is allowed to run unbounded: a battery nobody can finish is a
+#  battery nobody runs.
+MUT_TIMEOUT = int(os.environ.get("TLA_MUT_TIMEOUT", "1800"))
+CTRL_TIMEOUT = int(os.environ.get("TLA_CTRL_TIMEOUT", "900"))
+# Liveness costs more than safety on the same scenario: TLC builds the whole
+#  state graph and then checks the temporal properties over it.  And it cannot
+#  be cut short (see LIVENESS), so the budget is the real one.
+LIVE_TIMEOUT = int(os.environ.get("TLA_LIVE_TIMEOUT", "3600"))
+
+
+def depth_of(out):
+    d = 0
+    for line in out.splitlines():
+        if line.startswith("Progress("):
+            try:
+                d = max(d, int(line.split("(", 1)[1].split(")", 1)[0]))
+            except ValueError:
+                pass
+    return d
+
+
+# A run that did not finish.  It is NOT a catcher - nothing was found - but it
+#  is also NOT clean, and conflating it with clean is what let an ERRORed
+#  control pass the gate below and report as OK (R5-13).
+ERRORED = "ERROR"
+
+
+def classify(out, rc, err):
+    """Return (verdict, catcher).  'catcher' is the invariant name, "deadlock",
+    ERRORED for a run that did not finish, or None for a clean run."""
+    # NOTE the 'Error:' prefix: grepping for the bare 'Invariant ... is
+    #  violated' misses it, which once degraded every verdict to a fallback.
+    if "Error: Invariant" in out:
+        inv = out.split("Error: Invariant")[1].split("is violated")[0].strip()
+        return ("caught: " + inv, inv)
+    if "Error: Temporal properties were violated" in out:
+        return ("caught: temporal", "temporal")
+    if "Deadlock reached" in out:
+        return ("caught: deadlock", "deadlock")
+    if "No error has been found" in out:
+        return ("not caught", None)
+    # NEITHER verdict line appeared.  That is a run that did not finish - a
+    #  parse error, an out-of-memory, a timeout, a java that would not start -
+    #  and it used to fall through to a bare string that a startswith("caught")
+    #  test read as a pass.  The exit status and stderr say which.
+    # R6-26: SAY WHICH ERROR.  TLC reports a parse error, a semantic error and
+    #  most of its other failures on STDOUT; reporting only the stderr tail
+    #  printed "no stderr" and discarded the one line that explains the run.
+    #  Prefer a line that looks like TLC's own diagnosis, from either stream.
+    def _diagnosis(text):
+        best = None
+        for line in (text or "").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            if line.startswith("Error:") or line.startswith("***") or (
+                    "Exception" in line) or ("OutOfMemory" in line):
+                best = line
+        return best
+
+    hint = _diagnosis(out) or _diagnosis(err)
+    if hint is None:
+        tail = (err or "").strip().splitlines()
+        hint = tail[-1] if tail else "no diagnosis on either stream"
+    return ("ERROR rc=%s %s" % (rc, hint[:100]), ERRORED)
+
+
+def run_tlc(specfile, spec, cfg, module, timeout):
+    with tempfile.TemporaryDirectory(prefix="battery_") as d:
+        os.makedirs(os.path.join(d, "jtmp"))
+        shutil.copy(os.path.join(HERE, cfg), d)
+        shutil.copy(os.path.join(HERE, module + ".tla"), d)
+        open(os.path.join(d, specfile), "w").write(spec)
+        try:
+            r = subprocess.run(
+                [JAVA, "-Xmx8g", "-XX:+UseParallelGC",
+                 "-Djava.io.tmpdir=" + os.path.join(d, "jtmp"),
+                 "-cp", JAR, "tlc2.TLC", "-workers", "8", "-config", cfg,
+                 module + ".tla"],
+                capture_output=True, text=True, cwd=d, timeout=timeout)
+        except subprocess.TimeoutExpired as e:
+            # A killed run is BOUNDED-CLEAN to the depth it reached, and never
+            #  a pass.  Say which, and say to what depth, so a timeout is not
+            #  quietly read as either verdict.
+            out = e.stdout or ""
+            if isinstance(out, bytes):
+                out = out.decode("utf-8", "replace")
+            errtxt = e.stderr or ""
+            if isinstance(errtxt, bytes):
+                errtxt = errtxt.decode("utf-8", "replace")
+            v, catcher = classify(out, "timeout", errtxt)
+            if (catcher is not None) and (catcher != ERRORED):
+                return (v, catcher)   # it found something before it ran out
+            # R6-26: A KILLED RUN THAT WAS ALSO BROKEN IS NOT 'BOUNDED CLEAN'.
+            #  An out-of-memory or an exception reached the timeout without
+            #  exploring anything trustworthy, and 'bounded clean' is accepted
+            #  as a healthy control - so an OOM control passed the gate and
+            #  every mutation measured against it meant nothing.
+            d = depth_of(out)
+            broken = ("OutOfMemory" in (out + errtxt)) or ("Exception" in (out + errtxt))
+            if broken or (d == 0):
+                return ("ERROR killed at depth %d after %ds%s"
+                        % (d, timeout, " (out of memory / exception)" if broken else
+                           " having explored nothing"), ERRORED)
+            return ("bounded clean to depth %d (%ds)" % (d, timeout), None)
+        return classify(r.stdout, r.returncode, r.stderr)
+
+
+_control_cache = {}
+
+
+def control(specfile, cfg, module):
+    """THE HEALTHY CONTROL.  Check the UNMUTATED spec against this scenario
+    before believing anything a mutation of it reports.  Without this an
+    already-broken canonical scenario makes every mutation of it 'caught', and
+    the battery reports a clean sweep while checking nothing at all.
+
+    Bounded on purpose.  The canonical notification scenario is 242,950,786
+    distinct states (1,858,224,240 generated, depth 42 - measured, where this
+    used to carry a guess of ~150M), and exhausting it at the 8 workers below
+    costs more than the whole rest of the battery; what this has to rule out
+    is a canonical scenario that is ALREADY FAILING, and that shows up early.
+    A bounded control is recorded as bounded, never as a pass.
+
+    The bound is a property of TLC's throughput, not of the scenario.  TLC
+    exhausts this config in 825 s given 224 workers, and not at all in 900 s
+    given the 8 below; an explicit-state checker that compiles the spec
+    (warpspec) does it in 125 s on the same node.  So this control CAN be
+    made exhaustive - it needs either more workers and a longer
+    CTRL_TIMEOUT, or a faster checker - and the reason it is not is cost,
+    not impossibility."""
+    key = (specfile, cfg, module)
+    if key not in _control_cache:
+        spec = open(os.path.join(HERE, specfile)).read()
+        _control_cache[key] = run_tlc(specfile, spec, cfg, module, CTRL_TIMEOUT)
+    return _control_cache[key]
+
+
+def run_row(specfile, name, cfg, module, expect, edits, allowed=None):
+    # R6-26: a typo in 'expect' used to fall through to the BENIGN arm, so
+    #  "CATCHE" reported OK on a mutation nothing caught.  There are two
+    #  values; anything else is a broken row, not a benign one.
+    if expect not in ("CATCH", "BENIGN"):
+        return ("ROW-FAIL", "expect=%r is neither CATCH nor BENIGN" % (expect,))
+    cv, ccatch = control(specfile, cfg, module)
+    if ccatch is not None:
+        # includes ERRORED: a control that did not finish has not shown the
+        #  scenario healthy, so nothing a mutation of it reports means anything
+        return ("CTRL", "control run is not clean: " + cv)
+    spec = open(os.path.join(HERE, specfile)).read()
+    for old, new in edits:
+        n = spec.count(old)
+        if n != 1:
+            return ("EDIT-FAIL", "pattern matches %d sites (need exactly 1)" % n)
+        spec = spec.replace(old, new, 1)
+    v, catcher = run_tlc(specfile, spec, cfg, module, MUT_TIMEOUT)
+    if expect == "CATCH":
+        if not v.startswith("caught"):
+            return ("XX", v)
+        if catcher in NOT_A_CATCH:
+            return ("XX", v + " (scenario/type check, not a protocol property)")
+        if allowed and catcher not in allowed:
+            return ("XX", v + " (expected one of %s)" % "/".join(sorted(allowed)))
+        return ("OK", v)
+    # a BENIGN row has to be EXHAUSTED to mean anything: "nothing found so far"
+    #  is not "nothing to find".
+    return ("OK" if v == "not caught" else "XX", v + " (expected benign)")
+
+
+def run_liveness(name, specfile, cfg, module):
+    """Run the UNMUTATED spec against a liveness config.  The only acceptable
+    result is an exhausted run with no violation; see LIVENESS for why a
+    truncated one is a failure and not a 'bounded clean'."""
+    spec = open(os.path.join(HERE, specfile)).read()
+    v, catcher = run_tlc(specfile, spec, cfg, module, LIVE_TIMEOUT)
+    if v == "not caught":
+        return ("OK", "properties hold")
+    if catcher == ERRORED:
+        return ("XX", v)
+    if v.startswith("bounded"):
+        return ("XX", v + " - liveness needs a COMPLETE run; raise "
+                          "TLA_LIVE_TIMEOUT")
+    return ("XX", v)
+
+
+def check_patterns_match():
+    """FAIL FAST on a mutation pattern that no longer matches its spec.  Every
+    row is already checked when it runs, but a row late in the battery reports
+    its EDIT-FAIL half an hour in, and the usual cause is an edit to the spec
+    that moved text out from under several patterns at once (the UNION
+    parenthesization did exactly that to two of them).  This needs no TLC, so
+    there is no reason to learn it the slow way."""
+    bad = 0
+    for suite, (specfile, rows) in SUITES.items():
+        spec = open(os.path.join(HERE, specfile)).read()
+        for row in rows:
+            cur = spec
+            for old, new in row[4]:
+                n = cur.count(old)
+                if n != 1:
+                    print("  EDIT-FAIL [%s] %s - pattern matches %d sites"
+                          % (suite, row[0], n))
+                    bad += 1
+                    break
+                cur = cur.replace(old, new, 1)
+    return bad
+
+
+def check_no_duplicate_rows():
+    """R5-13: two rows applying the SAME edit to the same scenario cannot be
+    testing two different guards, however they are named - they just make the
+    battery look like it checks more than it does.  Refuse to run instead.
+
+    R6-24: KEY ON THE MUTATED SPEC, NOT ON THE EDIT TEXT.  repr(edits)
+    compares how an edit is WRITTEN, so two rows reaching the same spec by
+    different spellings slipped past.  Hashing the result catches those.
+
+    WHAT THIS STILL CANNOT SEE is TLA+ semantic equivalence.  Replacing a
+    guard with FALSE and deleting the arm that carries it produce DIFFERENT
+    text that means the same thing, and the pair removed this round (both
+    for R2-09 on MCPlan4Tiny) was exactly that - found by noticing the two
+    rows hit the same invariant at identical state counts, not by any check
+    here.  A row that merely rephrases another will still get through."""
+    seen = {}
+    bad = 0
+    for suite, (specfile, rows) in SUITES.items():
+        base = open(os.path.join(HERE, specfile)).read()
+        for row in rows:
+            mutated = base
+            ok = True
+            for old, new in row[4]:
+                if mutated.count(old) != 1:
+                    ok = False   # check_patterns_match reports this one
+                    break
+                mutated = mutated.replace(old, new, 1)
+            fingerprint = (hashlib.sha256(mutated.encode("utf-8")).hexdigest()
+                           if ok else repr(row[4]))
+            key = (specfile, row[1], row[2], fingerprint)
+            if key in seen:
+                print("  DUPLICATE MUTATION on %s / %s:" % (row[2], row[1]))
+                print("      %s" % seen[key])
+                print("      %s" % row[0])
+                bad += 1
+            else:
+                seen[key] = row[0]
+    return bad
+
+
+def main():
+    which = sys.argv[1] if len(sys.argv) > 1 else "all"
+    names = list(SUITES) if which == "all" else [which]
+    # 'liveness' is not a mutation suite, so it is not in SUITES; 'all' still
+    #  has to run it, or 'all' does not mean all.
+    do_live = which in ("all", "liveness")
+    # A MISTYPED SUITE NAME MUST NOT LOOK LIKE A CLEAN RUN.  Filtering the
+    #  name away silently left an empty battery reporting PASS, which is the
+    #  worst possible answer to "did the battery pass".
+    if (which != "all") and (which not in SUITES) and not do_live:
+        print("battery: unknown suite %r - choose from %s, liveness, all"
+              % (which, ", ".join(sorted(SUITES))))
+        return 2
+    names = [n for n in names if n in SUITES]
+    # patterns first: the duplicate check below mutates the spec to fingerprint
+    #  each row, which only means anything for edits that still apply
+    broken = check_patterns_match()
+    if broken:
+        print("battery: %d PATTERN(S) NO LONGER MATCH - refusing to run"
+              % broken)
+        return 1
+    dups = check_no_duplicate_rows()
+    if dups:
+        print("battery: %d DUPLICATE ROW(S) - refusing to run" % dups)
+        return 1
+    failures = 0
+    for suite in names:
+        specfile, rows = SUITES[suite]
+        print("== %s (%s) ==" % (suite, specfile))
+        for row in rows:
+            name, cfg, module, expect, edits = row[:5]
+            allowed = row[5] if len(row) > 5 else None
+            tag, verdict = run_row(specfile, name, cfg, module, expect, edits,
+                                   allowed)
+            if tag != "OK":
+                failures += 1
+            print("  %-8s %-13s %-40s %s" % (tag, module, verdict, name),
+                  flush=True)
+    if do_live:
+        print("== liveness (no mutation: the canonical specs) ==")
+        for name, specfile, cfg, module in LIVENESS:
+            tag, verdict = run_liveness(name, specfile, cfg, module)
+            if tag != "OK":
+                failures += 1
+            print("  %-8s %-13s %-40s %s" % (tag, module, verdict, name),
+                  flush=True)
+    # the controls are results too: print them so a clean sweep can be seen to
+    #  have been measured against something
+    print("-- controls --")
+    for (sf, cfg, mod), (v, c) in sorted(_control_cache.items()):
+        print("  %-8s %-13s %s" % ("OK" if c is None else "XX", mod, v))
+    print("battery:", "PASS" if failures == 0 else "%d FAILURES" % failures)
+    return 0 if failures == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

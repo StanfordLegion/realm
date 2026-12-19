@@ -4769,7 +4769,7 @@ namespace Realm {
 
     /*static*/ void *GPUAllocation::get_win32_shared_attributes(void)
     {
-#if defined(REALM_IS_WINDOWS)
+#if defined(REALM_ON_WINDOWS)
       // If we require a win32 handle type, then set the security descriptor
       static OBJECT_ATTRIBUTES objAttributes;
       static bool objAttributesConfigured = false;

@@ -896,16 +896,37 @@ realm_status_t REALM_EXPORT realm_barrier_create(
     const void *initial_value, size_t initial_value_size, realm_barrier_t *barrier);
 
 /**
- * @brief Destroys a barrier.
+ * @brief Releases a barrier, allowing the runtime to recycle it.
+ *
+ * CALL IT EXACTLY ONCE, ANYWHERE IN THE MACHINE, on a handle naming the LAST
+ * generation you will use. It is NOT collective: one call from one node ends
+ * the barrier's life for everybody. Destruction waits for that generation,
+ * and since generations trigger in order, waiting for the last one you name
+ * waits for all of them.
+ *
+ * Using the barrier afterwards - arriving, altering, or reading a result from
+ * a later generation - is UNDEFINED. The slot may already belong to a
+ * different barrier, so Realm cannot reliably detect it and does not try.
+ * That includes realm_barrier_get_result(): a read is not an arrival and
+ * nothing holds the slot open for it, so order every read before \p event
+ * triggers.
  *
  * @param runtime The runtime instance to use.
  * @param barrier The barrier to destroy.
+ * @param[out] event Triggers when the barrier has been released EVERYWHERE
+ *                   and the slot is safe to reuse - not merely when the last
+ *                   generation triggered. Never carries poison, even if
+ *                   generations of this barrier were poisoned. May be NULL if
+ *                   the caller does not need it. Today this is always
+ *                   REALM_NO_EVENT, because nothing is recycled yet; the
+ *                   contract above is what callers may rely on.
  * @return Realm status indicating success or failure.
  *
  * @ingroup Barrier
  */
 realm_status_t REALM_EXPORT realm_barrier_destroy(realm_runtime_t runtime,
-                                                  realm_barrier_t barrier);
+                                                  realm_barrier_t barrier,
+                                                  realm_event_t *event);
 
 /**
  * @brief Advances a barrier handle to the next phase (generation).
@@ -945,13 +966,38 @@ realm_status_t REALM_EXPORT realm_barrier_get_previous_phase(
 /**
  * @brief Alters the expected arrival count of a barrier.
  *
- * Adjusts the expected arrival count of \p barrier by \p delta. When raising
- * (\p delta > 0), \p new_barrier carries a timestamp that must be used by arrivals
- * ordered after this adjustment so they cannot complete the generation before the
- * increase takes effect.
+ * Adjusts the expected arrival count of \p barrier by \p delta.
+ *
+ * ALTERATIONS ARE PERSISTENT. The change applies to the generation named by
+ * \p barrier AND TO EVERY GENERATION AFTER IT, not to that one generation
+ * alone. A barrier created expecting 2 whose count is raised by 2 at
+ * generation 1 expects 4 at generation 1, 4 at generation 2, and so on until
+ * something lowers it again. A caller that wants a one-generation change must
+ * lower the count again for the following generation.
+ *
+ * When raising (\p delta > 0), \p new_barrier carries a timestamp that orders
+ * this adjustment against arrivals made on it. Two obligations come with a
+ * raise, and Realm cannot check either:
+ *
+ *  - YOU MUST STILL OWE AN ARRIVAL for the generation you are raising, and you
+ *    must make it on \p new_barrier (or a handle descended from it) AFTER this
+ *    call. That arrival is what holds the generation open until the owner has
+ *    learned of the raise; a raise with nothing left to hold it can let the
+ *    generation complete at the old count.
+ *  - THE ARRIVALS THE RAISE ADDS GO ON \p new_barrier TOO. A \p delta of +k
+ *    needs k+1 arrivals on it: the one held in reserve and the k just added.
+ *    An arrival made on the pre-alteration handle carries no timestamp, so the
+ *    owner cannot tell it from one issued before the raise.
+ *
+ * Lowering carries no such requirement - a negative \p delta is itself an
+ * arrival - but the count must remain POSITIVE at every generation. Driving it
+ * to zero or below is a fatal error.
  *
  * A \p delta of 0 changes nothing and returns \p barrier unchanged (including its
  * timestamp).
+ *
+ * See alter_arrival_count() in realm/event.h for the full contract, including
+ * what orders what when several alterations are in flight.
  *
  * @param runtime The runtime instance to use.
  * @param barrier The barrier handle to alter.

@@ -300,7 +300,11 @@ endif()
 
 #region Integration Tests
 set(_integ_list)
-# tests that reuse an integration test executable with different arguments
+# Tests whose NAME is not also a target: extra registrations on a binary that
+#  is built elsewhere.  They belong here and not in _integ_list, because the
+#  'check' target DEPENDS on _integ_list and would look for a target or file
+#  of that name.  (main calls these "tests that reuse an integration test
+#  executable with different arguments", which is the same set.)
 set(_integ_extra_tests)
 
 # Given target and list of sources, compiles the executable and adds it as a test, with the default benchmark arguments
@@ -393,6 +397,184 @@ add_integration_test(ctxswitch "${REALM_TEST_DIR}/ctxswitch.cc")
 add_integration_test(barrier_reduce "${REALM_TEST_DIR}/barrier_reduce.cc")
 # barrier_arrivals.cc existed but was never registered, so it was neither built nor run.
 add_integration_test(barrier_arrivals "${REALM_TEST_DIR}/barrier_arrivals.cc")
+# the deviation driver (tla/SCALE_TEST_PLAN.md) - forces the protocol cases the
+#  other barrier tests never reach, and destroys its barriers so counters dump
+add_integration_test(barrier_scale_test "${REALM_TEST_DIR}/barrier_scale_test.cc")
+
+# The barrier regression corpus: one mode per bug found in review, kept in-tree so
+#  a fix cannot be silently undone by a later round.  Uses the internals
+#  (barrier_impl.h) like actmsg_chunking, so it links realm_obj rather than the
+#  public Realm::Realm.  Modes needing more ranks than the job has exit 77 (SKIP).
+add_executable(barrier_regression_test "${REALM_TEST_DIR}/barrier_regression_test.cc")
+target_link_libraries(
+  barrier_regression_test PRIVATE realm_obj ${REALM_LIBRARIES} ${REALM_EXTRA_OBJS}
+)
+set_target_properties(barrier_regression_test PROPERTIES ENABLE_EXPORTS TRUE)
+
+# Modes that reach what they probe at the rank count ctest runs locally.
+# crossgen guards the rule-9 change: it needs one rank, so CI runs it too
+set(_barrier_regression_local bigcount poisoncap reclaimlead selfchain deferalter
+                              advpast crossgen)
+foreach(_m IN LISTS _barrier_regression_local)
+  add_test(
+    NAME barrier_regression_${_m}
+    COMMAND ${TEST_COMMAND_PREFIX} $<TARGET_FILE:barrier_regression_test>
+            ${MPIEXEC_POSTFLAGS} -mode ${_m} -ll:cpu 2
+  )
+  set_tests_properties(
+    barrier_regression_${_m} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300
+                                        RESOURCE_LOCK "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+  )
+  list(APPEND _integ_extra_tests barrier_regression_${_m})
+endforeach()
+
+# The poison cap's overflow side: exceeding REALM_BARRIER_POISON_LIMIT is a
+#  deliberate abort, so the test passes only when the run FAILS.
+# '-gens 0' asks the probe for LIMIT+1 generations, so neither this
+#  registration nor the probe hardcodes the cap - it is a build-time setting
+#  (-DREALM_BARRIER_POISON_LIMIT) and '-gens 17' was only right for the default
+#  build.  At a smaller cap the run aborted for an unrelated reason; at a
+#  larger one it never reached the limit at all.
+#
+# expect_fatal.cmake rather than WILL_FAIL, for the reason recorded above it:
+#  WILL_FAIL does not invert a signal death, and it scores an exit-77 SKIP as a
+#  pass.  EXPECT pins the poison fatal so a death for any other reason fails.
+# REGISTERED ONLY WHERE IT CAN RUN.  poisoncap needs >= 2 ranks, so without a
+#  launcher this probe exits 77 and has shown nothing.  It used to carry
+#  SKIP_RETURN_CODE 77 and report a tidy "Skipped" - a test that cannot
+#  execute, in a build that cannot run it, indistinguishable from a pass in
+#  the summary line.  expect_fatal refuses to score a skip, which is how that
+#  came to light; not registering it at all is the honest answer, because then
+#  nothing claims to have been checked.
+if(MPIEXEC_EXECUTABLE)
+  add_test(
+    NAME barrier_regression_poisoncap_overflow
+    COMMAND ${CMAKE_COMMAND}
+            "-DREACHED=poisoncap"
+            "-DFORBID=poisoncap: FAIL"
+            "-DEXPECT=barrier poisoned more than"
+            "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;poisoncap;-gens;0;-ll:cpu;2;-logfile;stderr"
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
+  )
+  set_tests_properties(
+    barrier_regression_poisoncap_overflow
+    PROPERTIES TIMEOUT 300 RESOURCE_LOCK
+               "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+  )
+  list(APPEND _integ_extra_tests barrier_regression_poisoncap_overflow)
+endif()
+
+# Rules that are enforced by REFUSING an illegal program.  These run through
+#  expect_fatal.cmake rather than WILL_FAIL: the process dies by abort(), and
+#  WILL_FAIL does not invert a signal death unless a launcher happens to
+#  convert it first.  expect_fatal also requires the EXPECTED fatal, so a
+#  death for an unrelated reason fails the test - see its header.
+add_test(
+  NAME barrier_regression_redbig
+  COMMAND ${CMAKE_COMMAND}
+          "-DREACHED=redbig: arriving with count="
+          "-DFORBID=redbig: FAIL"
+          "-DEXPECT=barrier arrive(count > INT_MAX) with a reduction value"
+          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;redbig;-ll:cpu;2;-logfile;stderr"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
+)
+set_tests_properties(
+  barrier_regression_redbig
+  PROPERTIES TIMEOUT 300 RESOURCE_LOCK
+             "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+)
+list(APPEND _integ_extra_tests barrier_regression_redbig)
+
+# event.h: create_barrier()'s count MUST BE POSITIVE.  The rule was written in
+#  round 6 and 'bigcount -variant 6' was written to check it, but the runtime
+#  never enforced it and the variant was never registered - so an in-tree probe
+#  for a documented rule sat in the tree, unrun, while the rule went unenforced.
+add_test(
+  NAME barrier_regression_zerocreate
+  COMMAND ${CMAKE_COMMAND}
+          "-DREACHED=zerocreate: creating a barrier with a zero arrival count"
+          "-DFORBID=zerocreate: FAIL"
+          "-DEXPECT=barrier created with a zero arrival count"
+          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;zerocreate;-ll:cpu;2;-logfile;stderr"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
+)
+set_tests_properties(
+  barrier_regression_zerocreate
+  PROPERTIES TIMEOUT 300 RESOURCE_LOCK
+             "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+)
+list(APPEND _integ_extra_tests barrier_regression_zerocreate)
+
+# Rule 9 AT THE TRIGGER.  zerocount covers the apply-time half (the next
+#  generation to trigger); this covers the half that decides for a FUTURE
+#  generation, which apply time deliberately lets pass.  Deleting the
+#  trigger-time check left every other in-tree test green.
+add_test(
+  NAME barrier_regression_futzero
+  COMMAND ${CMAKE_COMMAND}
+          "-DREACHED=futzero: gen 3 expects 0 while gens 1-2 still run"
+          "-DFORBID=futzero: FAIL"
+          "-DEXPECT=barrier arrival count driven to zero or below"
+          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;futzero;-ll:cpu;2;-logfile;stderr"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
+)
+set_tests_properties(
+  barrier_regression_futzero
+  PROPERTIES TIMEOUT 300 RESOURCE_LOCK
+             "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+)
+list(APPEND _integ_extra_tests barrier_regression_futzero)
+
+# Rule 9: an alteration may not drive the expected arrival count to zero or
+#  below - another refusal, so another test that passes only when the run
+#  fails.
+add_test(
+  NAME barrier_regression_zerocount
+  COMMAND ${CMAKE_COMMAND}
+          "-DREACHED=zerocount: altering -1"
+          "-DFORBID=zerocount: FAIL"
+          "-DEXPECT=the next generation to trigger"
+          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;zerocount;-ll:cpu;2;-logfile;stderr"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
+)
+set_tests_properties(
+  barrier_regression_zerocount
+  PROPERTIES TIMEOUT 300 RESOURCE_LOCK
+             "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+)
+list(APPEND _integ_extra_tests barrier_regression_zerocount)
+
+# D7: the per-node arrival ceiling.  One rank, so CI runs it.  It aborts
+#  either way without the markers - with the check it dies on the ceiling,
+#  without it the probe reports the count was accepted - so expect_fatal's
+#  survival marker is what separates them.
+add_test(
+  NAME barrier_regression_ceiling
+  COMMAND ${CMAKE_COMMAND}
+          "-DREACHED=ceiling: expected raised to"
+          "-DFORBID=ceiling: FAIL"
+          "-DEXPECT=barrier arrivals for one node exceed the maximum"
+          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;ceiling;-ll:cpu;2;-logfile;stderr"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
+)
+set_tests_properties(
+  barrier_regression_ceiling
+  PROPERTIES TIMEOUT 300 RESOURCE_LOCK
+             "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+)
+list(APPEND _integ_extra_tests barrier_regression_ceiling)
+
+# NOT REGISTERED HERE: the mechanism modes (gateswb, ownerchain, gatewin,
+#  gatherconv, installslack, latedec, gatephase) and barrier_scale_test's own
+#  P_SLACK / P_HANDOFF phases need enough ranks to build a RELAY, which is 6 at
+#  radix 2.  Registering those at 6 ranks failed every CI config that has a
+#  launcher, in 0.02s - the launcher refused to start them, not a timeout - and
+#  CI runners put every rank on one small machine anyway, so the ranks are not
+#  really distributed and the cost is not worth the coverage.  They are run on a
+#  real multi-node cluster instead; 'barrier_regression_test list' prints each
+#  mode's minimum rank count, and every mode is exercised there at exactly that
+#  minimum.  What runs here is the subset that reaches its target at 2 ranks.
+
 add_integration_test(taskreg "${REALM_TEST_DIR}/taskreg.cc")
 add_integration_test(idcheck "${REALM_TEST_DIR}/idcheck.cc")
 add_integration_test(inst_reuse "${REALM_TEST_DIR}/inst_reuse.cc")
@@ -499,7 +681,10 @@ if(REALM_USE_GASNETEX)
     PROPERTIES RESOURCE_LOCK "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>" SKIP_RETURN_CODE 77
                TIMEOUT 240
   )
-  list(APPEND _integ_list actmsg_chunking_small_medium)
+  # _integ_extra_tests, NOT _integ_list: this name is not a target, and the
+  #  'check' target depends on _integ_list by name (R6-07).  main's formatting
+  #  is adopted here; main's list is not.
+  list(APPEND _integ_extra_tests actmsg_chunking_small_medium)
 endif()
 set(sparse_construct_ARGS -verbose)
 add_integration_test(sparse_construct "${REALM_TEST_DIR}/sparse_construct.cc")
@@ -889,6 +1074,13 @@ add_custom_target(
   DEPENDS ${_integ_list} realm_unit_tests realm_c_unit_tests
   COMMAND ${CMAKE_CTEST_COMMAND} -j --output-on-failure
 )
+# the barrier binaries carry tests of their own but are not integration-test
+#  targets, so name them explicitly rather than through _integ_list
+foreach(_bt barrier_regression_test barrier_scale_test)
+  if(TARGET ${_bt})
+    add_dependencies(check ${_bt})
+  endif()
+endforeach()
 if(TARGET realm_gdb_test)
   add_dependencies(check realm_gdb_test)
 endif()
