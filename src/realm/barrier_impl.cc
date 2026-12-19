@@ -322,25 +322,26 @@ namespace Realm {
       const void *init_src = initial_value;
       if(initial_value != 0) {
         if(initial_value_size != lhs_size) {
-          log_barrier.fatal()
-              << "barrier initial value is the wrong size for reduction "
-              << redopid << ": got " << initial_value_size << ", the operator's"
-              << " LHS is " << lhs_size << "; see create_barrier() in event.h";
+          log_barrier.fatal() << "barrier initial value is the wrong size for reduction "
+                              << redopid << ": got " << initial_value_size
+                              << ", the operator's"
+                              << " LHS is " << lhs_size
+                              << "; see create_barrier() in event.h";
           abort();
         }
       } else {
         if(impl->redop->identity == 0) {
-          log_barrier.fatal()
-              << "barrier created with no initial value and reduction "
-              << redopid << " defines no identity - there is nothing to reduce"
-              << " into; see create_barrier() in event.h";
+          log_barrier.fatal() << "barrier created with no initial value and reduction "
+                              << redopid
+                              << " defines no identity - there is nothing to reduce"
+                              << " into; see create_barrier() in event.h";
           abort();
         }
         if(impl->redop->sizeof_rhs != lhs_size) {
           log_barrier.fatal()
-              << "barrier created with no initial value and reduction "
-              << redopid << " has LHS " << lhs_size << " but RHS "
-              << impl->redop->sizeof_rhs << " - its identity is an RHS value and"
+              << "barrier created with no initial value and reduction " << redopid
+              << " has LHS " << lhs_size << " but RHS " << impl->redop->sizeof_rhs
+              << " - its identity is an RHS value and"
               << " cannot serve as the initial LHS, so supply one explicitly;"
               << " see create_barrier() in event.h";
           abort();
@@ -4854,10 +4855,9 @@ namespace Realm {
         int rel_gen = oldest_previous + 1 - first_generation;
         assert(rel_gen > 0);
         int count = trigger_gen - oldest_previous;
-        final_values_copy =
-            bytedup(final_values_base_locked(rel_gen) +
-                        ((rel_gen - 1) * redop->sizeof_lhs),
-                    count * redop->sizeof_lhs);
+        final_values_copy = bytedup(final_values_base_locked(rel_gen) +
+                                        ((rel_gen - 1) * redop->sizeof_lhs),
+                                    count * redop->sizeof_lhs);
         sizeof_lhs = redop->sizeof_lhs;
       }
     } while(0);
@@ -5081,8 +5081,7 @@ namespace Realm {
         const bool is_kid = (ki != cur_plan.kids.size());
         bool structurally_direct = false;
         if(!is_kid) {
-          const std::map<NodeID, int64_t>::const_iterator oq =
-              oversized_quota.find(from);
+          const std::map<NodeID, int64_t>::const_iterator oq = oversized_quota.find(from);
           structurally_direct =
               (oq != oversized_quota.end()) && (it->second.total <= oq->second);
         }
@@ -5104,10 +5103,9 @@ namespace Realm {
           int rel_gen = oldest_previous + 1 - first_generation;
           assert(rel_gen > 0);
           int count = trigger_gen - oldest_previous;
-          final_values_copy =
-              bytedup(final_values_base_locked(rel_gen) +
-                          ((rel_gen - 1) * redop->sizeof_lhs),
-                      count * redop->sizeof_lhs);
+          final_values_copy = bytedup(final_values_base_locked(rel_gen) +
+                                          ((rel_gen - 1) * redop->sizeof_lhs),
+                                      count * redop->sizeof_lhs);
           sizeof_lhs = redop->sizeof_lhs;
         }
       } else {
@@ -5582,10 +5580,9 @@ namespace Realm {
           int rel_gen = oldest_previous + 1 - first_generation;
           assert(rel_gen > 0);
           int count = trigger_gen - oldest_previous;
-          final_values_copy =
-              bytedup(final_values_base_locked(rel_gen) +
-                          ((rel_gen - 1) * redop->sizeof_lhs),
-                      count * redop->sizeof_lhs);
+          final_values_copy = bytedup(final_values_base_locked(rel_gen) +
+                                          ((rel_gen - 1) * redop->sizeof_lhs),
+                                      count * redop->sizeof_lhs);
           sizeof_lhs = redop->sizeof_lhs;
         }
       } else {
@@ -5669,10 +5666,9 @@ namespace Realm {
         int rel_gen = oldest_previous + 1 - first_generation;
         assert(rel_gen > 0);
         int count = trigger_gen - oldest_previous;
-        final_values_copy =
-            bytedup(final_values_base_locked(rel_gen) +
-                        ((rel_gen - 1) * redop->sizeof_lhs),
-                    count * redop->sizeof_lhs);
+        final_values_copy = bytedup(final_values_base_locked(rel_gen) +
+                                        ((rel_gen - 1) * redop->sizeof_lhs),
+                                    count * redop->sizeof_lhs);
         sizeof_lhs = redop->sizeof_lhs;
       }
     }
@@ -5809,10 +5805,9 @@ namespace Realm {
           int rel_gen = oldest_previous + 1 - first_generation;
           assert(rel_gen > 0);
           int count = trigger_gen - oldest_previous;
-          final_values_copy =
-              bytedup(final_values_base_locked(rel_gen) +
-                          ((rel_gen - 1) * redop->sizeof_lhs),
-                      count * redop->sizeof_lhs);
+          final_values_copy = bytedup(final_values_base_locked(rel_gen) +
+                                          ((rel_gen - 1) * redop->sizeof_lhs),
+                                      count * redop->sizeof_lhs);
           sizeof_lhs = redop->sizeof_lhs;
         }
       }
@@ -6153,10 +6148,9 @@ namespace Realm {
           int rel_gen = previous_gen + 1 - first_generation;
           assert(rel_gen > 0);
           final_values_size = (trigger_gen - previous_gen) * redop->sizeof_lhs;
-          final_values_copy =
-              bytedup(final_values_base_locked(rel_gen) +
-                          ((rel_gen - 1) * redop->sizeof_lhs),
-                      final_values_size);
+          final_values_copy = bytedup(final_values_base_locked(rel_gen) +
+                                          ((rel_gen - 1) * redop->sizeof_lhs),
+                                      final_values_size);
         }
       }
     } while(0);

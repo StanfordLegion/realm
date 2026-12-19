@@ -1286,15 +1286,13 @@ realm_status_t realm_barrier_arrive(realm_runtime_t runtime, realm_barrier_t bar
 
   while(count > max_delta) {
     impl->adjust_arrival(gen, -std::numeric_limits<int>::max(), barrier.timestamp,
-                         Realm::Event(wait_on), Realm::Network::my_node_id,
-                         nullptr, 0,
+                         Realm::Event(wait_on), Realm::Network::my_node_id, nullptr, 0,
                          Realm::TimeLimit::responsive());
     count -= max_delta;
   }
   impl->adjust_arrival(gen, -static_cast<int>(count), barrier.timestamp,
-                       Realm::Event(wait_on), Realm::Network::my_node_id,
-                       reduce_value, reduce_value_size,
-                       Realm::TimeLimit::responsive());
+                       Realm::Event(wait_on), Realm::Network::my_node_id, reduce_value,
+                       reduce_value_size, Realm::TimeLimit::responsive());
   return REALM_SUCCESS;
 }
 

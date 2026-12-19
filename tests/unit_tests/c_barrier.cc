@@ -217,7 +217,8 @@ TEST_F(CBarrierTest, DestroyValidation)
   realm_barrier_t barrier = REALM_NO_BARRIER;
   ASSERT_REALM(realm_barrier_create(runtime, 1, 0, nullptr, 0, &barrier));
 
-  EXPECT_EQ(realm_barrier_destroy(nullptr, barrier, NULL), REALM_RUNTIME_ERROR_NOT_INITIALIZED);
+  EXPECT_EQ(realm_barrier_destroy(nullptr, barrier, NULL),
+            REALM_RUNTIME_ERROR_NOT_INITIALIZED);
   EXPECT_EQ(realm_barrier_destroy(runtime, REALM_NO_BARRIER, NULL),
             REALM_BARRIER_ERROR_INVALID_BARRIER);
 
