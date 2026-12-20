@@ -60,12 +60,6 @@ FRAME0 = "_swapcontext" if sys.platform.startswith("freebsd") else "user_switch"
 
 SOURCE = os.path.join(HERE, "..", "..", "src", "realm")
 PROMPT = rb"\(gdb\) $"
-# After a command of gdb's (-ex, a script, a pipe) that runs the program on:
-# continue past a stray single-step trap, if it stopped at one (see
-# rgt_trace_trap; the gdb() sessions load it).
-STRAY_PAST = "python rgt_trace_trap.continue_past()"
-# A stop at a SIGTRAP gdb took for the program's, and the prompt after it.
-STRAY = rb"received signal SIGTRAP[\s\S]*\(gdb\) $"
 # Terminal control sequences, taken out of what tests look at.
 CONTROL = re.compile(rb"\x1b(?:\[[0-9;?<=>]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|"
                      rb"[()][0-9A-Za-z]|[=>78DEHMc])|\r")
@@ -282,14 +276,7 @@ class Term(object):
         """Type `keys`, then read; `want` (a regular expression) must be in
         what shows, and `unwanted` not."""
         self.send(keys)
-        resumes = keys.startswith("continue")
-        shown = self.read(until if not resumes or until in (None, PROMPT) else
-                          rb"(?:" + until + rb")|(?:" + STRAY + rb")", timeout)
-        if resumes and re.search(STRAY.decode(), shown):
-            # (Continued past, as typed, if a stray single-step trap, which
-            # gdb judged as it stopped: see rgt_trace_trap.)
-            self.send("python rgt_trace_trap.continue_past({!r})\r".format(keys.strip()))
-            shown += self.read(until, timeout)
+        shown = self.read(until, timeout)
         if want is not None or unwanted is not None:
             self.ctx.check(label, (want is None or re.search(want, shown) is not None) and (
                 unwanted is None or re.search(unwanted, shown) is None), shown)
@@ -403,17 +390,14 @@ class Context(object):
         """gdb ARGS, at a terminal (`size`: rows, columns), with realm-gdb.py
         sourced first."""
         s = Term(self, [shutil.which(self.args.gdb), "-iex", "set auto-load python-scripts off",
-                        "-iex", "source " + self.args.script,
-                        "-iex", base.STRAY_TRAPS_CMD] + args, self.env(env), size)
+                        "-iex", "source " + self.args.script] + args, self.env(env), size)
         self.sessions.append(s)
         return s
 
     def realm_args(self, extra=()):
         """gdb's arguments to stop the test program in realm_gdb_test_stop."""
         return (["-nx", "-q", "-iex", "set height 0", "-iex", "set width 0",
-                 "-iex", base.STRAY_TRAPS_CMD,
-                 "-ex", "break realm_gdb_test_stop", "-ex", "run",
-                 "-ex", STRAY_PAST] + list(extra) +
+                 "-ex", "break realm_gdb_test_stop", "-ex", "run"] + list(extra) +
                 ["--args", self.args.program] + base.program_args() + ["-mode", "stop"])
 
     def select_chain0(self, s, rt="", shown=None):
@@ -639,7 +623,7 @@ def test_terminal_plain_startup(t):
                             "-ex", "print rgt_nosuchvar", "-ex", "bt 1",
                             "-ex", "print rgt_nosuchvar",
                             "-ex", "source " + os.path.join(SOURCE, "realm-gdb.py"),
-                            "-ex", "continue", "-ex", STRAY_PAST]))
+                            "-ex", "continue"]))
     shown = s.read(timeout=t.args.timeout)
     t.check("selected, then bt: the parked thread", re.search(
         r"selected user thread[\s\S]*No symbol[\s\S]*#0 .*" + FRAME0 + r"[\s\S]*No symbol"
@@ -660,7 +644,7 @@ def test_terminal_plain_x_script(t):
     find = t.file("find_chain.py", FIND_CHAIN.replace(
         'print("CHAIN0=%#x" % int(h))',
         'gdb.execute("set $rgt_chain0 = %#x" % int(h), to_string=True)'))
-    script = t.file("cont.py", 'gdb.execute("continue")\nrgt_trace_trap.continue_past()\n')
+    script = t.file("cont.py", 'gdb.execute("continue")\n')
     s = t.gdb(t.realm_args(["-ex", "source " + find, "-ex", "realm-thread $rgt_chain0",
                             "-ex", "print rgt_nosuchvar", "-x", script]))
     shown = s.read(timeout=t.args.timeout)
@@ -776,7 +760,7 @@ def test_terminal_banner_pager(t):
     realm-gdb.py loads, stops the banner without saying that loading
     realm-gdb.py failed, and its commands work."""
     s = t.gdb(["-nx", "-q", "-ex", "set height 0", "-ex", "set width 0",
-               "-ex", "break realm_gdb_test_stop", "-ex", "run", "-ex", STRAY_PAST,
+               "-ex", "break realm_gdb_test_stop", "-ex", "run",
                "--args", t.args.program] + base.program_args() + ["-mode", "stop"],
               size=(24, 80))
     # (gdb 8's prompt is "---Type <return> to continue, or q <return> to quit---".)
@@ -886,7 +870,7 @@ def test_terminal_plain_x_gdb_script(t):
     script = t.file("sel_fail.gdb", "source {}\nrealm-thread $rgt_chain0\n"
                     "print rgt_nosuchvar\necho RGT-NOT-REACHED\\n\n".format(find))
     s = t.gdb(t.realm_args(["-x", script, "-ex", "maint print raw-registers",
-                            "-ex", "continue", "-ex", STRAY_PAST]))
+                            "-ex", "continue"]))
     shown = s.read(timeout=t.args.timeout)
     t.check("the failure ends the script; then the -ex commands", re.search(
         r"No symbol[\s\S]*Raw value[\s\S]*continuing; no longer selecting user thread"
@@ -908,8 +892,7 @@ def test_terminal_piped_stdin(t):
     commands = "\n".join([
         "source " + find, 'printf "RGT-OWN-SP %#lx\\n", $sp',
         "realm-thread apply $rgt_chain0 p/x $sp", "realm-thread $rgt_chain0",
-        "bt 1", "print rgt_nosuchvar", "maint print raw-registers", "continue",
-        STRAY_PAST, ""])
+        "bt 1", "print rgt_nosuchvar", "maint print raw-registers", "continue", ""])
     argv = [shutil.which(t.args.gdb), "-iex", "set auto-load python-scripts off",
             "-iex", "source " + t.args.script] + t.realm_args()
     try:
