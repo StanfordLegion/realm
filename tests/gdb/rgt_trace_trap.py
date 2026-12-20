@@ -18,11 +18,12 @@
 gdb steps a thread over a breakpoint with one PT_STEP.  FreeBSD's kernel
 clears the thread's trace flag (PSL_T) at the trap that ends the step only
 if the CPU's DR6 says it was a single step (DR6.BS, amd64 trap.c).  In CI's
-FreeBSD VM (QEMU with KVM, inside the runner's own VM), on some runners'
-CPUs, DR6.BS is lost below the guest after about 1 step in 4,000: the flag
-stays, the thread traps again after its next instruction, and gdb, whose
-step is over, reports that second trap as a SIGTRAP of the program's
-("Trace trap.").  The program itself is fine.
+FreeBSD VM (QEMU with KVM, inside the runner's own VM), on the runners with
+Intel CPUs under Hyper-V, between about 1 step in 4,000 and 1 in 100,000,
+the guest's read of DR6 doesn't reach KVM, and the guest reads a DR6 that
+isn't its own, without DR6.BS: the flag stays, the thread traps again after
+its next instruction, and gdb, whose step is over, reports that second trap
+as a SIGTRAP of the program's ("Trace trap.").  The program itself is fine.
 
 This module runs inside gdb.  install() classifies every stop as it happens
 (as it looks then: a later function call or command can change it), and

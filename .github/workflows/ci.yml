@@ -742,7 +742,7 @@ jobs:
         timeout-minutes: 5
         run: |
           grep -m1 'model name' /proc/cpuinfo
-          if grep -qw amx_tile /proc/cpuinfo; then echo 'AMX: yes'; else echo 'AMX: no'; fi
+          echo "hypervisor: $(systemd-detect-virt)"
           .github/workflows/freebsd-vm.sh run 'cc -O2 -o /root/freebsd_step_check /root/realm/tests/gdb/freebsd_step_check.c -lpthread && /root/freebsd_step_check hot 500000 3'
 
       - name: Configure
