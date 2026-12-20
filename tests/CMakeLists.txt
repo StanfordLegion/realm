@@ -104,11 +104,14 @@ endif()
 list(
   APPEND
   REALM_UNIT_TESTS
-  # barrier_test.cc has NEVER been in this list - not since the source move
-  #  that created this layout.  ~30 BarrierImpl unit tests have therefore
-  #  never been compiled or run by anyone.  Found while adding two more to it
-  #  and noticing the registered test count did not change.
-  barrier_test.cc
+  # NOTE: tests/unit_tests/barrier_test.cc is deliberately NOT here, and never
+  #  has been - `git log -S"barrier_test.cc" -- tests/CMakeLists.txt` is empty.
+  #  798 lines and ~30 BarrierImpl tests that have never been compiled.  It no
+  #  longer builds: it is written against a BarrierCommunicator indirection
+  #  that decision Q8 deliberately removed, and against an older TimeLimit
+  #  signature (74 errors).  Reviving it is a real piece of work and does not
+  #  belong to this change; it is reported rather than silently enabled.
+  barrier_plan_test.cc
   striped_rwlock_test.cc
   actmsg_fragmentation_test.cc
   actmsg_chunked_send_test.cc
