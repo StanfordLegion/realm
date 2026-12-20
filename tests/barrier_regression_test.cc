@@ -2543,7 +2543,8 @@ static void run_relocswitch(void)
     }
     if(!watch(at_gen(b, g), "relocswitch", 30)) {
       printf("relocswitch: FAIL - stalled in the STEADY phase at generation %d,"
-             " before relocation starts\n", g);
+             " before relocation starts\n",
+             g);
       fflush(stdout);
       exit(3);
     }
@@ -2572,13 +2573,15 @@ static void run_relocswitch(void)
              " relocated to the owner, so its own local_total never moved and its"
              " parent is still waiting on a child that will never speak; nothing"
              " flushed because the owner's quota test did not count the relocated"
-             " arrival\n", g, mover);
+             " arrival\n",
+             g, mover);
       fflush(stdout);
       exit(3);
     }
   }
   printf("relocswitch: PASS - a pattern that starts relocating mid-run still"
-         " completes (%d generations, rank %d relocating from %d)\n", G, mover, S);
+         " completes (%d generations, rank %d relocating from %d)\n",
+         G, mover, S);
   fflush(stdout);
 }
 

@@ -2370,10 +2370,9 @@ namespace Realm {
     //     longer the parent the current plan gives us.  Its receiver may have
     //     no reason of its own to speak, and everything behind that report
     //     would then be stuck behind ITS completion condition.
-    r->is_direct =
-        !cur_plan.inplan || plan_retired_locked() || g.saw_direct ||
-        (g.report_to != target) ||
-        (cur_plan.inplan && (g.accounted() > cur_plan.quota));
+    r->is_direct = !cur_plan.inplan || plan_retired_locked() || g.saw_direct ||
+                   (g.report_to != target) ||
+                   (cur_plan.inplan && (g.accounted() > cur_plan.quota));
 
     // section 11.1: only an EAGER-FLUSH report carries the per-node map.  A
     //  steady-state rule-1 report stays O(1) - which is the entire reason the
@@ -4091,8 +4090,8 @@ namespace Realm {
       }
       if(sum != g.ts_acc) {
         log_barrier.fatal() << "barrier ts_acc cache diverged: " << me << "/" << gen
-                            << " cached=" << g.ts_acc << " recomputed=" << sum
-                            << " over " << g.ts_streams.size() << " streams"
+                            << " cached=" << g.ts_acc << " recomputed=" << sum << " over "
+                            << g.ts_streams.size() << " streams"
                             << " - the trigger test would fire "
                             << ((g.ts_acc > sum) ? "EARLY" : "LATE");
         abort();
@@ -4159,9 +4158,8 @@ namespace Realm {
       //  reach equality but never exceed it.
       log_barrier.fatal() << "barrier generation over-arrived: " << me << "/" << gen
                           << " expected=" << expected << " counted=" << counted
-                          << " (local=" << g.local_total
-                          << " reloc=" << g.reloc_total << " child=" << g.child_sum
-                          << " ts=" << g.ts_acc << ")"
+                          << " (local=" << g.local_total << " reloc=" << g.reloc_total
+                          << " child=" << g.child_sum << " ts=" << g.ts_acc << ")"
                           << " - more arrivals were issued than the count allows;"
                           << " see arrive()/alter_arrival_count() in event.h";
       abort();
@@ -5022,8 +5020,7 @@ namespace Realm {
         //  arrives.  Splitting relocated arrivals out of 'local_total' without
         //  changing this test removed the owner's only detector and HUNG a
         //  pattern that had been recovering - found by adversarial review.
-        if((redop_id == 0) &&
-           (!cur_plan.inplan || (g->accounted() > cur_plan.quota))) {
+        if((redop_id == 0) && (!cur_plan.inplan || (g->accounted() > cur_plan.quota))) {
           enter_flush_locked(*g, barrier_gen, sends);
         }
       }
