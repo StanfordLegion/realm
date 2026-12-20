@@ -174,7 +174,7 @@ ARRIVAL = [
                                                   to |-> Owner, gen |-> g ] :
                                                   g \\in { h \\in Gens :
                                                             ~triggered[h]
-                                                            /\\ localTotal[m.to][h] > 0 } }
+                                                            /\\ Accounted(m.to, h) > 0 } }
                                          ELSE {})""", "")]),
  # R6-22: and the same correction here.  A flushing OUTSIDER had no enabled
  #  disjunct once case 3 required ~flushing, because the "already eager"

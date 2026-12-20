@@ -99,7 +99,9 @@ CONSTANTS
     PlanStart,      \* [1..NumPlans -> Gens] first generation each plan applies to
     BaseCount,      \* [Gens -> Nat] expected arrival count BEFORE any alteration
     AlterOps,       \* set of [node, gen, delta, ts, prev, anc]
-    Valve           \* see VALVE below
+    Valve,          \* see VALVE below
+    RelocNodes,     \* see RELOCATION below
+    MaxPerNode      \* see RELOCATION below
 
 \* VALVE.  This module was two modules - BarrierArrive and
 \*  BarrierArrive_Valve - differing in ~115 lines.  The fork modelled three
@@ -119,6 +121,26 @@ CONSTANTS
 \*  identical to what it was before the merge - which is what makes
 \*  "the battery returns the same verdict on every row" a real check and not
 \*  a coincidence.
+
+\* RELOCATION (R5-10(c), and R7-03b which it causes).
+\*
+\*  A DEFERRED arrival whose precondition lives at the owner is FORWARDED
+\*  there, so the trigger needs no second message (barrier_impl.cc,
+\*  adjust_arrival).  The owner then credits the arrival to ITS OWN
+\*  'local_total' - the implementation comment says so outright: "the arrival
+\*  is credited to the owner's own total, so this node never arrives as far as
+\*  the plan is concerned".
+\*
+\*  That makes localTotal[Owner] a counter holding MORE THAN ONE NODE'S SHARE
+\*  while the D7 per-node ceiling is still checked against it, so N nodes'
+\*  arrivals sum against one node's limit and the barrier can abort a program
+\*  that is within its rights.  That is R7-03b, deferred in round 7 precisely
+\*  because relocation was not modelled here.
+\*
+\*  'RelocNodes' is the set of nodes whose arrivals take that path.  It is
+\*  EMPTY in every pre-existing scenario, so their state spaces are untouched
+\*  and only a scenario that opts in can reach the new action.  'MaxPerNode'
+\*  is the D7 ceiling, set high enough never to bind in those configs.
 
 \* AN ALTERATION RECORD.  'ts' is its causal timestamp - distinct and positive
 \*  across the whole run, because the implementation mints them from a counter
@@ -192,7 +214,13 @@ SumDeltas(S) == IF S = {} THEN 0
 
 VARIABLES
     unissued,     \* [Nodes -> [Gens -> Nat]]  arrivals not yet made
-    localTotal,   \* [Nodes -> [Gens -> Nat]]  arrivals accumulated here
+    localTotal,   \* [Nodes -> [Gens -> Nat]]  arrivals THIS NODE issued
+    relocTotal,   \* [Nodes -> [Gens -> Nat]]  arrivals credited here that
+                  \*   another node issued - see RELOCATION.  Kept APART from
+                  \*   'localTotal' so the D7 per-node ceiling, which is a
+                  \*   statement about one node's own arrivals, is never
+                  \*   checked against a counter holding several nodes' work.
+                  \*   Identically 0 unless RelocNodes is non-empty.
     reportedUp,   \* [Nodes -> [Gens -> Nat]]  cumulative total last sent to the parent
     childAcc,     \* [Nodes -> [Nodes -> [Gens -> Nat]]] highest accepted per child
     flushing,     \* [Nodes -> [Gens -> BOOLEAN]]
@@ -224,7 +252,7 @@ VARIABLES
     tsAcc,        \* [Gens -> Nat]   owner's count of TIMESTAMPED arrivals
     tsSeenBypassing
 
-vars == << unissued, localTotal, reportedUp, childAcc, flushing, curPlan,
+vars == << unissued, localTotal, relocTotal, reportedUp, childAcc, flushing, curPlan,
            myEpoch, invalEpoch, deferEpoch, ownerAcc, watermark, triggered, msgs,
            expected, appliedTs, unaltered, myTs, tsAcc, tsSent, reportTo,
            tsSeenBypassing >>
@@ -360,7 +388,12 @@ Announced == { m.to : m \in { x \in msgs :
                  x.kind \in {"invalidate","flush","newplan"} } }
 Reachable == Grow({Owner} \cup Announced)
 
-SubtreeKnown(n, g) == localTotal[n][g] + SumFn(Nodes, [c \in Nodes |-> childAcc[n][c][g]])
+\* EVERY ARRIVAL ACCOUNTED AT n, whoever issued it.  Completion arithmetic
+\*  uses this; the D7 ceiling uses 'localTotal' alone.  That split IS the
+\*  R7-03b fix.
+Accounted(n, g) == localTotal[n][g] + relocTotal[n][g]
+
+SubtreeKnown(n, g) == Accounted(n, g) + SumFn(Nodes, [c \in Nodes |-> childAcc[n][c][g]])
 Unreported(n, g)   == SubtreeKnown(n, g) - reportedUp[n][g]
 Holding(n, g)      == Unreported(n, g) > 0
 
@@ -488,6 +521,7 @@ OwnerDeviant(m) == /\ m.to = Owner
 Init ==
     /\ unissued   = [n \in Nodes |-> [g \in Gens |-> Pattern[g][n]]]
     /\ localTotal = [n \in Nodes |-> [g \in Gens |-> 0]]
+    /\ relocTotal = [n \in Nodes |-> [g \in Gens |-> 0]]
     /\ reportedUp = [n \in Nodes |-> [g \in Gens |-> 0]]
     /\ childAcc   = [n \in Nodes |-> [c \in Nodes |-> [g \in Gens |-> 0]]]
     /\ flushing   = [n \in Nodes |-> [g \in Gens |-> FALSE]]
@@ -507,6 +541,29 @@ Init ==
     /\ tsSent     = [n \in Nodes |-> [g \in Gens |-> 0]]
     /\ tsAcc      = [n \in Nodes |-> [g \in Gens |-> 0]]
     /\ tsSeenBypassing = {}
+
+(***************************************************************************)
+(* ACTION 1b - a DEFERRED arrival, RELOCATED to the owner (R5-10(c)).      *)
+(*                                                                         *)
+(* Node n issued it; the OWNER is credited for it.  Rule 8 forbids         *)
+(* relocating an arrival that has to be GATED, which is the 'myTs = 0'     *)
+(* conjunct - a timestamped arrival carries a gate the owner cannot        *)
+(* evaluate, so the implementation keeps that one local.                   *)
+(*                                                                         *)
+(* Nothing downstream can tell n's arrival from the owner's once it lands, *)
+(* and that is exactly the defect: see NodeCeilingSound.                   *)
+(***************************************************************************)
+ArriveRelocated(n, g) ==
+    /\ n \in RelocNodes
+    /\ n # Owner
+    /\ unissued[n][g] > 0
+    /\ myTs[n][g] = 0
+    /\ unissued' = [unissued EXCEPT ![n][g] = @ - 1]
+    /\ relocTotal' = [relocTotal EXCEPT ![Owner][g] = @ + 1]
+    /\ UNCHANGED << localTotal, tsSent, reportedUp, flushing, msgs, childAcc, curPlan,
+                    myEpoch, invalEpoch, deferEpoch, ownerAcc, watermark,
+                    triggered, reportTo >>
+    /\ UNCHANGED alterVars
 
 (***************************************************************************)
 (* ACTION 1 - the application issues an arrival.                           *)
@@ -566,6 +623,7 @@ Arrive(n, g) ==
                       /\ UNCHANGED << msgs, reportedUp >>            \* SILENCE (the GATE)
                 /\ UNCHANGED flushing
     /\ reportTo' = Pin(reportTo, n, {g})
+    /\ UNCHANGED relocTotal
     /\ UNCHANGED << childAcc, curPlan, myEpoch, invalEpoch, deferEpoch,
                     ownerAcc, watermark, triggered >>
     \* 'tsSent' is NOT in alterVars, because THIS action writes it.  A frame
@@ -584,7 +642,7 @@ RecvReport(m) ==
     /\ m \in msgs /\ m.kind \in {"report","direct"}
     /\ m.val > childAcc[m.to][m.from][m.gen]
     /\ LET acc2 == [childAcc EXCEPT ![m.to][m.from][m.gen] = m.val]
-           sub2 == localTotal[m.to][m.gen]
+           sub2 == Accounted(m.to, m.gen)
                    + SumFn(Nodes, [c \in Nodes |-> acc2[m.to][c][m.gen]])
            fwd  == /\ m.to # Owner
                    /\ sub2 > reportedUp[m.to][m.gen]
@@ -616,7 +674,7 @@ RecvReport(m) ==
                             THEN [flushing EXCEPT ![Owner][m.gen] = TRUE]
                             ELSE flushing
     /\ reportTo' = Pin(reportTo, m.to, {m.gen})
-    /\ UNCHANGED << unissued, localTotal, curPlan, myEpoch, invalEpoch,
+    /\ UNCHANGED << unissued, localTotal, relocTotal, curPlan, myEpoch, invalEpoch,
                     deferEpoch, watermark, triggered >>
     /\ UNCHANGED alterVars
     /\ UNCHANGED tsSent
@@ -629,7 +687,7 @@ DropStale ==
               /\ TsGateOpen(m)
               /\ m.val <= tsAcc[m.from][m.gen]
         /\ msgs' = msgs \ {m}
-        /\ UNCHANGED << unissued, localTotal, reportedUp, childAcc, flushing, curPlan,
+        /\ UNCHANGED << unissued, localTotal, relocTotal, reportedUp, childAcc, flushing, curPlan,
                         myEpoch, invalEpoch, deferEpoch, ownerAcc, watermark, triggered >>
         /\ UNCHANGED alterVars
     /\ UNCHANGED tsSent
@@ -669,7 +727,7 @@ RecvFlush(m) ==
                                   IF Unreported(m.to, m.gen) > 0
                                     THEN SubtreeKnown(m.to, m.gen) ELSE @]
     /\ reportTo' = Pin(reportTo, m.to, {m.gen})
-    /\ UNCHANGED << unissued, localTotal, childAcc, curPlan, myEpoch, invalEpoch,
+    /\ UNCHANGED << unissued, localTotal, relocTotal, childAcc, curPlan, myEpoch, invalEpoch,
                     deferEpoch, ownerAcc, watermark, triggered >>
     /\ UNCHANGED alterVars
     /\ UNCHANGED tsSent
@@ -681,7 +739,7 @@ RecvFlush(m) ==
 Trigger(g) ==
     /\ ~triggered[g]
     /\ g = watermark + 1
-    /\ ownerAcc[g] + localTotal[Owner][g] + TsTotal(g) = expected[g]
+    /\ ownerAcc[g] + Accounted(Owner, g) + TsTotal(g) = expected[g]
     /\ triggered' = [triggered EXCEPT ![g] = TRUE]
     /\ watermark' = g
     /\ LET switch == { k \in Epochs : (k > 1) /\ (PlanStart[k] = g + 1) }
@@ -734,7 +792,7 @@ Trigger(g) ==
                                           [h \in Gens |-> IF h \in deviant THEN TRUE
                                                            ELSE flushing[Owner][h]]]
                       /\ UNCHANGED deferEpoch
-    /\ UNCHANGED << unissued, localTotal, reportedUp, childAcc, ownerAcc >>
+    /\ UNCHANGED << unissued, localTotal, relocTotal, reportedUp, childAcc, ownerAcc >>
     /\ UNCHANGED alterVars
     /\ UNCHANGED tsSent
     /\ UNCHANGED reportTo
@@ -800,7 +858,7 @@ RecvInvalidate(m) ==
                                                   to |-> Owner, gen |-> g ] :
                                                   g \in { h \in Gens :
                                                             ~triggered[h]
-                                                            /\ localTotal[m.to][h] > 0 } }
+                                                            /\ Accounted(m.to, h) > 0 } }
                                          ELSE {})
                       /\ reportedUp' = [reportedUp EXCEPT ![m.to] =
                                           [g \in Gens |-> IF g \in held
@@ -852,7 +910,7 @@ RecvInvalidate(m) ==
               /\ invalEpoch' = [invalEpoch EXCEPT ![m.to] = m.epoch]
     /\ reportTo' = Pin(reportTo, m.to,
                         { g \in Gens : ~triggered[g] /\ Unreported(m.to, g) > 0 })
-    /\ UNCHANGED << unissued, localTotal, childAcc, ownerAcc, watermark, triggered >>
+    /\ UNCHANGED << unissued, localTotal, relocTotal, childAcc, ownerAcc, watermark, triggered >>
     /\ UNCHANGED alterVars
     /\ UNCHANGED tsSent
 
@@ -918,7 +976,7 @@ RecvNewPlan(m) ==
                      /\ UNCHANGED deferEpoch
     /\ reportTo' = Pin(reportTo, m.to,
                         { g \in Gens : ~triggered[g] /\ Unreported(m.to, g) > 0 })
-    /\ UNCHANGED << unissued, localTotal, childAcc, invalEpoch,
+    /\ UNCHANGED << unissued, localTotal, relocTotal, childAcc, invalEpoch,
                     ownerAcc, watermark, triggered >>
     /\ UNCHANGED alterVars
     /\ UNCHANGED tsSent
@@ -1012,7 +1070,7 @@ Alter(a) ==
                               prev |-> a.prev, anc |-> a.anc ]}
                       \cup (UNION { FlushFan(a.node, g) : g \in aff })
                       \cup (UNION { Send(a.node, g, SubtreeKnown(a.node, g)) : g \in held })
-    /\ UNCHANGED << localTotal, childAcc, curPlan,
+    /\ UNCHANGED << localTotal, relocTotal, childAcc, curPlan,
                     myEpoch, invalEpoch, deferEpoch, ownerAcc, watermark, triggered,
                     expected, appliedTs, tsAcc, tsSent, tsSeenBypassing >>
     /\ UNCHANGED reportTo
@@ -1055,7 +1113,7 @@ RecvAlter(m) ==
                                        c \in curPlan[Owner].kids }
                               ELSE {})
                       \cup (UNION { FlushFan(Owner, g) : g \in negAff })
-    /\ UNCHANGED << unissued, localTotal, reportedUp, childAcc, curPlan,
+    /\ UNCHANGED << unissued, localTotal, relocTotal, reportedUp, childAcc, curPlan,
                     myEpoch, deferEpoch, ownerAcc, watermark, triggered,
                     unaltered, myTs, tsAcc, tsSent, tsSeenBypassing >>
     /\ UNCHANGED reportTo
@@ -1096,7 +1154,7 @@ ArriveForAncestor(a, g) ==
     /\ msgs' = msgs \cup
          {[ kind |-> "tsdirect", from |-> a.node, to |-> Owner, gen |-> g,
             ts |-> a.ts, local_ts |-> myTs[a.node][g], val |-> tsSent[a.node][g] + 1 ]}
-    /\ UNCHANGED << localTotal, reportedUp, childAcc, flushing, curPlan,
+    /\ UNCHANGED << localTotal, relocTotal, reportedUp, childAcc, flushing, curPlan,
                     myEpoch, invalEpoch, deferEpoch, ownerAcc, watermark, triggered,
                     expected, appliedTs, unaltered, myTs, tsAcc, tsSeenBypassing >>
     /\ UNCHANGED reportTo
@@ -1183,6 +1241,7 @@ ArriveOnGivenHandle(a, g) ==
     \*  no 'tsSeenBypassing' - so the copy left it unspecified and TLC rejected
     \*  every successor state the moment a given-handle arrival was reachable.
     \*  Naming the tuple is what stops the next added variable doing it again.
+    /\ UNCHANGED relocTotal
     /\ UNCHANGED << childAcc, curPlan, myEpoch, invalEpoch, deferEpoch,
                     ownerAcc, watermark, triggered >>
     /\ UNCHANGED alterVars
@@ -1226,7 +1285,7 @@ RecvTsDirect(m) ==
                                        c \in curPlan[Owner].kids }
                               ELSE {})
                       \cup (IF overSlack THEN FlushFan(Owner, m.gen) ELSE {})
-    /\ UNCHANGED << unissued, localTotal, reportedUp, childAcc, curPlan,
+    /\ UNCHANGED << unissued, localTotal, relocTotal, reportedUp, childAcc, curPlan,
                     myEpoch, deferEpoch, ownerAcc, watermark, triggered,
                     expected, appliedTs, unaltered, myTs, tsSent >>
     /\ UNCHANGED reportTo
@@ -1251,6 +1310,7 @@ Next ==
     \/ \E m \in msgs : RecvTsDirect(m)
     \/ \E a \in AlterOps, g \in Gens : ArriveForAncestor(a, g)
     \/ \E a \in AlterOps, g \in Gens : ArriveOnGivenHandle(a, g)
+    \/ \E n \in Nodes, g \in Gens : ArriveRelocated(n, g)
 
 \* Everything except the terminal stutter.  'Done' is in Next so that a
 \*  finished run is not reported as a deadlock; it must stay OUT of the
@@ -1269,6 +1329,7 @@ Active ==
     \/ \E m \in msgs : RecvTsDirect(m)
     \/ \E a \in AlterOps, g \in Gens : ArriveForAncestor(a, g)
     \/ \E a \in AlterOps, g \in Gens : ArriveOnGivenHandle(a, g)
+    \/ \E n \in Nodes, g \in Gens : ArriveRelocated(n, g)
 
 Spec == Init /\ [][Next]_vars
 
@@ -1344,6 +1405,7 @@ TypeOK == /\ watermark \in Gens0
           \*  TriggerCountPositive is what forbids triggering on it.
           /\ \A g \in Gens : expected[g] \in -64..64
           /\ \A n \in Nodes, g \in Gens : unissued[n][g] \in 0..64
+          /\ \A n \in Nodes, g \in Gens : relocTotal[n][g] \in 0..64
           /\ \A n \in Nodes, g \in Gens : tsSent[n][g] \in 0..64
 
 TriggerInOrder == \A g \in Gens : triggered[g] => (\A h \in 1..(g-1) : triggered[h])
@@ -1353,9 +1415,9 @@ TriggerInOrder == \A g \in Gens : triggered[g] => (\A h \in 1..(g-1) : triggered
 \*  stale expected count (one alteration short) violates this immediately, so
 \*  this is the check that owns alter_arrival_count.
 TriggerCorrect == \A g \in Gens : triggered[g] =>
-                      (ownerAcc[g] + localTotal[Owner][g] + TsTotal(g) = Total(g))
+                      (ownerAcc[g] + Accounted(Owner, g) + TsTotal(g) = Total(g))
 NoOverCount    == \A g \in Gens :
-                      ownerAcc[g] + localTotal[Owner][g] + TsTotal(g) <= Total(g)
+                      ownerAcc[g] + Accounted(Owner, g) + TsTotal(g) <= Total(g)
 
 \* THE OWNER'S COUNT IS EXACTLY THE BASE PLUS WHAT IT HAS APPLIED.  This
 \*  replaces an 'expected[g] <= Total(g)' bound that only held for NON-NEGATIVE
@@ -1410,6 +1472,27 @@ ReachableWhileHolding ==
             \/ flushing[n][g]
             \/ ~curPlan[n].inplan
             \/ (n \in Reachable)
+
+\* R7-03b - THE D7 CEILING MUST ONLY TRIP ON A NODE THAT EARNED IT.
+\*
+\*  The implementation checks its per-node ceiling against 'local_total' and
+\*  ABORTS when it is exceeded (check_node_ceiling_locked, called with
+\*  my_node_id on the local-arrival path).  So in this model, "localTotal[n][g]
+\*  exceeds MaxPerNode" means "the implementation aborts here".
+\*
+\*  An abort is only legitimate if that node really did issue that many
+\*  arrivals.  'Pattern[g][n] - unissued[n][g]' is what n has actually issued,
+\*  which no action of the owner's can touch.  So:
+\*
+\*      the counter trips  =>  the node issuing them went over
+\*
+\*  Relocation breaks exactly this implication: the owner's counter collects
+\*  OTHER nodes' arrivals, trips, and aborts a program in which no single node
+\*  came near the limit.  A violation of this invariant IS the false abort.
+NodeCeilingSound ==
+    \A n \in Nodes, g \in Gens :
+        (localTotal[n][g] > MaxPerNode) =>
+            ((Pattern[g][n] - unissued[n][g]) > MaxPerNode)
 
 \* Retained state is bounded: at most one parked plan per node.
 BoundedRetention == \A n \in Nodes : deferEpoch[n] \in 0..NumPlans

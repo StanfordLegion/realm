@@ -2229,8 +2229,16 @@ namespace Realm {
   {
     REALM_BARRIER_ASSERT_LOCKED();
     out.clear();
-    if(g.local_total > 0) {
-      out[Network::my_node_id] = g.local_total;
+    // R7-03b: 'accounted()', not 'local_total'.  A relocated arrival used to
+    //  sit in 'local_total' and so appeared here attributed to this node; the
+    //  split must not make it VANISH from the map, or 'gathered' no longer
+    //  adds up to 'tree_arr' and every gathering that saw a relocated arrival
+    //  would be discarded as incomplete.  The attribution is still wrong - it
+    //  is the owner's, not the issuer's - but that is R5-10(c)'s known cost
+    //  ("a plan that cannot describe the traffic"), unchanged by this fix and
+    //  not made worse by it.
+    if(g.accounted() > 0) {
+      out[Network::my_node_id] = g.accounted();
     }
     for(std::map<NodeID, Generation::ChildReport>::const_iterator it =
             g.child_acc.begin();
@@ -4089,7 +4097,7 @@ namespace Realm {
       return remaining == 0;
     }
     // the model's ownerAcc[g] + localTotal[Owner][g] + TsTotal(g) = expected[g]
-    const int64_t counted = g.local_total + g.child_sum + g.ts_acc;
+    const int64_t counted = g.accounted() + g.child_sum + g.ts_acc;
     if(counted > expected) {
       // the same violation on the scalable path, and the same limit: only a
       //  single overshooting update is visible, because the generation
@@ -4099,7 +4107,8 @@ namespace Realm {
       //  reach equality but never exceed it.
       log_barrier.fatal() << "barrier generation over-arrived: " << me << "/" << gen
                           << " expected=" << expected << " counted=" << counted
-                          << " (local=" << g.local_total << " child=" << g.child_sum
+                          << " (local=" << g.local_total
+                          << " reloc=" << g.reloc_total << " child=" << g.child_sum
                           << " ts=" << g.ts_acc << ")"
                           << " - more arrivals were issued than the count allows;"
                           << " see arrive()/alter_arrival_count() in event.h";
@@ -4746,10 +4755,31 @@ namespace Realm {
           break;
         }
 
-        g->local_total += -static_cast<int64_t>(delta);
-        // D7: this node's own running total for this generation
-        check_node_ceiling_locked(Network::my_node_id, g->local_total, barrier_gen,
-                                  "local arrivals");
+        // R7-03b: WHOSE ARRIVAL IS THIS?  'sender' is the node that issued
+        //  it - Network::my_node_id for an arrival made here, and the ORIGINAL
+        //  issuer for one that was forwarded (the deferred relocation of
+        //  R5-10(c), and the legacy forward).  A forwarded arrival counts
+        //  towards completion but is not this node's own, so it is kept out of
+        //  'local_total' and therefore out of the D7 per-node ceiling.
+        //
+        //  Folding it in made the ceiling a sum over several nodes' arrivals
+        //  measured against ONE node's limit: with N ranks relocating, the
+        //  owner's counter reached N times its share and aborted a program in
+        //  which nobody came near the limit.  See Generation::reloc_total and
+        //  NodeCeilingSound in BarrierArrive.tla.
+        if(sender == Network::my_node_id) {
+          g->local_total += -static_cast<int64_t>(delta);
+          // D7: this node's own running total for this generation
+          check_node_ceiling_locked(Network::my_node_id, g->local_total, barrier_gen,
+                                    "local arrivals");
+        } else {
+          g->reloc_total += -static_cast<int64_t>(delta);
+          // D7 STILL APPLIES, PER ISSUING NODE: the ceiling is about one node's
+          //  arrivals, so it is checked against the issuer's share rather than
+          //  against a counter that holds everybody's.
+          check_node_ceiling_locked(sender, -static_cast<int64_t>(delta), barrier_gen,
+                                    "relocated arrivals");
+        }
 
         // the '!flushing' test here is load-bearing, not just idempotence: once
         //  this node IS flushing, every arrival has to fall through to the
@@ -4887,10 +4917,18 @@ namespace Realm {
         } else if(redop_id != 0) {
           // legacy/reduction path: arrivals count DOWN (D4)
           g->unguarded_delta += delta;
-        } else {
+        } else if(sender == Network::my_node_id) {
           g->local_total += -static_cast<int64_t>(delta);
           check_node_ceiling_locked(Network::my_node_id, g->local_total, barrier_gen,
                                     "local arrivals");
+        } else {
+          // R7-03b, the owner-side half: an arrival forwarded here belongs to
+          //  'sender', so it is accounted separately and the per-node ceiling
+          //  is applied to the issuer's share rather than to a counter holding
+          //  every relocating node's work.
+          g->reloc_total += -static_cast<int64_t>(delta);
+          check_node_ceiling_locked(sender, -static_cast<int64_t>(delta), barrier_gen,
+                                    "relocated arrivals");
         }
 
         // The owner arriving on its own barrier is still action A, and the

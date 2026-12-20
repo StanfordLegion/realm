@@ -619,6 +619,21 @@ namespace Realm {
       //  (tla/STATE_AND_LOCKING.md D4).  Never mix in an incrementing counter
       //  and never carry the legacy path's count-down convention in here.
       int64_t local_total = 0; // localTotal[n][g] - arrivals issued at this node
+      // R7-03b - relocTotal[n][g].  Arrivals CREDITED here that another node
+      //  issued: a deferred arrival whose precondition lives at the owner is
+      //  forwarded there (R5-10(c), adjust_arrival), and the legacy route
+      //  forwards too.  They are real arrivals and count towards completion,
+      //  but they are NOT this node's own, so they are kept out of
+      //  'local_total' - which the D7 PER-NODE ceiling is checked against.
+      //
+      //  Folding them in made that ceiling a sum over several nodes' work
+      //  measured against one node's limit, so a program in which no single
+      //  node came near the limit could still be aborted.  Modelled as
+      //  'relocTotal' in BarrierArrive.tla, with the invariant
+      //  NodeCeilingSound: the counter may only trip on a node that actually
+      //  issued that many.  MCReloc violates it before this split and is
+      //  clean after.
+      int64_t reloc_total = 0;
       int64_t reported_up = 0; // reportedUp[n][g] - what we last told our parent
       int64_t child_sum = 0;   // running sum of child_acc[*].total
       // THE PINNED REPORT TARGET for this generation, -1 until the first report
@@ -764,7 +779,11 @@ namespace Realm {
       int64_t ts_acc = 0;
 
       // derived, never stored (ARRIVAL_PROTOCOL section 3)
-      int64_t subtree_known(void) const { return local_total + child_sum; }
+      // the model's Accounted(n,g) + childAcc: every arrival accounted here,
+      //  whoever issued it.  Completion arithmetic uses this; the D7 ceiling
+      //  uses 'local_total' alone.  That split IS the R7-03b fix.
+      int64_t accounted(void) const { return local_total + reloc_total; }
+      int64_t subtree_known(void) const { return accounted() + child_sum; }
       int64_t unreported(void) const { return subtree_known() - reported_up; }
       bool holding(void) const { return unreported() > 0; }
 
