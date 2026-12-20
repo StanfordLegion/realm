@@ -20,8 +20,12 @@
  * gdb-clearstep wrapper that tests/gdb/CMakeLists.txt writes): before gdb
  * resumes a process (PT_CONTINUE, PT_STEP, PT_SYSCALL, PT_TO_SCE, PT_TO_SCX,
  * PT_DETACH), clears the trace flag of each of its threads that has it set
- * (PT_CLEARSTEP).  gdb sets the flag itself, with PT_STEP, for the thread it
- * steps.
+ * (PT_CLEARSTEP), but a thread whose step is under way.  gdb sets the flag
+ * itself, with PT_STEP, for the thread it steps, and the step is under way
+ * until gdb reads an event of that thread's (PT_LWPINFO): in between, gdb
+ * may continue the process again, as it does after taking an event of
+ * another thread's (one it defers, or its own SIGSTOP), so that the stepped
+ * thread finishes its step.
  *
  * FreeBSD's kernel clears a thread's trace flag at the trap that ends a
  * PT_STEP only if it sees DR6.BS.  In the CI's FreeBSD VM, on Azure's Intel
@@ -34,8 +38,8 @@
  * cleared; `rgt_clearstep_enabled` (1) turns it off when 0, and
  * rgt_clearstep_now(PID) clears them at once (for the tests that set a trace
  * flag on purpose).  With $RGT_CLEARSTEP_LOG set to a file name, each one is
- * logged there too.  Neither variable, nor LD_PRELOAD's
- * entry for this library, passes on to the programs gdb runs.
+ * logged there too.  Neither the variable nor LD_PRELOAD's entry for this
+ * library passes on to the programs gdb runs.
  */
 #include <sys/types.h>
 #include <sys/ptrace.h>
@@ -44,6 +48,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,6 +59,26 @@ long rgt_clearstep_cleared = 0;
 
 static int (*real_ptrace)(int, pid_t, caddr_t, int);
 static int log_fd = -1;
+
+/* The threads whose PT_STEP is under way (gdb steps one at a time). */
+#define MAX_STEPPING 64
+static lwpid_t stepping[MAX_STEPPING];
+static int num_stepping;
+
+static int is_stepping(lwpid_t lwp)
+{
+  for(int i = 0; i < num_stepping; i++)
+    if(stepping[i] == lwp)
+      return 1;
+  return 0;
+}
+
+static void step_over(lwpid_t lwp)
+{
+  for(int i = 0; i < num_stepping; i++)
+    if(stepping[i] == lwp)
+      stepping[i--] = stepping[--num_stepping];
+}
 
 /* Take this library's entry out of LD_PRELOAD (a list separated by colons
    or spaces). */
@@ -122,7 +147,7 @@ static const char *resume_name(int req)
 }
 
 /* Clear the trace flag of every thread of `pid` (a process or one of its
-   threads) that has it set. */
+   threads) that has it set, but those whose step is under way. */
 static void clear_steps(pid_t pid, const char *before)
 {
   int n = real_ptrace(PT_GETNUMLWPS, pid, NULL, 0);
@@ -134,6 +159,8 @@ static void clear_steps(pid_t pid, const char *before)
   n = real_ptrace(PT_GETLWPLIST, pid, (caddr_t)lwps, n);
   for(int i = 0; i < n; i++) {
     struct reg r;
+    if(is_stepping(lwps[i]))
+      continue;
     if(real_ptrace(PT_GETREGS, lwps[i], (caddr_t)&r, 0) == -1 || !(r.r_rflags & PSL_T))
       continue;
     if(real_ptrace(PT_CLEARSTEP, lwps[i], NULL, 0) == -1)
@@ -160,13 +187,44 @@ int rgt_clearstep_now(pid_t pid)
   return (int)(rgt_clearstep_cleared - before);
 }
 
+/* The thread a request for `pid` (a process or one of its threads) is for:
+   for a process, the one whose event was reported (as the kernel takes). */
+static lwpid_t thread_of(pid_t pid)
+{
+  struct ptrace_lwpinfo pl;
+  if(real_ptrace(PT_LWPINFO, pid, (caddr_t)&pl, sizeof pl) == -1)
+    return -1;
+  return pl.pl_lwpid;
+}
+
 int ptrace(int req, pid_t pid, caddr_t addr, int data)
 {
+  int saved = errno;
+  if(req == PT_LWPINFO) {
+    int ret = real_ptrace(req, pid, addr, data);
+    /* (An event of the thread's: its step is over.) */
+    struct ptrace_lwpinfo *pl = (struct ptrace_lwpinfo *)addr;
+    if(ret == 0 &&
+       data >= (int)(offsetof(struct ptrace_lwpinfo, pl_event) + sizeof pl->pl_event) &&
+       pl->pl_event == PL_EVENT_SIGNAL)
+      step_over(pl->pl_lwpid);
+    return ret;
+  }
   const char *name = resume_name(req);
-  if(name != NULL && rgt_clearstep_enabled) {
-    int saved = errno;
-    clear_steps(pid, name);
+  lwpid_t stepped = -1;
+  if(name != NULL) {
+    if(req == PT_DETACH)
+      num_stepping = 0;
+    if(req == PT_STEP) {
+      stepped = thread_of(pid);
+      step_over(stepped);
+    }
+    if(rgt_clearstep_enabled)
+      clear_steps(pid, name);
     errno = saved;
   }
-  return real_ptrace(req, pid, addr, data);
+  int ret = real_ptrace(req, pid, addr, data);
+  if(ret == 0 && stepped != -1 && num_stepping < MAX_STEPPING)
+    stepping[num_stepping++] = stepped;
+  return ret;
 }
