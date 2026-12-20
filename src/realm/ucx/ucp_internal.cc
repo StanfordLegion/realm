@@ -2039,7 +2039,7 @@ namespace Realm {
         free(alloc);
         break;
       default:
-        log_ucp.error() << "pbuf_release: unknown allocator tag "
+        log_ucp.fatal() << "pbuf_release: unknown allocator tag "
                         << static_cast<int>(*alloc) << " for buffer " << buf;
         abort();
       }

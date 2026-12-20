@@ -1,4 +1,4 @@
-# Copyright 2025 Stanford University, NVIDIA Corporation, Los Alamos National Laboratory
+# Copyright 2026 Stanford University, NVIDIA Corporation, Los Alamos National Laboratory
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -146,12 +146,12 @@ set_property(
 )
 
 option(REALM_ENABLE_INSTALL "Enable installation support" ${PROJECT_IS_TOP_LEVEL})
-option(REALM_BUILD_TESTS "Build tests" ${PROJECT_IS_TOPLEVEL})
-option(REALM_BUILD_EXAMPLES "Build examples" ${PROJECT_IS_TOPLEVEL})
-option(REALM_BUILD_BENCHMARKS "Build benchmarks" ${PROJECT_IS_TOPLEVEL})
-option(REALM_BUILD_TUTORIALS "Build tutorials" ${PROJECT_IS_TOPLEVEL})
+option(REALM_BUILD_TESTS "Build tests" ${PROJECT_IS_TOP_LEVEL})
+option(REALM_BUILD_EXAMPLES "Build examples" ${PROJECT_IS_TOP_LEVEL})
+option(REALM_BUILD_BENCHMARKS "Build benchmarks" ${PROJECT_IS_TOP_LEVEL})
+option(REALM_BUILD_TUTORIALS "Build tutorials" ${PROJECT_IS_TOP_LEVEL})
 if(Doxygen_FOUND)
-  option(REALM_BUILD_DOCS "Build documentation" ${PROJECT_IS_TOPLEVEL})
+  option(REALM_BUILD_DOCS "Build documentation" ${PROJECT_IS_TOP_LEVEL})
 else()
   option(REALM_BUILD_DOCS "Build documentation" OFF)
 endif()
@@ -813,6 +813,10 @@ if(REALM_ENABLE_GASNETEX)
       )
     endif()
     if(NOT REALM_ENABLE_GASNETEX_WRAPPER)
+      get_target_property(REALM_GASNET_PKGCONFIG_MODULE GASNet::GASNet GASNet_PKGCONFIG_MODULE)
+      if(NOT REALM_GASNET_PKGCONFIG_MODULE)
+        unset(REALM_GASNET_PKGCONFIG_MODULE)
+      endif()
       list(APPEND REALM_LIBRARIES GASNet::GASNet)
       list(APPEND REALM_STATIC_DEPENDS GASNet)
     endif()
@@ -925,7 +929,7 @@ if(REALM_USE_CUDA)
       ${PROJECT_SOURCE_DIR}/cmake/bin2c.cmake
     VERBATIM
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    DEPENDS realm_cuda_fatbin
+    DEPENDS realm_cuda_fatbin $<TARGET_OBJECTS:realm_cuda_fatbin>
     COMMENT "Embedding binary objects realm_cuda_fatbin -> ${realm_fatbin_cc}"
   )
   add_custom_target(realm_cuda_fatbin_tgt DEPENDS "${realm_fatbin_cc}")
@@ -973,7 +977,7 @@ if(REALM_USE_HIP)
         -P ${PROJECT_SOURCE_DIR}/cmake/bin2c.cmake
     VERBATIM
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    DEPENDS realm_hip_fatbin
+    DEPENDS realm_hip_fatbin $<TARGET_OBJECTS:realm_hip_fatbin>
     COMMENT "Embedding binary objects realm_hip_fatbin -> ${realm_hip_fatbin_cc}"
   )
   add_custom_target(realm_hip_fatbin_tgt DEPENDS "${realm_hip_fatbin_cc}")
