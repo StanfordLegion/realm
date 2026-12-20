@@ -240,11 +240,11 @@ static void dump_state(Barrier b, const char *tag)
   for(NodeID k : impl->cur_plan.kids) {
     kids += std::to_string(k) + ",";
   }
-  printf("%s rank=%d gen=%u wm=%u epoch=%u inval=%u defer=%u inplan=%d quota=%u "
+  printf("%s rank=%d gen=%u wm=%u epoch=%u inval=%u defer=%u inplan=%d quota=%lld "
          "parent=%d kids=[%s] subq=%lld member=%d retained=%zu",
          tag, Network::my_node_id, unsigned(gen), unsigned(impl->generation.load()),
          impl->my_epoch, impl->inval_epoch, impl->defer_epoch, int(impl->cur_plan.inplan),
-         impl->cur_plan.quota, int(impl->cur_plan.parent), kids.c_str(),
+         (long long)impl->cur_plan.quota, int(impl->cur_plan.parent), kids.c_str(),
          (long long)impl->cur_plan.subtree_quota, int(impl->member),
          impl->generations.size());
   auto it = impl->generations.find(gen);
@@ -300,7 +300,7 @@ static void print_owner_counters(Barrier b, const char *tag)
       "%s: owner flush_episodes=%llu plan_rebuilds=%llu declined=%llu "
       "gathering=%llu identical_skipped=%llu reactivations=%llu valve=%llu "
       "reports_received=%llu ts_arrivals=%llu retro=%llu bypass_retire=%llu "
-      "quota=%u subq=%lld gather_failed_retire=%llu slack_valve=%llu "
+      "quota=%lld subq=%lld gather_failed_retire=%llu slack_valve=%llu "
       "slack_install=%llu\n",
       tag, (unsigned long long)c.flush_episodes, (unsigned long long)c.plan_rebuilds,
       (unsigned long long)c.plan_rebuilds_declined,
@@ -309,7 +309,7 @@ static void print_owner_counters(Barrier b, const char *tag)
       (unsigned long long)c.plan_reactivations, (unsigned long long)c.owner_valve_flushes,
       (unsigned long long)c.reports_received, (unsigned long long)c.ts_arrivals_received,
       (unsigned long long)c.retro_flushes_sent, (unsigned long long)c.bypass_retirements,
-      impl->cur_plan.quota, (long long)impl->cur_plan.subtree_quota,
+      (long long)impl->cur_plan.quota, (long long)impl->cur_plan.subtree_quota,
       (unsigned long long)c.gathering_failed_retirements,
       (unsigned long long)c.slack_valve_flushes,
       (unsigned long long)c.slack_install_flushes);
@@ -421,7 +421,11 @@ static void arrive_on(int rank, Barrier bg, int count, int use_ts = 0, int alter
 }
 
 struct PlanInfo {
-  int rank, inplan, quota, parent;
+  // 'quota' is int64_t on ArrivalPlan since S4 - an owner's own quota is not
+  //  bounded by the wire's u32.  Narrowing it here would hide exactly the
+  //  case S4 exists for.
+  int rank, inplan, parent;
+  int64_t quota;
 };
 static PlanInfo plan_info[128];
 
@@ -2533,7 +2537,11 @@ static void run_remoteprecond(void)
   usleep(300000);
   BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
   size_t kids = 0;
-  uint32_t quota = 0;
+  // int64_t, not uint32_t: 'cur_plan.quota' widened with S4 because an owner's
+  //  own quota is not bounded by the wire's u32.  This value IS this probe's
+  //  oracle, so narrowing it would make the probe read the wrong number in
+  //  precisely the case S4 exists for.
+  int64_t quota = 0;
   uint64_t reports = 0;
   {
     AutoLock<> lock(impl->mutex);
@@ -2541,16 +2549,16 @@ static void run_remoteprecond(void)
     quota = impl->cur_plan.quota;
     reports = impl->counters.reports_received;
   }
-  printf("remoteprecond: N=%d gens=%d owner_quota=%u owner_kids=%zu reports=%llu\n", N, G,
-         quota, kids, (unsigned long long)reports);
+  printf("remoteprecond: N=%d gens=%d owner_quota=%lld owner_kids=%zu reports=%llu\n", N,
+         G, (long long)quota, kids, (unsigned long long)reports);
   fflush(stdout);
   // THE ORACLE is the owner's own quota.  Relocating every arrival credits them
   //  all to the owner, so its quota becomes the whole barrier and the tree has
   //  nothing left to aggregate.
-  if((quota >= (uint32_t)N) || (kids == 0)) {
-    printf("remoteprecond: FAIL - the plan collapsed onto the owner (quota=%u of N=%d,"
+  if((quota >= (int64_t)N) || (kids == 0)) {
+    printf("remoteprecond: FAIL - the plan collapsed onto the owner (quota=%lld of N=%d,"
            " kids=%zu): arrivals bypassed the tree\n",
-           quota, N, kids);
+           (long long)quota, N, kids);
     fflush(stdout);
     exit(5);
   }

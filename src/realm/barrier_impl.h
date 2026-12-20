@@ -590,6 +590,9 @@ namespace Realm {
     //  report: that value is a SUBTREE total, which legitimately holds more
     //  than one node's share - the ceiling is sized so the sum over all nodes
     //  fits, not so any one subtree does.
+    // D7's pool form, for a counter holding several nodes' arrivals.  See the
+    //  definition for what it deliberately does NOT catch.
+    void check_pool_ceiling_locked(const Generation &g, gen_t gen) const;
     void check_node_ceiling_locked(NodeID who, int64_t total, gen_t gen,
                                    const char *path) const;
     atomic<int> num_poisoned_generations = atomic<int>(0);
@@ -1547,14 +1550,16 @@ namespace Realm {
     // PRECONDITION: 'gen' must be at or above the generation that
     //  prune_alter_state_locked() last absorbed through.  Below that the steps
     //  in (gen, pruned_watermark] have been folded into 'alter_floor' and
-    //  ERASED from 'alter_steps', so this returns a count that is too HIGH for
-    //  the historical generation and no longer describes what it waited for.
+    //  ERASED from 'alter_steps', so the result no longer describes what that
+    //  generation waited for.  The error is NOT one-signed: a positive step
+    //  folded away makes it too high, a negative one makes it too low.
     //
-    // The caller this matters for is the drain loop in check_triggers_locked,
-    //  which advances the watermark as it goes and then calls this for each
-    //  generation it drained.  It is correct ONLY because the prune is
-    //  deferred until after that loop - moving it earlier is not the tidy-up
-    //  it looks like.  See the note at the prune call site.
+    // Every caller satisfies this by querying at 'watermark + 1' or by an
+    //  explicit guard; the drain loop in check_triggers_locked does not
+    //  publish its new watermark until the end of each iteration, so its query
+    //  is at watermark + 1 too.  (An earlier version of this note claimed the
+    //  prune's placement after that loop was load-bearing.  It is not - see
+    //  the call site.)
     int64_t expected_locked(gen_t gen) const;
 
     // OWNER ONLY - is every timestamp in this gate applied?  EXACT SET

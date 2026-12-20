@@ -1637,6 +1637,7 @@ namespace Realm {
   //  generation still counts for this one.
   int64_t BarrierImpl::expected_locked(gen_t gen) const
   {
+    REALM_BARRIER_ASSERT_LOCKED();
     int64_t total = static_cast<int64_t>(base_arrival_count) + alter_floor;
     for(std::map<gen_t, int64_t>::const_iterator it = alter_steps.begin();
         (it != alter_steps.end()) && (it->first <= gen); ++it) {
@@ -1700,6 +1701,43 @@ namespace Realm {
                         << " reduction barrier EVERY arrival carries a value; pass the"
                         << " reduction's identity for one that contributes nothing."
                         << "  See arrive() in event.h";
+    abort();
+  }
+
+  // D7's POOL FORM.  'reloc_total' holds arrivals issued by SEVERAL nodes, so
+  //  the per-node ceiling does not apply to it - the same reason a child's
+  //  subtree report is exempt (see MAX_PER_NODE_ARRIVALS).  But it still needs
+  //  a bound, and the previous attempt at one was DEAD CODE: it checked a
+  //  SINGLE delta, which is an 'int' and so at most 2^31, against a ceiling of
+  //  2^46.  It could never fire, and its presence implied a check that was not
+  //  there (adversarial review).
+  //
+  //  The ceiling is sized so the sum over EVERY node fits in an int64
+  //  (barrier_impl.h), so the honest bound on a pool holding up to 'num_nodes'
+  //  shares is num_nodes * MAX_PER_NODE_ARRIVALS.  Written as a division so
+  //  the product itself cannot overflow.
+  //
+  //  WHAT THIS DOES NOT CATCH, stated rather than implied: a SINGLE node
+  //  relocating more than its own share.  A relocating node forwards before
+  //  taking the lock and never accumulates a per-generation total of its own,
+  //  so neither side holds the per-issuer count that would be needed.  event.h
+  //  already says D7 detection is best-effort; this is one of the cases it
+  //  cannot see, and closing it needs per-issuer attribution - new state, and
+  //  so the model first.
+  void BarrierImpl::check_pool_ceiling_locked(const Generation &g, gen_t gen) const
+  {
+    REALM_BARRIER_ASSERT_LOCKED();
+    const int64_t acc = g.accounted();
+    const uint64_t nodes = static_cast<uint64_t>(Network::max_node_id) + 1;
+    if((acc >= 0) &&
+       ((static_cast<uint64_t>(acc) / nodes) <= BarrierImpl::MAX_PER_NODE_ARRIVALS)) {
+      return;
+    }
+    log_barrier.fatal() << "barrier arrival pool over the ceiling: " << me << "/" << gen
+                        << " accounted=" << acc << " nodes=" << nodes
+                        << " max_per_node=" << BarrierImpl::MAX_PER_NODE_ARRIVALS
+                        << " - more arrivals were issued than any legal program can"
+                        << " make; see arrive() in event.h";
     abort();
   }
 
@@ -2335,7 +2373,7 @@ namespace Realm {
     r->is_direct =
         !cur_plan.inplan || plan_retired_locked() || g.saw_direct ||
         (g.report_to != target) ||
-        (cur_plan.inplan && (g.local_total > static_cast<int64_t>(cur_plan.quota)));
+        (cur_plan.inplan && (g.accounted() > cur_plan.quota));
 
     // section 11.1: only an EAGER-FLUSH report carries the per-node map.  A
     //  steady-state rule-1 report stays O(1) - which is the entire reason the
@@ -4007,7 +4045,21 @@ namespace Realm {
   //   - 'ts_acc' tracks sum of 'seen' over COUNTED ts_streams only when
   //     redop_id == 0, because credit_arrivals_locked() routes to
   //     'unguarded_delta' otherwise.
-  //  Both conditions are fixed for the life of a BarrierImpl.
+  //
+  //  AN EARLIER VERSION SAID "both conditions are fixed for the life of a
+  //  BarrierImpl".  THAT IS FALSE in general: on a NON-OWNER 'redop_id' flips
+  //  0 -> non-zero when BarrierTriggerMessage first carries a value, so the
+  //  second condition is not stable there.  What makes this safe is narrower
+  //  and worth stating exactly: generation_complete_locked is OWNER ONLY, and
+  //  at the owner 'redop_id' is set once in create_barrier and never again.
+  //
+  //  Two further honesties about this check.  At the owner
+  //  'owner == Network::my_node_id' is a tautology, so 'legacy_fold' reduces
+  //  to 'redop_id != 0' - meaning on a REDUCTION barrier this audits nothing
+  //  at all, which is correct (both counters are unused there) but should not
+  //  read as two independent conditions.  And it is O(children + streams) on
+  //  every call, so a DEBUG_REALM run of a wide barrier pays it per arrival;
+  //  that is affordable for a debug build but it is not free.
   void BarrierImpl::audit_cached_sums_locked(gen_t gen, const Generation &g) const
   {
     REALM_BARRIER_ASSERT_LOCKED();
@@ -4344,17 +4396,23 @@ namespace Realm {
     //  generation put beyond reach is reclaimed here, while the watermark that
     //  makes it unreachable has just moved.
     //
-    // ITS POSITION HERE, AFTER THE DRAIN LOOP, IS LOAD-BEARING - this is not a
-    //  statement that happens to sit at the end of the function.  Pruning
-    //  folds every step at or below 'trigger_gen' into 'alter_floor' and
-    //  erases it, after which expected_locked() is no longer exact for any
-    //  generation below 'trigger_gen' (see its declaration).  The drain loop
-    //  above calls expected_locked(it->first) for EACH generation it drains,
-    //  and when several drain in one critical section every one but the last
-    //  is below 'trigger_gen'.  Prune before the loop and those calls return
-    //  an inflated count: 'tree_arr' comes out too large, the gathered maps
-    //  never add up to it, and the gathering is discarded as incomplete - so
-    //  the barrier silently loses its plan instead of failing visibly.
+    // WHY HERE: pruning folds every step at or below 'trigger_gen' into
+    //  'alter_floor' and erases it, after which expected_locked() is no longer
+    //  exact for any generation BELOW the pruned watermark (see its
+    //  declaration).  Running it after the drain keeps the rule trivially
+    //  satisfied.
+    //
+    //  AN EARLIER VERSION OF THIS COMMENT CLAIMED MORE THAN IS TRUE, and the
+    //  correction is worth keeping: it said that pruning before the loop would
+    //  inflate the loop's expected_locked() calls.  It would not.  The loop
+    //  runs while 'it->first == generation.load() + 1' and does not
+    //  store_release the new watermark until the END of each iteration, so
+    //  every expected_locked(it->first) inside it is a query at watermark + 1,
+    //  which no prune through the CURRENT watermark can disturb.  The loop
+    //  also calls it only on the gathering path, not for every generation it
+    //  drains.  The real requirement is the narrow one on the declaration -
+    //  never query below the generation the prune last absorbed through - and
+    //  every caller satisfies it today.
     prune_alter_state_locked(trigger_gen);
 
     // R2-04 - BOUND THE LIVE PLAN'S LIFETIME.  A plan is checked against the
@@ -4774,19 +4832,22 @@ namespace Realm {
                                     "local arrivals");
         } else {
           g->reloc_total += -static_cast<int64_t>(delta);
-          // D7 STILL APPLIES, PER ISSUING NODE: the ceiling is about one node's
-          //  arrivals, so it is checked against the issuer's share rather than
-          //  against a counter that holds everybody's.
-          check_node_ceiling_locked(sender, -static_cast<int64_t>(delta), barrier_gen,
-                                    "relocated arrivals");
+          // D7 as a POOL bound: this counter holds several nodes' arrivals, so
+          //  the per-node ceiling is the wrong test for it.
+          check_pool_ceiling_locked(*g, barrier_gen);
         }
 
         // the '!flushing' test here is load-bearing, not just idempotence: once
         //  this node IS flushing, every arrival has to fall through to the
         //  reporting branch below instead of being absorbed by the (idempotent,
         //  and therefore silent) flush entry.
-        if(!g->flushing && cur_plan.inplan &&
-           (g->local_total > static_cast<int64_t>(cur_plan.quota))) {
+        // accounted(), not 'local_total', for the same reason as the owner's
+        //  twin below: the quota is in accounted() units.  At a NON-owner the
+        //  two are equal today, because no BarrierAdjustMessage is ever sent
+        //  to a non-owner and so 'reloc_total' there is always 0 - but that is
+        //  a property of the routing, not of this test, and writing
+        //  'local_total' here makes the test silently wrong the day it changes.
+        if(!g->flushing && cur_plan.inplan && (g->accounted() > cur_plan.quota)) {
           // RULE 2 - OVER-ARRIVAL.  A node the plan DID predict has just taken
           //  more arrivals than its quota, so the plan is wrong: the
           //  completion condition this node would otherwise wait for can never
@@ -4924,11 +4985,9 @@ namespace Realm {
         } else {
           // R7-03b, the owner-side half: an arrival forwarded here belongs to
           //  'sender', so it is accounted separately and the per-node ceiling
-          //  is applied to the issuer's share rather than to a counter holding
-          //  every relocating node's work.
+          //  is bounded as a POOL rather than against one node's ceiling.
           g->reloc_total += -static_cast<int64_t>(delta);
-          check_node_ceiling_locked(sender, -static_cast<int64_t>(delta), barrier_gen,
-                                    "relocated arrivals");
+          check_pool_ceiling_locked(*g, barrier_gen);
         }
 
         // The owner arriving on its own barrier is still action A, and the
@@ -4939,7 +4998,7 @@ namespace Realm {
         //  then puts the owner into flush mode.  We apply that inline rather
         //  than round-tripping a message to ourselves, and deliberately do NOT
         //  route the arrival through 'child_acc' the way the model's literal
-        //  self-message does: it is already in 'local_total', and BarrierArrive's
+        //  self-message does: it is already in 'accounted()', and BarrierArrive's
         //  Trigger guard adds localTotal[Owner] to ownerAcc separately, so
         //  doing both would double-count it.
         //
@@ -4948,8 +5007,23 @@ namespace Realm {
         //  out.  The owner itself never reports (it has no parent), so
         //  enter_flush_locked() records only the announcements - and it is
         //  idempotent, so it does nothing at all after the first one.
-        if((redop_id == 0) && (!cur_plan.inplan ||
-                               (g->local_total > static_cast<int64_t>(cur_plan.quota)))) {
+        // R7-03b FOLLOW-UP, AND THE REASON THIS READS accounted():
+        //  'cur_plan.quota' for the OWNER is built from merge_counts_locked,
+        //  which reports accounted() - local arrivals AND relocated ones.
+        //  Testing 'local_total' here would compare two different quantities.
+        //
+        //  It is not a tidiness point.  A node that relocates never touches
+        //  its own 'local_total' (adjust_arrival forwards before taking the
+        //  lock), so the quota the plan gave it is unreachable and its parent
+        //  waits on rule 1's child-wait for ever.  THE OWNER'S SELF-FLUSH IS
+        //  THE ONLY THING THAT UNSTICKS THAT: check_bypass_slack_locked and
+        //  the install-time audit both read 'ts_acc', and a relocated arrival
+        //  has no ts stream; the receipt valve never runs because no report
+        //  arrives.  Splitting relocated arrivals out of 'local_total' without
+        //  changing this test removed the owner's only detector and HUNG a
+        //  pattern that had been recovering - found by adversarial review.
+        if((redop_id == 0) &&
+           (!cur_plan.inplan || (g->accounted() > cur_plan.quota))) {
           enter_flush_locked(*g, barrier_gen, sends);
         }
       }
