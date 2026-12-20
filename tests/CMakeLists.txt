@@ -104,6 +104,11 @@ endif()
 list(
   APPEND
   REALM_UNIT_TESTS
+  # barrier_test.cc has NEVER been in this list - not since the source move
+  #  that created this layout.  ~30 BarrierImpl unit tests have therefore
+  #  never been compiled or run by anyone.  Found while adding two more to it
+  #  and noticing the registered test count did not change.
+  barrier_test.cc
   striped_rwlock_test.cc
   actmsg_fragmentation_test.cc
   actmsg_chunked_send_test.cc

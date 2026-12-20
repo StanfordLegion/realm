@@ -1494,6 +1494,23 @@ NodeCeilingSound ==
         (localTotal[n][g] > MaxPerNode) =>
             ((Pattern[g][n] - unissued[n][g]) > MaxPerNode)
 
+\* S4 - THE OWNER IS NEVER AN EXCLUDED NODE.
+\*
+\*  A node is left out of the tree when its count cannot fit a plan quota,
+\*  which is a u32 ON THE WIRE.  The owner's own quota never reaches the wire
+\*  (the plan encoder is entered only at index 1 and above), so the limit does
+\*  not apply to it and the implementation no longer excludes it - see
+\*  build_new_plan_locked and the unit test
+\*  OwnerExceedingUint32IsNotExcludedFromItsOwnPlan.
+\*
+\*  An owner that excluded ITSELF became a structural outsider to its own
+\*  tree and flushed every generation for the life of the barrier.  Exclusion
+\*  is a scenario INPUT here rather than something the spec derives, so this
+\*  cannot catch the C++ bug; what it does is forbid any future scenario from
+\*  modelling a state the implementation can no longer produce.  Said plainly
+\*  because an invariant over a constant is weaker than it looks.
+OwnerNeverExcluded == \A e \in Epochs : OvQOf(e, Owner) = 0
+
 \* Retained state is bounded: at most one parked plan per node.
 BoundedRetention == \A n \in Nodes : deferEpoch[n] \in 0..NumPlans
 
