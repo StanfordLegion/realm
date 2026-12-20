@@ -2506,6 +2506,82 @@ static void rpc_fire(const void *, size_t, const void *, size_t, Processor)
 //  to the owner's own total, so no rank arrives as far as the plan is
 //  concerned: O(N) unicasts and a plan that describes nothing.  Judged on the
 //  owner's learned plan - a tree has kids; a collapsed one does not.
+// relocswitch - THE REPRODUCER FOR THE R7-03b FOLLOW-UP HANG.
+//
+// R5-10(c): a deferred arrival whose precondition lives AT THE OWNER is
+// forwarded there, and the owner credits it to its own total.  The relocating
+// node therefore never grows its own 'local_total', so the quota its plan gave
+// it is unreachable and its PARENT waits on rule 1's child-wait for ever.  The
+// only thing that unsticks that is the owner noticing its own total has passed
+// its quota and fanning a flush: check_bypass_slack_locked and the
+// install-time audit both read 'ts_acc' and a relocated arrival has no ts
+// stream, and the receipt valve never runs because no report arrives.
+//
+// Splitting relocated arrivals into 'reloc_total' while leaving that test on
+// 'local_total' removed the detector, and this scenario hangs.  Found by
+// adversarial review, not by the suite.
+//
+// WHY remoteprecond DOES NOT CATCH IT: that probe builds a true halo, so every
+// rank waits on a NEIGHBOUR's event and no precondition is ever the owner's.
+// It also never changes pattern - it relocates from generation 1, so the plan
+// is built already knowing, and the transition that breaks is unreachable.
+// This probe installs a real tree FIRST and starts relocating afterwards.
+static void run_relocswitch(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 24;
+  const int S = G / 3; // steady first, so a tree with real relays installs
+  // the relocating rank must be a LEAF under a RELAY, or there is no stranded
+  //  parent to hang.  With radix 2 and tv = [0,1,2,3], kids(0) = {1,2} and
+  //  kids(1) = {3}, so the last rank is the one to move.
+  const int mover = N - 1;
+  Barrier b = Barrier::create_barrier(N);
+
+  for(int g = 1; g < S; g++) {
+    for(int r = 0; r < N; r++) {
+      arrive_on(r, at_gen(b, g), 1);
+    }
+    if(!watch(at_gen(b, g), "relocswitch", 30)) {
+      printf("relocswitch: FAIL - stalled in the STEADY phase at generation %d,"
+             " before relocation starts\n", g);
+      fflush(stdout);
+      exit(3);
+    }
+  }
+  usleep(200000);
+
+  for(int g = S; g <= G; g++) {
+    Barrier bg = at_gen(b, g);
+    // the precondition is hosted ON THE OWNER, which is what makes the
+    //  mover's arrival relocate rather than defer locally
+    rpc_event_id.store(0);
+    cpu(0).spawn(RPC_MAKE, nullptr, 0).wait();
+    Event owner_ev = Event::NO_EVENT;
+    owner_ev.id = (realm_id_t)rpc_event_id.load();
+    for(int r = 0; r < N; r++) {
+      if(r == mover) {
+        arrive_on(r, bg, 1, 0, 0, -1, owner_ev);
+      } else {
+        arrive_on(r, bg, 1);
+      }
+    }
+    usleep(2000);
+    cpu(0).spawn(RPC_FIRE, nullptr, 0).wait();
+    if(!watch(bg, "relocswitch", 30)) {
+      printf("relocswitch: FAIL - stalled at generation %d.  Rank %d's arrival was"
+             " relocated to the owner, so its own local_total never moved and its"
+             " parent is still waiting on a child that will never speak; nothing"
+             " flushed because the owner's quota test did not count the relocated"
+             " arrival\n", g, mover);
+      fflush(stdout);
+      exit(3);
+    }
+  }
+  printf("relocswitch: PASS - a pattern that starts relocating mid-run still"
+         " completes (%d generations, rank %d relocating from %d)\n", G, mover, S);
+  fflush(stdout);
+}
+
 static void run_remoteprecond(void)
 {
   const int N = num_ranks();
@@ -3328,6 +3404,8 @@ static const ModeInfo MODES[] = {
     {"redpoison", 3, true, "R5-07 poisoned precondition on a reduction barrier aborts"},
     {"unheldalter", 3, false, "R5-11 an unheld raising alteration is reported"},
     {"remoteprecond", 6, false, "R5-10c a remote-precondition pattern keeps the tree"},
+    {"relocswitch", 4, false,
+     "R7-03b relocation that STARTS mid-run must not strand the mover's parent"},
     // both are pure local contract checks: no traffic, no second rank
     {"advpast", 1, false, "B1 advancing past the last phase returns NO_BARRIER"},
     {"redbig", 1, true, "D6 a count above INT_MAX with a reduction value aborts"},
@@ -3398,6 +3476,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_redpoison();
   } else if(mode == "unheldalter") {
     run_unheldalter();
+  } else if(mode == "relocswitch") {
+    run_relocswitch();
   } else if(mode == "remoteprecond") {
     run_remoteprecond();
   } else if(mode == "advpast") {
