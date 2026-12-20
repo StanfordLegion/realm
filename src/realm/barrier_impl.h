@@ -590,9 +590,6 @@ namespace Realm {
     //  report: that value is a SUBTREE total, which legitimately holds more
     //  than one node's share - the ceiling is sized so the sum over all nodes
     //  fits, not so any one subtree does.
-    // D7's pool form, for a counter holding several nodes' arrivals.  See the
-    //  definition for what it deliberately does NOT catch.
-    void check_pool_ceiling_locked(const Generation &g, gen_t gen) const;
     void check_node_ceiling_locked(NodeID who, int64_t total, gen_t gen,
                                    const char *path) const;
     atomic<int> num_poisoned_generations = atomic<int>(0);
@@ -1651,6 +1648,11 @@ namespace Realm {
 
     // owner only: has 'g' accounted for every arrival it is waiting for?
     bool generation_complete_locked(gen_t gen, const Generation &g) const;
+    // D7's pool form, for a counter holding several nodes' arrivals.  Declared
+    //  HERE and not beside check_node_ceiling_locked because it takes a
+    //  'Generation', which is not defined until later in this class.  See the
+    //  definition for what it deliberately does NOT catch.
+    void check_pool_ceiling_locked(const Generation &g, gen_t gen) const;
     // DEBUG_REALM only, called from the above: recompute 'child_sum' and
     //  'ts_acc' from the maps they cache and abort on divergence.  See the
     //  definition for the two CONDITIONS under which each invariant holds.
