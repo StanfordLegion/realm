@@ -339,10 +339,21 @@ jobs:
         name: Setup Windows Build Environment
         if: ${{ matrix.config.os == 'windows-latest' }}
 
-      # Ninja needs cl.exe and the SDK on the path; the VS generator finds them itself.
-      - uses: ilammy/msvc-dev-cmd@v1
-        name: Setup MSVC Developer Environment
+      # Ninja needs cl.exe and the Windows SDK in the environment, where the VS
+      # generator finds them itself. Export what vcvars64.bat changes. (This
+      # repository allows only selected third-party actions.)
+      - name: Setup MSVC Developer Environment
         if: ${{ runner.os == 'Windows' && matrix.config.generator == 'Ninja' }}
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'No Visual Studio installation with the x64 MSVC tools' }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          cmd /c "`"$vcvars`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$' -and [Environment]::GetEnvironmentVariable($matches[1]) -ne $matches[2]) {
+              "$($matches[1])=$($matches[2])" >> $env:GITHUB_ENV
+            }
+          }
 
       - uses: lukka/get-cmake@latest
 
