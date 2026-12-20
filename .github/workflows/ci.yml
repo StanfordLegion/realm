@@ -55,6 +55,26 @@ jobs:
               kokkos: 'OFF',
               sanitizer: 'NONE'
             }
+          # Compile-only: the hosted Windows runners have no GPU, so tests are
+          # skipped. Ninja rather than the Visual Studio generator, which would
+          # need the CUDA MSBuild integration. One architecture is enough
+          # because Linux CUDA jobs compile the device code for all of them.
+          - {
+              os: windows-latest,
+              build: Release,
+              cc: "cl", cxx: "cl",
+              ccache: sccache,
+              generator: Ninja,
+              shared_lib: 'OFF',
+              cuda: '13.3.1',
+              cuda_archs: '75',
+              openmp: 'OFF',
+              ucx: 'OFF',
+              gasnet: 'OFF',
+              python: 'OFF',
+              kokkos: 'OFF',
+              sanitizer: 'NONE'
+            }
           - {
               os: macos-latest,
               build: Release,
@@ -275,7 +295,12 @@ jobs:
         if: ${{ matrix.config.cuda != '' }}
         with:
           cuda: ${{ matrix.config.cuda }}
-          sub-packages: '["nvcc", "cudart-dev", "cupti-dev", "nvtx", "nvml-dev"]'
+          # Windows installer packages have different names, and nvcc's crt and
+          # nvvm are separate packages there.
+          sub-packages: >-
+            ${{ runner.os == 'Windows'
+            && '["nvcc", "crt", "nvvm", "cudart", "cupti", "nvtx", "nvml_dev"]'
+            || '["nvcc", "cudart-dev", "cupti-dev", "nvtx", "nvml-dev"]' }}
           method: 'network'
 
       - uses: actions/cache@v4.2.2
@@ -314,6 +339,11 @@ jobs:
         name: Setup Windows Build Environment
         if: ${{ matrix.config.os == 'windows-latest' }}
 
+      # Ninja needs cl.exe and the SDK on the path; the VS generator finds them itself.
+      - uses: ilammy/msvc-dev-cmd@v1
+        name: Setup MSVC Developer Environment
+        if: ${{ runner.os == 'Windows' && matrix.config.generator == 'Ninja' }}
+
       - uses: lukka/get-cmake@latest
 
       - name: Checkout kokkos
@@ -344,6 +374,8 @@ jobs:
       - name: Check for GPU
         if: ${{ matrix.config.cuda != '' }}
         id: check_gpu
+        # bash, not the Windows default pwsh
+        shell: bash
         run: |
           set +e
           which nvidia-smi && (nvidia-smi -L | grep 'GPU 0')
@@ -352,6 +384,7 @@ jobs:
       - name: Configure
         run:
           cmake -S . -B build
+                ${{ matrix.config.generator && format('-G {0}', matrix.config.generator) || '' }}
                 -DCMAKE_C_COMPILER=${{ matrix.config.cc }}
                 -DCMAKE_CXX_COMPILER=${{ matrix.config.cxx }}
                 -DCMAKE_C_COMPILER_LAUNCHER=${{ matrix.config.ccache }}
@@ -366,6 +399,7 @@ jobs:
                 -DREALM_ENABLE_CUDA=${{ matrix.config.cuda != '' && 'ON' || 'OFF' }}
                 ${{ steps.check_gpu.outputs.no_gpu == '1' && '-DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST' || '' }}
                 -DREALM_MIN_CUDA_ARCH=$REALM_MIN_CUDA_ARCH
+                ${{ matrix.config.cuda_archs && format('-DCMAKE_CUDA_ARCHITECTURES={0}', matrix.config.cuda_archs) || '' }}
                 -DREALM_ENABLE_KOKKOS=${{ matrix.config.kokkos }}
                 -DKokkos_ROOT=kokkos/install
                 -DGASNET_CONDUIT=mpi
