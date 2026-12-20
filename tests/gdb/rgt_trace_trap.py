@@ -24,12 +24,17 @@ the guest's read of DR6 doesn't reach KVM, and the guest reads a DR6 that
 isn't its own, without DR6.BS: the flag stays, the thread traps again after
 its next instruction, and gdb, whose step is over, reports that second trap
 as a SIGTRAP of the program's ("Trace trap.").  The program itself is fine.
+On FreeBSD x86-64 the tests' gdb has rgt_clearstep preloaded, which clears
+such a flag before gdb resumes the program (rgt_clearstep.c), so this
+doesn't happen there.
 
 This module runs inside gdb.  install() classifies every stop as it happens
-(as it looks then: a later function call or command can change it), and
-the tests' drivers continue past a stop that matches the signature exactly,
-saying so, once a command that ran the program on (`run`, `continue`,
-`signal 0`, in the background too) or a wait for one ends there:
+(as it looks then: a later function call or command can change it), for
+the failures' messages; and, with RGT_STRAY_TRACE_TRAPS=1 (which no CI job
+sets now), the tests' drivers continue past a stop that matches the
+signature exactly, saying so, once a command that ran the program on
+(`run`, `continue`, `signal 0`, in the background too) or a wait for one
+ends there:
 
   - a SIGTRAP with si_code TRAP_TRACE, reported as a plain stop (gdb reports
     breakpoints and watchpoints as BreakpointEvents) for which gdb gives no

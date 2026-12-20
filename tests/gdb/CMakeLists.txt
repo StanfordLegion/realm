@@ -1,4 +1,4 @@
-# Copyright 2025 Stanford University, NVIDIA Corporation
+# Copyright 2026 Stanford University, NVIDIA Corporation
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -48,8 +48,34 @@ if(NOT _rgt_result EQUAL 0)
 endif()
 string(REPLACE "\n" ";" _rgt_names "${_rgt_names}")
 
+# On FreeBSD x86-64 the tests' gdb runs with rgt_clearstep preloaded, which
+# clears threads' leftover trace flags before gdb resumes them (see
+# rgt_clearstep.c, and REALM_GDB.md, "A stray single-step trap"): a wrapper
+# script runs it.  (realm_gdb_test depends on it, as the CI jobs build only
+# that.)
+set(_rgt_gdb "${REALM_GDB_EXECUTABLE}")
+if(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|x86_64)$")
+  add_library(rgt_clearstep MODULE rgt_clearstep.c)
+  add_dependencies(realm_gdb_test rgt_clearstep)
+  set(_rgt_gdb "${CMAKE_CURRENT_BINARY_DIR}/gdb-clearstep")
+  file(
+    GENERATE
+    OUTPUT "${_rgt_gdb}"
+    CONTENT
+      "#!/bin/sh\n# The tests' gdb, with rgt_clearstep preloaded (tests/gdb/CMakeLists.txt).\nLD_PRELOAD=\"$<TARGET_FILE:rgt_clearstep>\${LD_PRELOAD:+:\$LD_PRELOAD}\" exec \"${REALM_GDB_EXECUTABLE}\" \"\$@\"\n"
+      FILE_PERMISSIONS
+      OWNER_READ
+      OWNER_WRITE
+      OWNER_EXECUTE
+      GROUP_READ
+      GROUP_EXECUTE
+      WORLD_READ
+      WORLD_EXECUTE
+  )
+endif()
+
 set(_rgt_cmd
-    "${Python3_EXECUTABLE}" "${_rgt_driver}" --gdb "${REALM_GDB_EXECUTABLE}" --program
+    "${Python3_EXECUTABLE}" "${_rgt_driver}" --gdb "${_rgt_gdb}" --program
     $<TARGET_FILE:realm_gdb_test> --script "${REALM_SOURCE_DIR}/realm-gdb.py"
 )
 
@@ -122,7 +148,7 @@ endif()
 string(REPLACE "\n" ";" _rgt_term_names "${_rgt_term_names}")
 foreach(_name IN LISTS _rgt_term_names)
   add_test(NAME gdb.${_name} COMMAND "${Python3_EXECUTABLE}" "${_rgt_term_driver}" --gdb
-                                     "${REALM_GDB_EXECUTABLE}" --program $<TARGET_FILE:realm_gdb_test> "${_name}"
+                                     "${_rgt_gdb}" --program $<TARGET_FILE:realm_gdb_test> "${_name}"
   )
   set_tests_properties(
     gdb.${_name} PROPERTIES LABELS "gdb" SKIP_RETURN_CODE 77 TIMEOUT 600 PROCESSORS 2

@@ -734,9 +734,10 @@ jobs:
           .github/workflows/freebsd-vm.sh run "gdb -nx -batch -ex 'python import sys; print(\"Python \" + sys.version)'"
 
       # How often a single step leaves its trace flag set in this VM, and on
-      # which CPU (see REALM_GDB.md, "A stray single-step trap"): about 1 in
-      # 4,000 on some runners' CPUs, never on others.  For the record only:
-      # the gdb tests continue past such traps (below).
+      # which CPU and hypervisor (see REALM_GDB.md, "A stray single-step
+      # trap"): 1 in 4,000 to 1 in 100,000 on Azure's Intel runners, never
+      # on others.  For the record only: the gdb tests' gdb clears such flags
+      # before it resumes a thread (tests/gdb/rgt_clearstep.c).
       - name: Check single-stepping
         continue-on-error: true
         timeout-minutes: 5
@@ -762,8 +763,7 @@ jobs:
       - name: Run Tests
         run: >
           .github/workflows/freebsd-vm.sh run
-          'env RGT_STRAY_TRACE_TRAPS=1
-          ctest --test-dir /root/build
+          'ctest --test-dir /root/build
           --label-regex gdb
           --no-tests=error
           --output-junit /root/test-results.xml

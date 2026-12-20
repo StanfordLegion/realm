@@ -41,6 +41,7 @@ Output protocol (parsed by the driver): lines starting with "RGT: ".
 
 import atexit
 import collections
+import ctypes
 import json
 import os
 import re
@@ -8233,8 +8234,22 @@ def _set_trace_flag(on):
     gdb.execute("set var $eflags = {:#x}".format(v | 0x100 if on else v & ~0x100))
 
 
+def _clearstep():
+    """rgt_clearstep's switch, count and rgt_clearstep_now(), if this gdb has
+    it preloaded (FreeBSD x86-64: tests/gdb/rgt_clearstep.c), else None."""
+    try:
+        lib = ctypes.CDLL(None)
+        now = lib.rgt_clearstep_now
+        now.argtypes, now.restype = [ctypes.c_int], ctypes.c_int
+        return collections.namedtuple("ClearStep", "enabled cleared now")(
+            ctypes.c_int.in_dll(lib, "rgt_clearstep_enabled"),
+            ctypes.c_long.in_dll(lib, "rgt_clearstep_cleared"), now)
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
 @test(scenarios=("live",),
-      variants=["recovered", "sequential", "after_stepi", "disabled", "flag_left"])
+      variants=["recovered", "sequential", "after_stepi", "disabled", "flag_left", "prevented"])
 def test_stray_trace_trap(t):
     """The harness's own handling of stray single-step traps (rgt_trace_trap,
     REALM_GDB.md "A stray single-step trap"): with the thread's trace flag
@@ -8244,9 +8259,27 @@ def test_stray_trace_trap(t):
     doesn't see DR6.BS, which the harness continues past, saying so (from a
     breakpoint before a return, or before an ordinary instruction, or after
     `stepi`s).  Not without RGT_STRAY_TRACE_TRAPS=1, and not with the flag
-    left set (it would trap after every instruction)."""
+    left set (it would trap after every instruction).  Where gdb has
+    rgt_clearstep preloaded, which would clear the flag before gdb resumes
+    the thread, these turn it off for that resume (from a clean start, as a
+    flag left by an earlier step would end the planted one's step);
+    `prevented` checks that it does clear it, and the program runs on to its
+    end, not trapping."""
     if "x86-64" not in gdb.selected_frame().architecture().name():
         raise TestSkip("the trace flag is x86's")
+    clearstep = _clearstep()
+    if t.variant == "prevented":
+        if clearstep is None:
+            raise TestSkip("this gdb doesn't have rgt_clearstep preloaded")
+        os.environ.pop("RGT_STRAY_TRACE_TRAPS", None)
+        cleared = clearstep.cleared.value
+        _set_trace_flag(True)
+        yield
+        t.continue_to_exit()
+        t.check(clearstep.cleared.value > cleared,
+                "rgt_clearstep didn't clear the trace flag ({} cleared before, {} after)".format(
+                    cleared, clearstep.cleared.value))
+        return
     if not rgt_trace_trap._state.get("details"):
         raise TestSkip("this gdb's stop events don't say why it stopped (StopEvent.details)")
     if t.variant == "disabled":
@@ -8269,9 +8302,17 @@ def test_stray_trace_trap(t):
         rec = rgt_trace_trap._state["last"]
         t.check(rec is not None and rec.get("step_end") and not rec["absorb"],
                 "stepi's own stop taken for a stray trap: {}".format(rec))
+    if clearstep is not None:
+        clearstep.now(gdb.selected_inferior().pid)
+        clearstep.enabled.value = 0
+
+    def shim_on():
+        if clearstep is not None:
+            clearstep.enabled.value = 1
+
     _set_trace_flag(True)
     if t.variant != "flag_left":
-        rgt_trace_trap.before_next_stop(lambda: _set_trace_flag(False))
+        rgt_trace_trap.before_next_stop(lambda: (_set_trace_flag(False), shim_on()))
     yield
     if t.variant in ("recovered", "sequential", "after_stepi"):
         t.continue_to_exit()
@@ -8291,6 +8332,7 @@ def test_stray_trace_trap(t):
     t.check_in("only with RGT_STRAY_TRACE_TRAPS=1" if t.variant == "disabled" else
                "trace flag is still set", words, "what the failure says")
     _set_trace_flag(False)
+    shim_on()
     t.continue_to_exit()
 
 
