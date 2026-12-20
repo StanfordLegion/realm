@@ -8171,14 +8171,25 @@ def test_running_registry_unreadable(t):
     """While the program runs in the background, a registry that can't be
     read (on FreeBSD, where a running process's registers can't be, between
     `continue &` and the end of gdb's step over the breakpoint: simulated
-    here, `info address` failing too) is said to be unreadable because the
-    program is running, not for want of debug information, and `thread
+    here, `info address` failing too, with a thread started meanwhile, which
+    shows as stopped there) is said to be unreadable because the program is
+    running, not for want of debug information, and `thread
     apply all bt` still ends with the section saying so; while an error that
     says what it is whatever runs (librealm without debug information) is
     reported as it is."""
+    # (With a thread started as it runs, which GDB 15.1 on FreeBSD shows as
+    # stopped, and realm-gdb then reads the registry through: as in CI.)
+    threads = len(gdb.selected_inferior().threads())
     t.run("set var realm_gdb_test_hold = 1")
+    t.run("set var realm_gdb_test_spawn = 1")
     t.run("continue &")
     yield
+    import time
+    deadline = time.time() + 30
+    while len(gdb.selected_inferior().threads()) <= threads and time.time() < deadline:
+        time.sleep(0.1)
+        yield
+    t.check(len(gdb.selected_inferior().threads()) > threads, "no thread was started")
     main = sys.modules["__main__"]
 
     def unreadable():

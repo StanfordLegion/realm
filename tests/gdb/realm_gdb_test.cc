@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -47,6 +47,7 @@
 #include <cstring>
 #include <csignal>
 #include <unistd.h>
+#include <pthread.h>
 
 #if defined(__linux__)
 #include <sys/prctl.h>
@@ -83,6 +84,7 @@ extern "C" {
 RealmGdbTestState realm_gdb_test_state;
 volatile int realm_gdb_test_release = 0;
 volatile int realm_gdb_test_hold = 0;
+volatile int realm_gdb_test_spawn = 0;
 int realm_gdb_test_mode = MODE_STOP;
 }
 
@@ -187,15 +189,32 @@ RGT_NOINLINE int realm_gdb_test_nap(int usec)
   return usec;
 }
 
+// A thread started while the stopped thread is held (see below), which ends
+// once it is let go.
+static void *rgt_spawned(void *)
+{
+  while(realm_gdb_test_hold)
+    usleep(1000);
+  return nullptr;
+}
+
 RGT_NOINLINE void realm_gdb_test_wait_for_debugger(void)
 {
   switch(realm_gdb_test_mode) {
   case MODE_STOP:
     realm_gdb_test_stop();
     // A test can keep this thread here when gdb lets it run (e.g. during
-    // a function call made in another inferior).
-    while(realm_gdb_test_hold)
+    // a function call made in another inferior), and have it start another
+    // thread meanwhile (realm_gdb_test_spawn).
+    while(realm_gdb_test_hold) {
+      if(realm_gdb_test_spawn) {
+        realm_gdb_test_spawn = 0;
+        pthread_t thread;
+        if(pthread_create(&thread, nullptr, rgt_spawned, nullptr) == 0)
+          pthread_detach(thread);
+      }
       usleep(1000);
+    }
     break;
   case MODE_ATTACH:
   {

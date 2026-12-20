@@ -537,7 +537,7 @@ def _no_registry_words(no_realm=True):
         return "realm-thread: no user thread can be found: {}.".format(_REGISTRY_DROPPED)
     if _registry_error is None:
         return None
-    if _selected_thread_running() and not _registry_error.startswith("No symbol") and \
+    if _program_running() and not _registry_error.startswith("No symbol") and \
             "unknown type" not in _registry_error:
         # (Neither missing debug information, nor no symbols, nor no Realm,
         # which say so whatever runs: a running program can't always be
@@ -559,12 +559,19 @@ def _no_registry_words(no_realm=True):
                 re.sub(r'\.?\s+Use the "file" command\.?$', "", _registry_error.rstrip("."))))
 
 
-def _selected_thread_running():
-    """Whether the selected thread is running, as gdb shows it (in all-stop
-    mode, every thread from a resume until the stop is reported)."""
+def _program_running():
+    """Whether the selected thread's program is running, as gdb shows it.
+    In all-stop mode, if any of its threads is: all of them run, from a
+    resume until the stop is reported, but on FreeBSD (GDB 15.1's native
+    target), once `continue &` has stepped the stopped thread over its
+    breakpoint, every other thread shows as stopped as they run, and one of
+    them is just what realm-gdb picks to read the registry through (see
+    _select_inferior).  In non-stop mode, if the selected thread is."""
     try:
-        thread = _selected_thread()
-        return thread is not None and thread.is_valid() and thread.is_running()
+        if _parameter("non-stop", False):
+            thread = _selected_thread()
+            return thread is not None and thread.is_valid() and thread.is_running()
+        return any(t.is_valid() and t.is_running() for t in gdb.selected_inferior().threads())
     except Exception:
         _debug_exc()
         return False
