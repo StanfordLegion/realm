@@ -1373,6 +1373,10 @@ namespace Realm {
                                             //  evidence completes by
                                             //  construction
       uint64_t plan_rebuilds_declined = 0;  // partial evidence or overflow: the
+      // R8-01: the OVER-PREDICT DECLINE specifically.  'plan_rebuilds_declined'
+      //  is incremented by the retire path as well, so it cannot show that
+      //  THIS test ran - and a fix whose path never executes is not a fix.
+      uint64_t over_predict_declines = 0;
                                             //  gate said no.  A high ratio of
                                             //  declined:done under a PERSISTENT
                                             //  pattern shift means the owner

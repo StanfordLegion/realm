@@ -323,7 +323,7 @@ struct CounterSnap {
 // what the R4-03 gathering probes judge: the retirement count, the declaration
 //  still armed, and the backoff the identical-plan skip has reached.
 struct GatherSnap {
-  unsigned long long retires, reactivations, skipped, rebuilds, declined;
+  unsigned long long retires, reactivations, skipped, rebuilds, declined, overpred;
   unsigned long long declared_for;
   unsigned backoff;
 };
@@ -348,6 +348,7 @@ static GatherSnap gsnap(Barrier b)
   g.skipped = c.identical_plans_skipped;
   g.rebuilds = c.plan_rebuilds;
   g.declined = c.plan_rebuilds_declined;
+  g.overpred = c.over_predict_declines;
   g.declared_for = impl->gather_declared_for;
   g.backoff = impl->gather_backoff;
   return g;
@@ -2616,8 +2617,24 @@ static void run_ovdec(void)
       exit(3);
     }
   }
+  const GatherSnap gs = gsnap(b);
+  printf("ovdec: retires=%llu declined=%llu overpred=%llu\n", gs.retires, gs.declined,
+         gs.overpred);
+  fflush(stdout);
+  // THE SECOND HALF OF R8-01'S FIX MUST ACTUALLY RUN.  Reverting the
+  //  plan-lifetime test stalls this probe, so that half is load-bearing; the
+  //  over-predict decline was not reached at all, and a fix whose path never
+  //  executes is not shown to be a fix.  Saying so loudly beats a green run.
+  if(gs.overpred == 0) {
+    printf("ovdec: INCOMPLETE - the over-predict decline never fired, so this probe"
+           " does not cover the second half of the R8-01 fix.  The hang itself is"
+           " still covered (revert the plan-lifetime test and this stalls)\n");
+    fflush(stdout);
+    exit(7);
+  }
   printf("ovdec: PASS - a future decrement under a plan with an excluded rank still"
-         " completes (%d generations)\n", G);
+         " completes (%d generations), and the over-predict decline fired %llu"
+         " time(s)\n", G, gs.overpred);
   fflush(stdout);
 }
 

@@ -3117,6 +3117,7 @@ namespace Realm {
     const int64_t expected = expected_locked(plan_from);
     if((total + new_oversized_sum) > expected) {
       counters.plan_rebuilds_declined++;
+      counters.over_predict_declines++;
       log_barrier.info() << "declining barrier plan rebuild (would over-predict): " << me
                          << " sum=" << total << " oversized=" << new_oversized_sum
                          << " predicted=" << (total + new_oversized_sum)
