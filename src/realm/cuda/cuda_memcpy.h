@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -32,8 +32,10 @@ namespace Realm {
     template <size_t N, typename Offset_t = size_t>
     struct alignas(8) AffineSubRect {
       using FieldID = int;
-      // Extent of the ND array
-      Offset_t strides[N - 1];
+      // Extent of the ND array. At least one element even when N == 1:
+      // zero-length arrays are a GNU extension, which nvcc rejects when the
+      // host compiler is MSVC.
+      Offset_t strides[(N > 1) ? (N - 1) : 1];
       // Address of the ND array
       uintptr_t addr;
 
@@ -55,7 +57,7 @@ namespace Realm {
 
     template <size_t N, typename Offset_t = size_t>
     struct alignas(8) AffineFillRect {
-      Offset_t strides[N - 1];
+      Offset_t strides[(N > 1) ? (N - 1) : 1]; // see AffineSubRect
       // Product of the extents for fast lookup, which is the same across
       // the pair
       Offset_t volume;
@@ -90,7 +92,7 @@ namespace Realm {
         DIM = N
       };
       Offset_t extents[DIM];
-      Offset_t strides[DIM - 1];
+      Offset_t strides[(DIM > 1) ? (DIM - 1) : 1]; // see AffineSubRect
       Offset_t volume;
       Offset_t fill_elem_size;
       uintptr_t addr;
