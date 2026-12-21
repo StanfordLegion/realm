@@ -2127,15 +2127,31 @@ namespace Realm {
     //  on.  Comparing the quota sum with expected() covers that case, the
     //  original one, and a +k/-k pair that nets to zero at one generation.
     //  A purely positive alteration only raises expected(), so it never trips.
+    // R8-01: THE PLAN PREDICTS MORE THAN ITS TREE.  'subtree_quota' is what
+    //  the tree accounts for; a node EXCLUDED for being oversized is in
+    //  neither the tree nor that sum, but its recorded amount IS part of
+    //  'expected'.  Comparing the tree alone against expected() therefore
+    //  passes by exactly the excluded share, and a decrement that names a
+    //  future generation leaves an over-predicting plan live: the excluded
+    //  node's reports are exempt at or below its recorded amount, so nothing
+    //  else notices, and the relay holding a cancelled arrival waits for ever.
+    //
+    //  R7-01 taught the SLACK VALVE about the excluded share.  These two tests
+    //  - this one and the over-predict decline in build_new_plan_locked - are
+    //  the other places that weigh a plan's prediction against the count, and
+    //  they were not taught.  Same family, one test over.
     const gen_t next = generation.load() + 1;
     const int64_t expected = expected_locked(next);
-    if(static_cast<int64_t>(cur_plan.subtree_quota) <= expected) {
+    const int64_t predicted =
+        static_cast<int64_t>(cur_plan.subtree_quota) + oversized_quota_sum;
+    if(predicted <= expected) {
       return;
     }
     counters.plan_rebuilds_declined++; // same signal: the plan stopped fitting
     log_barrier.info() << "retiring barrier plan that over-predicts: " << me
                        << " gen=" << next << " quota=" << cur_plan.subtree_quota
-                       << " expected=" << expected;
+                       << " oversized=" << oversized_quota_sum
+                       << " predicted=" << predicted << " expected=" << expected;
     retire_plan_locked(sends);
   }
 
@@ -2867,7 +2883,19 @@ namespace Realm {
       //  forever; as a relay, it goes silent and strands its whole subtree.
       //  Leaving it out costs only that its arrivals stay on the bypass path,
       //  which is where rule 8.1 puts them anyway.
-      if(ts_bypass_nodes.count(it->first) != 0) {
+      // R8-02: THE OWNER IS NEVER LEFT OUT, altered or not.  The reason this
+      //  set exists is that an altering node's 'local_total' stops growing, so
+      //  any quota it is given is unreachable and its parent strands.  That
+      //  argument does not apply to the owner: what the gathering map holds
+      //  for it is accounted(), and for an altered owner that is exactly the
+      //  arrivals OTHER nodes relocated to it, which carry no timestamp and
+      //  are perfectly reachable.
+      //
+      //  Excluding it pinned the owner's quota at 0, so every relocated
+      //  arrival read as an over-arrival and the owner flushed EVERY
+      //  GENERATION for the life of the barrier - a repeated pattern that
+      //  never settles, which RULINGS.md P1/P2 makes a defect.
+      if((it->first != me_node) && (ts_bypass_nodes.count(it->first) != 0)) {
         log_barrier.info() << "excluding altered node from barrier plan: " << me
                            << " node=" << it->first;
         continue;
@@ -3077,12 +3105,22 @@ namespace Realm {
     //  also be safe, but one far-future decrease would then decline every
     //  rebuild until it landed and leave the barrier fully eager for the whole
     //  interval (adversarial review).
+    // R8-01: 'total' sums only the nodes this plan PUTS IN THE TREE - the
+    //  oversized ones were skipped into 'new_oversized' above - so the plan's
+    //  whole prediction is 'total + new_oversized_sum'.  Weighing the tree
+    //  alone lets a plan install that over-predicts by the excluded share.
+    //
+    //  'new_oversized_sum' and NOT the member 'oversized_quota_sum': the
+    //  member still describes the plan being replaced, and does not become
+    //  this plan's until the swap at install, past both declines.
     const gen_t plan_from = generation.load() + 1;
     const int64_t expected = expected_locked(plan_from);
-    if(total > expected) {
+    if((total + new_oversized_sum) > expected) {
       counters.plan_rebuilds_declined++;
       log_barrier.info() << "declining barrier plan rebuild (would over-predict): " << me
-                         << " sum=" << total << " expected=" << expected;
+                         << " sum=" << total << " oversized=" << new_oversized_sum
+                         << " predicted=" << (total + new_oversized_sum)
+                         << " expected=" << expected;
       return;
     }
 
@@ -4932,16 +4970,18 @@ namespace Realm {
           issued += -static_cast<int64_t>(delta);
           apply_ts_arrival_locked(Network::my_node_id, barrier_gen, *g, gate, issued);
           check_bypass_slack_locked(barrier_gen, *g, sends);
-          // ... BUT ONLY WHILE THE PLAN IS STILL WRONG ABOUT THIS NODE.  Once
-          //  the owner has rebuilt, a bypassing node has quota 0, so there is
-          //  no quota to miss and announcing again only drags the tree back
-          //  into eager mode for the rest of the barrier's life.  This
-          //  suppresses the ANNOUNCEMENT TO THE CHILDREN, who have reachable
-          //  quotas of their own; this node's own eager reporting is
-          //  unaffected (flush_mode_locked derives it from its arrival floor).
-          if(cur_plan.inplan && (cur_plan.quota > 0)) {
-            enter_flush_locked(*g, barrier_gen, sends);
-          }
+          // R8-02: NO FLUSH HERE ANY MORE.  This used to announce whenever the
+          //  owner's quota was non-zero, reading that as "the plan still
+          //  thinks my arrivals come through the tree".  That reading stopped
+          //  being true when the owner was allowed to stay in its own plan: an
+          //  altered owner's quota is now what it accounts WITHOUT a timestamp
+          //  - arrivals relocated to it - so a non-zero quota is the STEADY
+          //  STATE, and flushing on it flushed every generation for life.
+          //
+          //  Nothing is lost.  check_bypass_slack_locked, immediately above,
+          //  weighs this very arrival against what the plan left for bypassed
+          //  ones; and the general 'accounted() > quota' test further down
+          //  still fires when the owner genuinely exceeds its prediction.
         } else if((redop_id != 0) && ((timestamp != 0) || (eff_local_ts != 0))) {
           // A LEGACY arrival that names an alteration.  Reduction barriers stay
           //  on the eager path, but the ordering question is the same one rule

@@ -2506,6 +2506,79 @@ static void rpc_fire(const void *, size_t, const void *, size_t, Processor)
 //  to the owner's own total, so no rank arrives as far as the plan is
 //  concerned: O(N) unicasts and a plan that describes nothing.  Judged on the
 //  owner's learned plan - a tree has kids; a collapsed one does not.
+// relocflush (R8-02) - A REPEATED PATTERN THAT NEVER SETTLES.
+//
+// RULINGS.md P1/P2: if the per-process arrival counts repeat, the fast path is
+// owed, whatever route the arrivals take.  Here they repeat exactly and the
+// owner flushes EVERY generation for the life of the barrier.
+//
+// Cause: once the owner has altered it is in 'ts_bypass_nodes', and the plan
+// builder skipped every node in that set.  The set exists because an altering
+// node's local_total stops growing, so a quota would be unreachable - but that
+// argument does not apply to the owner, whose gathering-map entry is
+// accounted(), i.e. exactly the arrivals OTHER nodes relocated to it.  Those
+// carry no timestamp and are perfectly reachable.  Excluded, the owner's quota
+// was pinned at 0, so every relocated arrival read as an over-arrival.
+//
+// ORACLE: flushes per generation over a steady window.  Pre-fix 1.00, post 0.00.
+static void run_relocflush(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 40;
+  const int S = (2 * G) / 3; // measure only once the plan has long settled
+  Barrier b = Barrier::create_barrier(N);
+
+  // generation 1: THE OWNER alters, and makes its reserved arrival on the
+  //  handle the call returned (RULINGS.md A5).  The raise is persistent, so
+  //  every later generation expects N+1 too.
+  arrive_on(0, at_gen(b, 1), 1, /*use_ts=*/1, /*alter=*/1);
+  arrive_on(0, at_gen(b, 1), 1);
+  for(int r = 1; r < N; r++) {
+    arrive_on(r, at_gen(b, 1), 1);
+  }
+  if(!watch(at_gen(b, 1), "relocflush", 30)) {
+    exit(3);
+  }
+
+  CounterSnap at_s{};
+  for(int g = 2; g <= G; g++) {
+    Barrier bg = at_gen(b, g);
+    // rank 1's arrival is deferred on an event hosted BY THE OWNER, so it is
+    //  relocated there (R5-10(c)) and lands in the owner's accounted().
+    rpc_event_id.store(0);
+    cpu(0).spawn(RPC_MAKE, nullptr, 0).wait();
+    Event owner_ev = Event::NO_EVENT;
+    owner_ev.id = (realm_id_t)rpc_event_id.load();
+    arrive_on(0, bg, 2); // its own, plus the one its raise added
+    arrive_on(1, bg, 1, 0, 0, -1, owner_ev);
+    for(int r = 2; r < N; r++) {
+      arrive_on(r, bg, 1);
+    }
+    usleep(2000);
+    cpu(0).spawn(RPC_FIRE, nullptr, 0).wait();
+    if(!watch(bg, "relocflush", 30)) {
+      printf("relocflush: FAIL - stalled at generation %d\n", g);
+      fflush(stdout);
+      exit(3);
+    }
+    if(g == S) {
+      at_s = snap(b);
+    }
+  }
+  const CounterSnap end = snap(b);
+  const double fpg = double(end.flush - at_s.flush) / double(G - S);
+  printf("relocflush: N=%d gens=%d flush/gen=%.2f over gens %d-%d\n", N, G, fpg, S, G);
+  fflush(stdout);
+  if(fpg > 0.5) {
+    printf("relocflush: FAIL - the owner flushes every generation on an arrival"
+           " pattern that never changes, which RULINGS.md P1/P2 forbids\n");
+    fflush(stdout);
+    exit(5);
+  }
+  printf("relocflush: PASS - the pattern settles (%.2f flush/gen)\n", fpg);
+  fflush(stdout);
+}
+
 // relocswitch - THE REPRODUCER FOR THE R7-03b FOLLOW-UP HANG.
 //
 // R5-10(c): a deferred arrival whose precondition lives AT THE OWNER is
@@ -3407,6 +3480,8 @@ static const ModeInfo MODES[] = {
     {"redpoison", 3, true, "R5-07 poisoned precondition on a reduction barrier aborts"},
     {"unheldalter", 3, false, "R5-11 an unheld raising alteration is reported"},
     {"remoteprecond", 6, false, "R5-10c a remote-precondition pattern keeps the tree"},
+    {"relocflush", 4, false,
+     "R8-02 a relocated arrival on an altering owner must still settle"},
     {"relocswitch", 4, false,
      "R7-03b relocation that STARTS mid-run must not strand the mover's parent"},
     // both are pure local contract checks: no traffic, no second rank
@@ -3479,6 +3554,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_redpoison();
   } else if(mode == "unheldalter") {
     run_unheldalter();
+  } else if(mode == "relocflush") {
+    run_relocflush();
   } else if(mode == "relocswitch") {
     run_relocswitch();
   } else if(mode == "remoteprecond") {
