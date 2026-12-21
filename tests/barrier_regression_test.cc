@@ -2506,6 +2506,104 @@ static void rpc_fire(const void *, size_t, const void *, size_t, Processor)
 //  to the owner's own total, so no rank arrives as far as the plan is
 //  concerned: O(N) unicasts and a plan that describes nothing.  Judged on the
 //  owner's learned plan - a tree has kids; a collapsed one does not.
+// ovdec (R8-01) - A FUTURE DECREMENT HANGS UNDER A PLAN THAT EXCLUDES AN
+// OVERSIZED RANK.
+//
+// Two tests weigh a plan's prediction against the count, and neither counted
+// the share of a node EXCLUDED for being oversized:
+//   - retire_at_negative_step_locked compares 'subtree_quota';
+//   - build_new_plan_locked's over-predict decline compares 'total'.
+// The excluded node's recorded amount IS part of expected() but is in neither
+// sum, so both tests pass by exactly that share.  A decrement naming a FUTURE
+// generation then leaves an over-predicting plan live; the excluded node's
+// reports are exempt at or below its recorded amount, so nothing else
+// notices, and the relay holding the cancelled arrival waits for ever.
+//
+// R7-01 taught the SLACK VALVE about the excluded share.  These two were not
+// taught - same family, one test over.
+//
+// THE PROGRAM IS LEGAL.  Rank N-1 raises twice and makes each raise's reserved
+// arrival on the handle that raise returned (RULINGS.md A5); later generations
+// may use any handle, so rank 1 carries the large count on plain handles from
+// generation 2 (RULINGS.md A2/P2).  Lowering needs no owed arrival and may
+// name a future generation on another rank's behalf.
+static void run_ovdec(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 30;
+  const int S = G / 2;      // the plan has long settled by here
+  const int LOW = S + 5;    // the lowered generation, far enough ahead to matter
+  const int leaf = N - 4;   // a leaf under a relay; it stops arriving at LOW
+  const int alt = N - 1;    // the rank that raises, and later lowers
+
+  Barrier b = Barrier::create_barrier((unsigned)N);
+  // D = 2*INT_MAX + 4, so one rank's per-generation share lands above UINT32_MAX
+  // and the plan must exclude it.
+  const unsigned long long D =
+      2ULL * (unsigned long long)INT_MAX + 4ULL;
+  const unsigned long long expected = (unsigned long long)N + D;
+
+  printf("ovdec: N=%d gens=%d expected=%llu/gen, rank 1 carries %llu, lowering gen %d\n",
+         N, G, expected, D + 2, LOW);
+  fflush(stdout);
+
+  // generation 1: three raises by 'alt', each with its own reserved arrival on
+  //  the handle it returned.
+  arrive_on(alt, at_gen(b, 1), 1, /*use_ts=*/1, /*alter=*/INT_MAX);
+  arrive_on(alt, at_gen(b, 1), 1, /*use_ts=*/1, /*alter=*/INT_MAX);
+  arrive_on(alt, at_gen(b, 1), 1, /*use_ts=*/1, /*alter=*/4);
+  for(int r = 0; r < N; r++) {
+    if((r != alt) && (r != 1)) {
+      arrive_on(r, at_gen(b, 1), 1);
+    }
+  }
+  {
+    // rank 1 makes up the rest, which puts it over the quota a plan can hold
+    OvArgs ov{at_gen(b, 1), expected - 3ULL - (unsigned long long)(N - 2)};
+    cpu(1).spawn(OV_ARRIVE, &ov, sizeof(ov)).wait();
+  }
+  if(!watch(at_gen(b, 1), "ovdec", 60)) {
+    printf("ovdec: FAIL - stalled at generation 1\n");
+    fflush(stdout);
+    exit(3);
+  }
+
+  for(int g = 2; g <= G; g++) {
+    const bool lowered = (g >= LOW);
+    if(g == S) {
+      // lower a FUTURE generation on the leaf's behalf, while the watermark is
+      //  still well below it.  No arrival is owed for a decrement.
+      arrive_on(alt, at_gen(b, LOW), 0, 0, /*alter=*/-1);
+    }
+    const unsigned long long want = expected - (lowered ? 1ULL : 0ULL);
+    unsigned long long others = 0;
+    for(int r = 0; r < N; r++) {
+      if((r == 1) || (r == alt)) {
+        continue;
+      }
+      if(lowered && (r == leaf)) {
+        continue; // its arrival is the one that was cancelled
+      }
+      arrive_on(r, at_gen(b, g), 1);
+      others++;
+    }
+    OvArgs ov{at_gen(b, g), want - others};
+    cpu(1).spawn(OV_ARRIVE, &ov, sizeof(ov)).wait();
+    if(!watch(at_gen(b, g), "ovdec", 60)) {
+      printf("ovdec: FAIL - stalled at generation %d (the lowered generation is %d)."
+             "  A decrement naming a future generation left a plan live that"
+             " over-predicts by the excluded rank's share, and the relay holding"
+             " rank %d's cancelled arrival is gated for ever\n",
+             g, LOW, leaf);
+      fflush(stdout);
+      exit(3);
+    }
+  }
+  printf("ovdec: PASS - a future decrement under a plan with an excluded rank still"
+         " completes (%d generations)\n", G);
+  fflush(stdout);
+}
+
 // relocflush (R8-02) - A REPEATED PATTERN THAT NEVER SETTLES.
 //
 // RULINGS.md P1/P2: if the per-process arrival counts repeat, the fast path is
@@ -3480,6 +3578,8 @@ static const ModeInfo MODES[] = {
     {"redpoison", 3, true, "R5-07 poisoned precondition on a reduction barrier aborts"},
     {"unheldalter", 3, false, "R5-11 an unheld raising alteration is reported"},
     {"remoteprecond", 6, false, "R5-10c a remote-precondition pattern keeps the tree"},
+    {"ovdec", 8, false,
+     "R8-01 a future decrement under a plan that excludes an oversized rank"},
     {"relocflush", 4, false,
      "R8-02 a relocated arrival on an altering owner must still settle"},
     {"relocswitch", 4, false,
@@ -3554,6 +3654,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_redpoison();
   } else if(mode == "unheldalter") {
     run_unheldalter();
+  } else if(mode == "ovdec") {
+    run_ovdec();
   } else if(mode == "relocflush") {
     run_relocflush();
   } else if(mode == "relocswitch") {
