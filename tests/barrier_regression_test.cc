@@ -2621,14 +2621,27 @@ static void run_ovdec(void)
   printf("ovdec: retires=%llu declined=%llu overpred=%llu\n", gs.retires, gs.declined,
          gs.overpred);
   fflush(stdout);
-  // THE SECOND HALF OF R8-01'S FIX MUST ACTUALLY RUN.  Reverting the
-  //  plan-lifetime test stalls this probe, so that half is load-bearing; the
-  //  over-predict decline was not reached at all, and a fix whose path never
-  //  executes is not shown to be a fix.  Saying so loudly beats a green run.
+  // WHAT EACH HALF OF R8-01'S FIX IS WORTH, measured rather than asserted:
+  //
+  //   - the PLAN-LIFETIME test is load-bearing.  Revert it and this probe
+  //     stalls at the lowered generation (exit 3).
+  //   - the OVER-PREDICT DECLINE fires here (overpred >= 1) but its absence
+  //     does not hang THIS program: the lifetime test catches the same plan
+  //     one step later.  It is kept because the two act at different moments
+  //     - the decline stops an over-predicting plan being INSTALLED, the
+  //     lifetime test stops one STAYING live - and installing a plan already
+  //     known to over-predict is the precondition for the hang.
+  //
+  //  Requiring overpred != 0 keeps the second half honest: if a later change
+  //  stops the decline firing, this says so instead of passing quietly.  In a
+  //  build with that half deliberately reverted, exit 7 IS the expected
+  //  discriminating result.
   if(gs.overpred == 0) {
-    printf("ovdec: INCOMPLETE - the over-predict decline never fired, so this probe"
-           " does not cover the second half of the R8-01 fix.  The hang itself is"
-           " still covered (revert the plan-lifetime test and this stalls)\n");
+    printf("ovdec: the over-predict decline never fired (overpred=0).  On a clean"
+           " build that is a COVERAGE REGRESSION - the probe no longer reaches the"
+           " second half of the R8-01 fix.  On a build with that half reverted it"
+           " is the expected result.  The hang itself is covered either way:"
+           " revert the plan-lifetime test and this stalls at exit 3\n");
     fflush(stdout);
     exit(7);
   }
