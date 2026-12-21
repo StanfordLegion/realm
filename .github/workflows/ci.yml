@@ -60,12 +60,13 @@ jobs:
           # need the CUDA MSBuild integration. One architecture is enough
           # because Linux CUDA jobs compile the device code for all of them.
           # MSVC 14.44 (VS 2022) because CUDA 13.3.1's cudafe++ crashes on the
-          # image's default MSVC 14.52.
+          # image's default MSVC 14.52. No compiler cache: under sccache, Realm's
+          # /Zi compiles fail with C1041 (shared PDB) despite /FS.
           - {
               os: windows-latest,
               build: Release,
               cc: "cl", cxx: "cl",
-              ccache: sccache,
+              ccache: '',
               generator: Ninja,
               msvc_toolset: '14.44',
               shared_lib: 'OFF',
@@ -327,6 +328,7 @@ jobs:
 
       - uses: hendrikmuhs/ccache-action@v1.2
         name: Restore ccache Cache
+        if: ${{ matrix.config.ccache != '' }}
         with:
           variant: ${{ matrix.config.ccache }}
           append-timestamp: true
