@@ -132,6 +132,49 @@ TEST_F(CBarrierTest, CreateNullBarrier)
   EXPECT_EQ(status, REALM_BARRIER_ERROR_INVALID_BARRIER);
 }
 
+// RULINGS.md C1 - THE C API RETURNS A STATUS WHERE C++ ABORTS.
+//
+// Barrier::arrive and Barrier::alter_arrival_count abort the process on a
+// generation that has already triggered.  A C caller has no stack to unwind,
+// and every other call in this binding reports failure by return value, so
+// the binding asks the same question non-fatally.  Without these tests the
+// change is invisible: the suite passes either way, because nothing else
+// calls the C binding on a dead handle.
+TEST_F(CBarrierTest, DeadHandleReturnsAStatusRatherThanAborting)
+{
+  realm_runtime_t runtime = *runtime_impl;
+  realm_barrier_t barrier = REALM_NO_BARRIER;
+  ASSERT_EQ(realm_barrier_create(runtime, 1, 0, nullptr, 0, &barrier), REALM_SUCCESS);
+
+  // one arrival triggers generation 1, so the handle now names a dead one
+  ASSERT_EQ(realm_barrier_arrive(runtime, barrier, 1, REALM_NO_EVENT, nullptr, 0),
+            REALM_SUCCESS);
+
+  realm_barrier_t out = REALM_NO_BARRIER;
+  EXPECT_EQ(realm_barrier_arrive(runtime, barrier, 1, REALM_NO_EVENT, nullptr, 0),
+            REALM_BARRIER_ERROR_INVALID_BARRIER);
+  EXPECT_EQ(realm_barrier_alter_arrival_count(runtime, barrier, 1, &out),
+            REALM_BARRIER_ERROR_INVALID_BARRIER);
+}
+
+// RULINGS.md Z1 - a zero call does nothing, ALWAYS, including on a dead
+// handle.  The model is free(nullptr).  This is the half of Z1 the C++ side
+// cannot show without aborting the test process.
+TEST_F(CBarrierTest, ZeroCallsOnADeadHandleAreNoOps)
+{
+  realm_runtime_t runtime = *runtime_impl;
+  realm_barrier_t barrier = REALM_NO_BARRIER;
+  ASSERT_EQ(realm_barrier_create(runtime, 1, 0, nullptr, 0, &barrier), REALM_SUCCESS);
+  ASSERT_EQ(realm_barrier_arrive(runtime, barrier, 1, REALM_NO_EVENT, nullptr, 0),
+            REALM_SUCCESS);
+
+  realm_barrier_t out = REALM_NO_BARRIER;
+  EXPECT_EQ(realm_barrier_arrive(runtime, barrier, 0, REALM_NO_EVENT, nullptr, 0),
+            REALM_SUCCESS);
+  EXPECT_EQ(realm_barrier_alter_arrival_count(runtime, barrier, 0, &out), REALM_SUCCESS);
+  EXPECT_EQ(out.id, barrier.id); // a zero delta returns the handle unchanged
+}
+
 TEST_F(CBarrierTest, CreateZeroExpectedArrivals)
 {
   realm_runtime_t runtime = *runtime_impl;
