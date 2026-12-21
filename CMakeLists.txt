@@ -1,4 +1,4 @@
-# Copyright 2025 Stanford University, NVIDIA Corporation, Los Alamos National Laboratory
+# Copyright 2026 Stanford University, NVIDIA Corporation, Los Alamos National Laboratory
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -905,12 +905,21 @@ add_feature_info(
 #region Source lists
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/src)
 
+# MSVC reports __cplusplus as 199711L unless given /Zc:__cplusplus, and
+# compiler_support.h requires C++17. On Windows nvcc's host compiler is cl,
+# which must get the flag through -Xcompiler, even for --fatbin (nvcc still
+# preprocesses with cl).
+set(REALM_NVCC_MSVC_CPLUSPLUS
+    "$<$<AND:$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>,$<PLATFORM_ID:Windows>>:-Xcompiler=/Zc:__cplusplus>"
+)
+
 if(REALM_USE_CUDA)
   add_library(realm_cuda_fatbin OBJECT ${REALM_CUDA_SOURCES})
   target_compile_options(
     realm_cuda_fatbin
     PRIVATE $<$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>:
             -Xcudafe=--diag_suppress=boolean_controlling_expr_is_constant --fatbin>
+            ${REALM_NVCC_MSVC_CPLUSPLUS}
   )
   target_compile_definitions(realm_cuda_fatbin PRIVATE "CUDA_FATBIN_COMPILATION")
 
@@ -1097,6 +1106,7 @@ endforeach()
 
 target_compile_features(Realm PUBLIC cxx_std_${REALM_CXX_STANDARD})
 target_compile_features(realm_obj PUBLIC cxx_std_${REALM_CXX_STANDARD})
+# PUBLIC: Realm's headers check __cplusplus (see REALM_NVCC_MSVC_CPLUSPLUS).
 target_compile_options(
   Realm
   PRIVATE $<$<OR:$<CXX_COMPILER_ID:Clang>,$<CXX_COMPILER_ID:AppleClang>,$<CXX_COMPILER_ID:GNU>>:
@@ -1111,7 +1121,7 @@ target_compile_options(
           /permissive-
           /Zc:tlsGuards
           /wd4100>
-  PUBLIC $<$<CXX_COMPILER_ID:MSVC>:/Zc:__cplusplus>
+  PUBLIC $<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/Zc:__cplusplus> ${REALM_NVCC_MSVC_CPLUSPLUS}
 )
 target_compile_options(
   realm_obj
@@ -1127,7 +1137,7 @@ target_compile_options(
           /permissive-
           /Zc:tlsGuards
           /wd4100>
-  PUBLIC $<$<CXX_COMPILER_ID:MSVC>:/Zc:__cplusplus>
+  PUBLIC $<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/Zc:__cplusplus> ${REALM_NVCC_MSVC_CPLUSPLUS}
 )
 if(REALM_ENABLE_COVERAGE AND NOT OPENCPPCOV_PATH)
   append_coverage_compiler_flags_to_target(realm_obj)
