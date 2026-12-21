@@ -29,6 +29,7 @@
 #include "realm/transfer/channel.h"
 #include "realm/transfer/ib_memory.h"
 
+#include "realm/activemsg.h"
 #include "realm/mutex.h"
 #include "realm/utils.h"
 
@@ -3116,9 +3117,9 @@ namespace Realm {
         log_hipipc.info() << "requesting hip ipc handles from " << ipc_peers.size()
                           << " peers";
 
-        ActiveMessage<HipIpcRequest> amsg(ipc_peers);
-        amsg->hostid = gethostid();
-        amsg.commit();
+        HipIpcRequest msg{};
+        msg.hostid = gethostid();
+        multicast_message(MulticastTargetSet(ipc_peers), msg);
 
         {
           AutoLock<> al(hipipc_mutex);
