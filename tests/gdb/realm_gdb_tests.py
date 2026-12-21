@@ -41,6 +41,7 @@ Output protocol (parsed by the driver): lines starting with "RGT: ".
 
 import atexit
 import collections
+import ctypes
 import json
 import os
 import re
@@ -749,13 +750,6 @@ class Context(object):
                    "continue_to_exit only makes sense for a live process")
         ok, out = self.try_run(cmd)
         sys.stdout.write(out if ok else ("error: " + out + "\n"))
-        for _ in range(3):
-            if self.exited or not _stray_rtld_trap():
-                break
-            sys.stdout.write("RGT: continuing past gdb's own trap in r_debug_state\n")
-            ok, more = self.try_run("continue")
-            sys.stdout.write(more if ok else ("error: " + more + "\n"))
-            out += more
         if not self.exited:
             where = ""
             if gdb.selected_inferior().pid != 0:
@@ -3745,28 +3739,6 @@ def test_window_after_exit(t):
     for cmd in ("thread apply all bt", "realm-thread"):
         t.run_clean(cmd)
     t.check_in("no process", t.expect_error("realm-thread apply all bt"))
-
-
-def _stray_rtld_trap():
-    """Whether the program is stopped (FreeBSD) at a single-step trap
-    (TRAP_TRACE) in rtld's r_debug_state, gdb's own breakpoint for shared
-    library events, which gdb didn't take for the end of its own step over
-    that breakpoint.  FreeBSD's gdb 15.1 stopped there once in CI, as the
-    program exited and a thread's exit loaded libgcc_s (libthr's unwinder),
-    with no window open; realm-gdb steps no thread."""
-    import signal
-    trap_trace = 2  # (FreeBSD's TRAP_TRACE.)
-    if not sys.platform.startswith("freebsd"):
-        return False
-    try:
-        if gdb.selected_inferior().pid == 0:
-            return False
-        info = gdb.parse_and_eval("$_siginfo")
-        return (int(info["si_signo"]) == int(signal.SIGTRAP) and
-                int(info["si_code"]) == trap_trace and
-                gdb.newest_frame().name() == "r_debug_state")
-    except gdb.error:
-        return False
 
 
 def _signal_gdb_later(sig, delay):
@@ -8116,6 +8088,95 @@ def test_running_in_background(t):
         yield
     t.run("set var realm_gdb_test_hold = 0")
     t.continue_to_exit()
+
+
+@test(scenarios=("live",))
+def test_running_registry_unreadable(t):
+    """While the program runs in the background, a registry that can't be
+    read (on FreeBSD, where a running process's registers can't be, between
+    `continue &` and the end of gdb's step over the breakpoint: simulated
+    here, `info address` failing too, with a thread started meanwhile, which
+    shows as stopped there) is said to be unreadable because the program is
+    running, not for want of debug information, and `thread
+    apply all bt` still ends with the section saying so; while an error that
+    says what it is whatever runs (librealm without debug information) is
+    reported as it is."""
+    # (With a thread started as it runs, which GDB 15.1 on FreeBSD shows as
+    # stopped, and realm-gdb then reads the registry through: as in CI.)
+    threads = len(gdb.selected_inferior().threads())
+    t.run("set var realm_gdb_test_hold = 1")
+    t.run("set var realm_gdb_test_spawn = 1")
+    t.run("continue &")
+    yield
+    import time
+    deadline = time.time() + 30
+    while len(gdb.selected_inferior().threads()) <= threads and time.time() < deadline:
+        time.sleep(0.1)
+        yield
+    t.check(len(gdb.selected_inferior().threads()) > threads, "no thread was started")
+    main = sys.modules["__main__"]
+
+    def unreadable():
+        main._registry_error = "Couldn't get registers: Device busy."
+        return None
+    with t.patched("_registry_head", unreadable), \
+            t.patched("_registry_symbol", lambda: False):
+        listed = t.run("realm-thread")
+        error, applied = t.run_capturing("thread apply all bt")
+    _check_says_why(t, listed, "realm-thread list", "the program is running")
+    t.check_not_in("debug information", listed, "realm-thread list")
+    t.check(error is not None, "thread apply all bt didn't fail:\n" + applied)
+    _check_not_shown(t, applied, None, "the program is running")
+    t.check_not_in("debug information", applied, "thread apply all bt")
+
+    # (But an error that says what it is whatever runs is reported as it is:
+    # librealm without its debug information, here.)
+    def untyped():
+        main._registry_error = ("'Realm::user_thread_registry_head' has unknown type; "
+                                "cast it to its declared type")
+        return None
+    with t.patched("_registry_head", untyped), t.patched("_registry_symbol", lambda: True):
+        listed = t.run("realm-thread")
+    t.check_in("debug information may be missing", listed, "realm-thread list, no debug info")
+    t.check_not_in("the program is running", listed, "realm-thread list, no debug info")
+    yield
+    t.run("interrupt")
+    import time
+    deadline = time.time() + 30
+    while (any(th.is_running() for th in gdb.selected_inferior().threads())
+           and time.time() < deadline):
+        time.sleep(0.1)
+        yield
+    t.run("set var realm_gdb_test_hold = 0")
+    t.continue_to_exit()
+
+
+def _clearstep_cleared():
+    """How many trace flags rgt_clearstep has cleared, if this gdb has it
+    preloaded (FreeBSD x86-64: tests/gdb/rgt_clearstep.c), else None."""
+    try:
+        return ctypes.c_long.in_dll(ctypes.CDLL(None), "rgt_clearstep_cleared").value
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+@test(scenarios=("live",))
+def test_clearstep(t):
+    """Where the tests' gdb has rgt_clearstep preloaded (FreeBSD x86-64), a
+    trace flag left set when gdb resumes the program is cleared, and the
+    program runs on to its end, not trapping (REALM_GDB.md, "A stray
+    single-step trap"): set here before `continue` steps the thread over its
+    breakpoint."""
+    cleared = _clearstep_cleared()
+    if cleared is None:
+        raise TestSkip("this gdb doesn't have rgt_clearstep preloaded")
+    eflags = int(gdb.parse_and_eval("$eflags")) & 0xffffffff
+    t.run("set var $eflags = {:#x}".format(eflags | 0x100))
+    yield
+    t.continue_to_exit()
+    t.check(_clearstep_cleared() > cleared,
+            "rgt_clearstep didn't clear the trace flag ({} cleared before, {} after)".format(
+                cleared, _clearstep_cleared()))
 
 
 # ---- core files: views ---------------------------------------------------
