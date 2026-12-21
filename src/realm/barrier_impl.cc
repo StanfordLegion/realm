@@ -73,6 +73,18 @@ namespace Realm {
   Event Barrier::destroy_barrier(void)
   {
     log_barrier.info() << "barrier destruction request: " << *this;
+    // WHEN RECYCLING IS IMPLEMENTED, two rules from tla/barrier/RULINGS.md
+    //  constrain it, and both are easy to lose:
+    //   L2 - a reused slot must start at the first generation PAST the last
+    //        one used, so handles already held keep naming generations in the
+    //        past and stay queryable.  That is what makes destruction
+    //        invisible to a holder, as it is for any generational event.
+    //   L4 - A SLOT THAT EVER CARRIED REDUCTION DATA IS NEVER RECYCLED.
+    //        get_result() reads storage owned by the slot rather than a
+    //        generation number, so reuse would hand an old handle the new
+    //        barrier's buffer.  Not recycling them keeps results readable for
+    //        the life of the process and confines the cost to a feature that
+    //        is being removed; non-reduction barriers recycle freely.
     // NOTHING IS RECYCLED YET, so destruction is already complete as far as
     //  any caller can observe, and NO_EVENT is the honest answer: it is the
     //  event that has already triggered.  The CONTRACT in event.h is the real
@@ -143,12 +155,16 @@ namespace Realm {
 
   Barrier Barrier::alter_arrival_count(int delta) const
   {
-    reject_dead_barrier_use_locked(*this, "alteration");
+    // RULINGS.md Z1 - a zero delta does nothing, ALWAYS, and is tested before
+    //  the dead-handle check for the same reason as arrive(0): it touches no
+    //  state, so it cannot be a use-after-free.
     // a no-op alteration changes nothing and opens no causal branch, so it
     //  keeps whatever branch this handle was already on
     if(delta == 0) {
       return *this;
     }
+
+    reject_dead_barrier_use_locked(*this, "alteration");
 
     BarrierImpl *impl = get_runtime()->get_barrier_impl(*this);
     // ARRIVAL_PROTOCOL rules 8 and 9, action AL.  The timestamp is minted inside
@@ -198,7 +214,14 @@ namespace Realm {
                        const void *reduce_value /*= 0*/,
                        size_t reduce_value_size /*= 0*/) const
   {
-    reject_dead_barrier_use_locked(*this, "arrival");
+    // RULINGS.md Z1 - A ZERO COUNT DOES NOTHING, ALWAYS, and that is tested
+    //  BEFORE the dead-handle check deliberately.  A zero call touches no
+    //  state, so it cannot be a use-after-free; the model is free(nullptr),
+    //  which an allocator ignores.  A rank that computes a share of zero and
+    //  calls arrive(0) after the generation completed without it is a correct
+    //  program, and event.h says so ("returns without contacting the barrier
+    //  at all") - so aborting here contradicted the contract one paragraph
+    //  above the one it enforced.
     // D3 - A ZERO COUNT DOES NOTHING, whatever else the call carries.  It
     //  satisfies no arrival, so there is nothing for a precondition to gate and
     //  nothing to report; returning here is what makes that uniform, rather than
@@ -216,6 +239,8 @@ namespace Realm {
       }
       return;
     }
+
+    reject_dead_barrier_use_locked(*this, "arrival");
 
     // arrival uses the timestamp stored in this barrier object
     BarrierImpl *impl = get_runtime()->get_barrier_impl(*this);
@@ -1687,16 +1712,25 @@ namespace Realm {
     abort();
   }
 
-  const char *BarrierImpl::final_values_base_locked(int rel_gen) const
+  // R8-05: THE CHECK IS ON THE LAST GENERATION OF THE SLICE, not the first.
+  //  Every caller copies 'count' generations starting at 'rel_gen', so the
+  //  last byte touched is at (rel_gen - 1 + count) * sizeof_lhs.  Checking
+  //  only 'rel_gen' passed whenever ANY EARLIER generation had carried a
+  //  value, and the copy then ran past the end for the generation that had
+  //  none - a heap-buffer-overflow under ASAN instead of the diagnostic this
+  //  fatal exists to print.  The diagnostic fired only when the barrier had
+  //  never seen a value at all.
+  const char *BarrierImpl::final_values_base_locked(int rel_gen, int count) const
   {
     REALM_BARRIER_ASSERT_LOCKED();
-    if((redop != 0) &&
-       (final_values.size() >=
-        (static_cast<size_t>(rel_gen) * static_cast<size_t>(redop->sizeof_lhs)))) {
+    const size_t need = static_cast<size_t>(rel_gen - 1 + count) *
+                        static_cast<size_t>((redop != 0) ? redop->sizeof_lhs : 0);
+    if((redop != 0) && (count > 0) && (final_values.size() >= need)) {
       return final_values.data();
     }
     log_barrier.fatal() << "barrier reduction generation has no value to publish: " << me
-                        << " rel_gen=" << rel_gen << " values=" << final_values.size()
+                        << " rel_gen=" << rel_gen << " count=" << count
+                        << " need=" << need << " values=" << final_values.size()
                         << " bytes - no arrival for it carried a reduction value.  On a"
                         << " reduction barrier EVERY arrival carries a value; pass the"
                         << " reduction's identity for one that contributes nothing."
@@ -5120,7 +5154,7 @@ namespace Realm {
         int rel_gen = oldest_previous + 1 - first_generation;
         assert(rel_gen > 0);
         int count = trigger_gen - oldest_previous;
-        final_values_copy = bytedup(final_values_base_locked(rel_gen) +
+        final_values_copy = bytedup(final_values_base_locked(rel_gen, count) +
                                         ((rel_gen - 1) * redop->sizeof_lhs),
                                     count * redop->sizeof_lhs);
         sizeof_lhs = redop->sizeof_lhs;
@@ -5368,7 +5402,7 @@ namespace Realm {
           int rel_gen = oldest_previous + 1 - first_generation;
           assert(rel_gen > 0);
           int count = trigger_gen - oldest_previous;
-          final_values_copy = bytedup(final_values_base_locked(rel_gen) +
+          final_values_copy = bytedup(final_values_base_locked(rel_gen, count) +
                                           ((rel_gen - 1) * redop->sizeof_lhs),
                                       count * redop->sizeof_lhs);
           sizeof_lhs = redop->sizeof_lhs;
@@ -5845,7 +5879,7 @@ namespace Realm {
           int rel_gen = oldest_previous + 1 - first_generation;
           assert(rel_gen > 0);
           int count = trigger_gen - oldest_previous;
-          final_values_copy = bytedup(final_values_base_locked(rel_gen) +
+          final_values_copy = bytedup(final_values_base_locked(rel_gen, count) +
                                           ((rel_gen - 1) * redop->sizeof_lhs),
                                       count * redop->sizeof_lhs);
           sizeof_lhs = redop->sizeof_lhs;
@@ -5931,7 +5965,7 @@ namespace Realm {
         int rel_gen = oldest_previous + 1 - first_generation;
         assert(rel_gen > 0);
         int count = trigger_gen - oldest_previous;
-        final_values_copy = bytedup(final_values_base_locked(rel_gen) +
+        final_values_copy = bytedup(final_values_base_locked(rel_gen, count) +
                                         ((rel_gen - 1) * redop->sizeof_lhs),
                                     count * redop->sizeof_lhs);
         sizeof_lhs = redop->sizeof_lhs;
@@ -6070,7 +6104,7 @@ namespace Realm {
           int rel_gen = oldest_previous + 1 - first_generation;
           assert(rel_gen > 0);
           int count = trigger_gen - oldest_previous;
-          final_values_copy = bytedup(final_values_base_locked(rel_gen) +
+          final_values_copy = bytedup(final_values_base_locked(rel_gen, count) +
                                           ((rel_gen - 1) * redop->sizeof_lhs),
                                       count * redop->sizeof_lhs);
           sizeof_lhs = redop->sizeof_lhs;
@@ -6412,8 +6446,9 @@ namespace Realm {
 
           int rel_gen = previous_gen + 1 - first_generation;
           assert(rel_gen > 0);
-          final_values_size = (trigger_gen - previous_gen) * redop->sizeof_lhs;
-          final_values_copy = bytedup(final_values_base_locked(rel_gen) +
+          const int count = trigger_gen - previous_gen;
+          final_values_size = count * redop->sizeof_lhs;
+          final_values_copy = bytedup(final_values_base_locked(rel_gen, count) +
                                           ((rel_gen - 1) * redop->sizeof_lhs),
                                       final_values_size);
         }

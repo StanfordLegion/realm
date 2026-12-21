@@ -1208,6 +1208,19 @@ realm_status_t realm_barrier_alter_arrival_count(realm_runtime_t runtime,
     return REALM_BARRIER_ERROR_INVALID_BARRIER;
   }
 
+  // RULINGS.md C1 - THE C API RETURNS A STATUS WHERE C++ ABORTS, deliberately.
+  //  Barrier::alter_arrival_count calls reject_dead_barrier_use_locked, which
+  //  aborts the process on a generation that has already triggered.  A C
+  //  caller has no stack to unwind, and every other call in this binding
+  //  reports failure by return value, so aborting here would be the odd one
+  //  out.  The same question is asked non-fatally instead.
+  //
+  //  It is asked AFTER the delta == 0 early return above, because a zero
+  //  delta is a no-op on any handle, dead or alive (RULINGS.md Z1).
+  if(gen <= impl->generation.load_acquire()) {
+    return REALM_BARRIER_ERROR_INVALID_BARRIER;
+  }
+
   // DELEGATE TO THE C++ ENTRY POINT.  This used to reimplement alteration by
   //  minting a timestamp by hand and calling adjust_arrival(), which is the
   //  ARRIVAL path, and the two are not interchangeable:
@@ -1272,6 +1285,14 @@ realm_status_t realm_barrier_arrive(realm_runtime_t runtime, realm_barrier_t bar
           << " discarded)";
     }
     return REALM_SUCCESS;
+  }
+
+  // RULINGS.md C1 - a status, not an abort, on a dead handle; and asked AFTER
+  //  the count == 0 early return, because a zero count is a no-op on any
+  //  handle (RULINGS.md Z1).  The C++ path reaches a bare assert here rather
+  //  than the named fatal, which is worse again for a C caller.
+  if(gen <= impl->generation.load_acquire()) {
+    return REALM_BARRIER_ERROR_INVALID_BARRIER;
   }
 
   const unsigned max_delta = static_cast<unsigned>(std::numeric_limits<int>::max());

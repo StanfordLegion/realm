@@ -1163,7 +1163,11 @@ namespace Realm {
     //  arrival on a reduction barrier to carry a value (the identity where it
     //  contributes nothing), so an empty one here means the program did not.
     //  Every one of those reads goes through this instead.
-    const char *final_values_base_locked(int rel_gen) const;
+    // R8-05: 'count' is how many generations the caller will copy from
+    //  'rel_gen'.  The bounds check is on the LAST of them; checking only the
+    //  first passed whenever an earlier generation had a value and let the
+    //  copy run past the end.
+    const char *final_values_base_locked(int rel_gen, int count) const;
 
     // ---- LEGACY / REDUCTION PATH ONLY ------------------------------------
     // Reduction barriers stay on the existing non-scalable path (see

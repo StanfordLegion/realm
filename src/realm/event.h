@@ -293,24 +293,30 @@ namespace Realm {
      * Release this barrier, allowing the runtime to recycle it.
      *
      * CALL IT EXACTLY ONCE, ANYWHERE IN THE MACHINE, ON A HANDLE NAMING THE
-     * LAST GENERATION YOU WILL USE. It is NOT collective: one call from one
-     * node ends the barrier's life for everybody.
+     * LAST GENERATION YOU ARRIVED AT and intend to use. It is NOT collective:
+     * one call from one node ends the barrier's life for everybody.
      *
-     * Destruction waits for that generation. Generations trigger in order, so
-     * waiting for the last one you name is waiting for every generation before
-     * it as well - which is what makes recycling safe without a barrier-wide
-     * census of who is still arriving.
+     * NAME A GENERATION SOMEBODY ARRIVES AT. The common loop shape is
+     * `b = b.advance_barrier()`, which leaves `b` naming one generation PAST
+     * the last one used. Destroying that handle names a generation nobody
+     * arrives at. Destroy the handle you last arrived on instead.
      *
-     * USING THE BARRIER AFTERWARDS IS UNDEFINED. Arriving at, altering, or
-     * reading a generation after the one you named is a use-after-free: the
-     * slot may already belong to a different barrier, so there is no reliable
-     * way for Realm to tell you. It will not try. Naming the right generation
-     * is yours to get right, exactly as with freeing memory.
+     * YOUR HANDLES KEEP WORKING. A barrier is a generational event structure
+     * like any other event in Realm, and destruction does not invalidate
+     * anything you hold. It makes the slot eligible to be handed out again;
+     * a reused slot starts at the first generation past the last one used, so
+     * every handle you already have continues to name a generation in the
+     * past. has_triggered() and wait() on those generations stay legal for
+     * ever, exactly as they would on a plain Event. Keep barrier handles in
+     * precondition sets without ceremony.
      *
-     * That includes READING A REDUCTION RESULT. get_result() reads state that
-     * lives in the barrier, and a read is not an arrival, so nothing holds the
-     * slot open for it. THE RETURNED EVENT IS YOUR DEADLINE: order every
-     * get_result() before it.
+     * What you must NOT do is arrive at, or alter, a generation after the one
+     * you named: that generation may belong to a different barrier.
+     *
+     * READING A REDUCTION RESULT IS ALSO SAFE AFTER DESTRUCTION. A slot that
+     * ever carried reduction data is never recycled, so get_result() on any
+     * generation of it keeps working for the life of the process. There is no
+     * deadline to order your reads against.
      *
      * \return an event that triggers when the barrier has been released
      *         EVERYWHERE and the slot is safe to reuse - not merely when the
@@ -405,8 +411,13 @@ namespace Realm {
      *
      * AN ARRIVAL ON A DESCENDANT COUNTS FOR EVERY ALTERATION IT DESCENDS FROM,
      * so chained raises SHARE their arrivals rather than each needing a fresh
-     * set. `h1 = b.alter(+1); h2 = h1.alter(+1);` needs three arrivals on `h2`,
-     * not four: `h2` descends from both, so each arrival on it satisfies both.
+     * set. THE RULE IS `k + 1` ARRIVALS ON THE RETURNED HANDLE OR ON ONE
+     * DESCENDED FROM IT, and any split along the chain satisfies it. For
+     * `h1 = b.alter(+1); h2 = h1.alter(+1);` three arrivals are needed, not
+     * four, and it does not matter how they are divided: three on `h2`, or
+     * one on `h1` and two on `h2`, are equally correct, because `h2`
+     * descends from both and each arrival on it satisfies both. A handle may
+     * be handed to another rank and chained again by either holder.
      * Two raises made on the SAME handle are not chained to each other and do
      * need `k + 1` each. An added
      * arrival made on a plain handle is indistinguishable from one issued
@@ -497,9 +508,10 @@ namespace Realm {
      * poisoned poisons the generation: the arrival still happens, because
      * withholding it would hang the barrier instead of telling anyone the
      * truth. A DECREMENT THAT CANCELS AN ARRIVAL CARRIES NO POISON WITH IT -
-     * the cancelled arrival never happened, so there is nothing to carry, and
-     * a decrement is poisoned only by its own precondition. There is
-     * deliberately no poison-proof arrival; if one is ever needed it can be
+     * the cancelled arrival never happened, so there is nothing to carry.
+     * A DECREMENT CANNOT BE POISONED AT ALL: alter_arrival_count takes no
+     * precondition, in C++ or in C, and that is deliberate. There is
+     * likewise no poison-proof arrival; if one is ever needed it can be
      * added without changing any of this.
      *
      * USING A BARRIER THAT IS GONE IS A LOUD ERROR WHERE IT CAN BE SEEN.
@@ -740,6 +752,11 @@ namespace Realm {
      * IDENTITY. A generation that completes without a single value-carrying
      * arrival has no result to produce, and a client that needs to arrive more
      * times than one call allows passes the identity on the extra calls.
+     *
+     * A DECREMENT IS THE ONE EXCEPTION: it is an arrival without a value.
+     * alter_arrival_count carries no value and cannot, so the rule above does
+     * not reach it. Lowering the count on a reduction barrier is legal and
+     * contributes nothing to the result.
      *
      * Passing a null pointer with a non-zero size is an error, not a value.
      *

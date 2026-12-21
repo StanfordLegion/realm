@@ -669,7 +669,17 @@ static void main_task(const void *args, size_t arglen, const void *userdata,
 
     // destruction is what fires the owner-side counter dump ("destroyed") -
     //  the exercise-proof of SCALE_TEST_PLAN section 1
-    b.destroy_barrier();
+    // RULINGS.md L1: the workers used TestConfig::gens generations starting
+    //  at 'b', so the last one arrived at is 'b' advanced gens-1 times.
+    //  Destroying the CREATION handle names an earlier generation than the
+    //  last used, which under recycling would release a barrier still in use.
+    {
+      Barrier last = b;
+      for(int g = 1; g < TestConfig::gens; g++) {
+        last = last.advance_barrier();
+      }
+      last.destroy_barrier();
+    }
     log_app.print() << "phase " << phase_names[phase] << ": PASS";
   }
 }
