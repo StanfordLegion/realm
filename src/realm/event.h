@@ -238,6 +238,13 @@ namespace Realm {
    * A barrier is similar to a user event, except that it has a count
    * of how many threads (or whatever) need to "trigger" before the
    * actual trigger occurs.
+   *
+   * THE SETTLED SEMANTICS ARE RECORDED IN tla/barrier/RULINGS.md - the
+   * performance contract, the lifetime and reuse rules, and every question
+   * that has been put to the maintainer and answered. The prose below is the
+   * contract for callers; RULINGS.md is the record of what was decided and
+   * is the place to look before proposing a change to any of it. Where the
+   * two disagree, this file is the one that is wrong.
    */
   class REALM_PUBLIC_API Barrier : public Event {
   public:

@@ -23,6 +23,12 @@ scalable barrier arrival and notification protocols implemented in
 
 **Start with the documents — they are the normative record:**
 
+`RULINGS.md` sits alongside them and is the record of what the MAINTAINER
+DECIDED: the performance contract, the lifetime and reuse semantics, and
+every settled question from the review rounds. Read it before proposing a
+semantic change. A change that makes one of its statements false is a change
+to the contract, not a bug fix.
+
 | Document | What |
 |---|---|
 | [`ARRIVAL_PROTOCOL.md`](ARRIVAL_PROTOCOL.md) | The arrival/aggregation protocol: 10 rules, each a caught mutation; safety properties; fidelity notes; implementation checklist |
