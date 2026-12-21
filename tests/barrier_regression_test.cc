@@ -2576,6 +2576,15 @@ static void run_ovdec(void)
       arrive_on(alt, at_gen(b, LOW), 0, 0, /*alter=*/-1);
     }
     const unsigned long long want = expected - (lowered ? 1ULL : 0ULL);
+    // A DEVIATION IMMEDIATELY BEFORE THE LOWERED GENERATION.  Without one the
+    //  pattern never changes around the decrement, so no gathering is ever
+    //  declared there and no rebuild is proposed - which leaves the
+    //  over-predict decline in build_new_plan_locked unexercised.  It only
+    //  bites when the evidence is OLDER than the decrement: counts gathered at
+    //  g, installed at g+1 where expected() has just dropped.  Swapping one
+    //  arrival between two tree ranks keeps the total exact while making the
+    //  shape differ, which is what declares the gathering.
+    const bool deviate = (g == (LOW - 1));
     unsigned long long others = 0;
     for(int r = 0; r < N; r++) {
       if((r == 1) || (r == alt)) {
@@ -2584,8 +2593,16 @@ static void run_ovdec(void)
       if(lowered && (r == leaf)) {
         continue; // its arrival is the one that was cancelled
       }
-      arrive_on(r, at_gen(b, g), 1);
-      others++;
+      int cnt = 1;
+      if(deviate && (r == 2)) {
+        cnt = 2;
+      } else if(deviate && (r == 3)) {
+        cnt = 0;
+      }
+      if(cnt > 0) {
+        arrive_on(r, at_gen(b, g), cnt);
+      }
+      others += (unsigned long long)cnt;
     }
     OvArgs ov{at_gen(b, g), want - others};
     cpu(1).spawn(OV_ARRIVE, &ov, sizeof(ov)).wait();
