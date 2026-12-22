@@ -236,6 +236,10 @@ VARIABLES
     appliedTs,    \* SUBSET of alteration timestamps the owner has applied
     unaltered,    \* SUBSET AlterOps  alterations not yet issued
     myTs,         \* [Nodes -> [Gens -> Nat]] timestamp this node's arrivals carry
+    myTsGen,      \* [Nodes -> Gens0] the generation of this node's latest
+                  \*   alteration, 0 if it has never altered.  P5: the floor
+                  \*   above gates only while THAT generation is still ahead
+                  \*   of the watermark - see Bypassing.
     reportTo,     \* [Nodes -> [Gens -> Nodes \cup {NoTarget}]] PINNED report edge
     \* [Nodes -> [Gens -> Nat]] arrivals this node BYPASSED the tree with.
     \*  ONE COUNTER PER (node, generation), which is sound only while every
@@ -254,12 +258,12 @@ VARIABLES
 
 vars == << unissued, localTotal, relocTotal, reportedUp, childAcc, flushing, curPlan,
            myEpoch, invalEpoch, deferEpoch, ownerAcc, watermark, triggered, msgs,
-           expected, appliedTs, unaltered, myTs, tsAcc, tsSent, reportTo,
+           expected, appliedTs, unaltered, myTs, myTsGen, tsAcc, tsSent, reportTo,
            tsSeenBypassing >>
 
 \* Everything alter_arrival_count adds.  Existing actions leave all of it alone,
 \*  so they gain a single conjunct rather than five entries in a frame list.
-alterVars == << expected, appliedTs, unaltered, myTs, tsAcc, tsSeenBypassing >>
+alterVars == << expected, appliedTs, unaltered, myTs, myTsGen, tsAcc, tsSeenBypassing >>
 
 \* Ground truth for how many arrivals generation g will EVER see: the pattern's
 \*  base arrivals plus the deltas of every alteration ISSUED so far (they are
@@ -305,8 +309,21 @@ HandleGateWindow(a, g) == g = a.gen
 \* Is this node's arrival routed around the tree for this generation?  Either
 \*  because it altered (its own arrival floor) or because it is arriving on a
 \*  handle somebody gave it.
+\* P5 (RULINGS.md): AN ALTERATION MUST NOT COST A NODE THE FAST PATH FOR EVER.
+\*  The floor gates an arrival so it is not counted before the alteration it
+\*  depends on has been applied.  Once the altered generation has TRIGGERED
+\*  that alteration has necessarily been applied - generations trigger in
+\*  order, and the triggered one could not have completed at the right count
+\*  otherwise - so an arrival at a later generation needs no gate and the node
+\*  belongs back in the tree.
+\*
+\*  Without the 'myTsGen[m] > watermark' conjunct the floor is permanent, and
+\*  a program in which every node alters once has no tree at all: O(N)
+\*  messages per generation for ever, on an arrival pattern that never
+\*  changes.  That is what P5 forbids.
 Bypassing(m, g) ==
-    \/ myTs[m][g] # 0
+    \/ /\ myTs[m][g] # 0
+       /\ myTsGen[m] > watermark
     \/ \E a \in AlterOps : /\ a.givento = m
                           /\ a \notin unaltered
                           /\ HandleGateWindow(a, g)
@@ -537,6 +554,7 @@ Init ==
     /\ appliedTs  = {}
     /\ unaltered  = AlterOps
     /\ myTs       = [n \in Nodes |-> [g \in Gens |-> 0]]
+    /\ myTsGen    = [n \in Nodes |-> 0]
     /\ reportTo   = [n \in Nodes |-> [g \in Gens |-> NoTarget]]
     /\ tsSent     = [n \in Nodes |-> [g \in Gens |-> 0]]
     /\ tsAcc      = [n \in Nodes |-> [g \in Gens |-> 0]]
@@ -1050,6 +1068,11 @@ Alter(a) ==
     \*  could not say it before.
     /\ myTs' = [myTs EXCEPT ![a.node] =
                   [g \in Gens |-> IF g >= a.gen THEN a.ts ELSE myTs[a.node][g]]]
+    \* P5: remember WHICH generation this floor came from, so it can expire.
+    \*  A later alteration extends the window; an earlier one cannot shorten
+    \*  it, because the later one's own gate is still outstanding.
+    /\ myTsGen' = [myTsGen EXCEPT ![a.node] =
+                     IF a.gen > myTsGen[a.node] THEN a.gen ELSE myTsGen[a.node]]
     \* Altering the count makes this node's plan quota wrong, and because its own
     \*  arrivals now bypass the tree its localTotal can never reach that quota -
     \*  so as a RELAY it would go silent and strand its children.  Enter EAGER
@@ -1115,7 +1138,7 @@ RecvAlter(m) ==
                       \cup (UNION { FlushFan(Owner, g) : g \in negAff })
     /\ UNCHANGED << unissued, localTotal, relocTotal, reportedUp, childAcc, curPlan,
                     myEpoch, deferEpoch, ownerAcc, watermark, triggered,
-                    unaltered, myTs, tsAcc, tsSent, tsSeenBypassing >>
+                    unaltered, myTs, myTsGen, tsAcc, tsSent, tsSeenBypassing >>
     /\ UNCHANGED reportTo
 
 (***************************************************************************)
@@ -1156,7 +1179,7 @@ ArriveForAncestor(a, g) ==
             ts |-> a.ts, local_ts |-> myTs[a.node][g], val |-> tsSent[a.node][g] + 1 ]}
     /\ UNCHANGED << localTotal, relocTotal, reportedUp, childAcc, flushing, curPlan,
                     myEpoch, invalEpoch, deferEpoch, ownerAcc, watermark, triggered,
-                    expected, appliedTs, unaltered, myTs, tsAcc, tsSeenBypassing >>
+                    expected, appliedTs, unaltered, myTs, myTsGen, tsAcc, tsSeenBypassing >>
     /\ UNCHANGED reportTo
 
 (***************************************************************************)
@@ -1287,7 +1310,7 @@ RecvTsDirect(m) ==
                       \cup (IF overSlack THEN FlushFan(Owner, m.gen) ELSE {})
     /\ UNCHANGED << unissued, localTotal, relocTotal, reportedUp, childAcc, curPlan,
                     myEpoch, deferEpoch, ownerAcc, watermark, triggered,
-                    expected, appliedTs, unaltered, myTs, tsSent >>
+                    expected, appliedTs, unaltered, myTs, myTsGen, tsSent >>
     /\ UNCHANGED reportTo
 
 (***************************************************************************)
@@ -1406,6 +1429,7 @@ TypeOK == /\ watermark \in Gens0
           /\ \A g \in Gens : expected[g] \in -64..64
           /\ \A n \in Nodes, g \in Gens : unissued[n][g] \in 0..64
           /\ \A n \in Nodes, g \in Gens : relocTotal[n][g] \in 0..64
+          /\ \A n \in Nodes : myTsGen[n] \in Gens0
           /\ \A n \in Nodes, g \in Gens : tsSent[n][g] \in 0..64
 
 TriggerInOrder == \A g \in Gens : triggered[g] => (\A h \in 1..(g-1) : triggered[h])

@@ -296,13 +296,14 @@ static void main_task(const void *args, size_t arglen, const void *userdata,
           done.push_back(it->second.spawn(WORKER_TASK, &wa, sizeof(wa)));
         }
         Event::merge_events(done).wait();
-        // RULINGS.md L1: the workers used 'wa.gens' generations starting at
+        // RULINGS.md L1: the workers used 'gens' generations starting at
         //  'bar', so the last one arrived at is 'bar' advanced gens-1 times.
         //  The creation handle names an earlier generation than the last
         //  used, which under recycling would release a barrier still in use.
         {
+          const int gens = (mode == M_SERIAL) ? TestConfig::sgens : TestConfig::pgens;
           Barrier last = bar;
-          for(int g = 1; g < wa.gens; g++) {
+          for(int g = 1; g < gens; g++) {
             last = last.advance_barrier();
           }
           last.destroy_barrier();

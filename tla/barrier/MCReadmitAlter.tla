@@ -1,0 +1,75 @@
+\* Copyright 2026 Stanford University, NVIDIA Corporation
+\* SPDX-License-Identifier: Apache-2.0
+\*
+\* Licensed under the Apache License, Version 2.0 (the "License");
+\* you may not use this file except in compliance with the License.
+\* You may obtain a copy of the License at
+\*
+\*     http://www.apache.org/licenses/LICENSE-2.0
+\*
+\* Unless required by applicable law or agreed to in writing, software
+\* distributed under the License is distributed on an "AS IS" BASIS,
+\* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+\* See the License for the specific language governing permissions and
+\* limitations under the License.
+
+-------------------------- MODULE MCReadmitAlter --------------------------
+EXTENDS BarrierArrive
+
+\* P5 (RULINGS.md): AN ALTERATION MUST NOT COST A NODE THE FAST PATH FOR EVER.
+\*
+\* Node 2 alters at generation 1, so its arrivals carry a floor and bypass the
+\* tree.  Plan 1 therefore leaves it out, which is correct WHILE the alteration
+\* is outstanding.  Plan 2, from generation 2, puts it back under node 1 with a
+\* quota of two - the shape the owner would build once the alteration has
+\* landed and node 2's arrivals are in the evidence again.
+\*
+\* WITH the floor expiring (myTsGen[2] = 1 <= watermark from generation 2 on),
+\* node 2's arrivals go through the tree, node 1's subtree quota of three is
+\* reachable, and the run completes.
+\*
+\* WITHOUT it the floor is permanent: node 2 keeps bypassing, node 1 waits on
+\* rule 1's child-wait for a report that never comes, and its whole subtree is
+\* stranded.  That is the deadlock P5 exists to prevent, and it is also what a
+\* permanent exclusion costs in the field - O(N) messages for ever.
+MCNodes  == {0, 1, 2}
+MCOwner  == 0
+MCMaxGen == 3
+
+\* THE BASE ONLY - one arrival per node.  Alter ADDS its delta to the altering
+\*  node's 'unissued', so the raise creates its own obligation and must not be
+\*  pre-counted here.  Doing so made Total(g) one higher than the arrivals the
+\*  scenario could issue, and both arms violated TriggerCorrect - a broken
+\*  scenario, not a finding.
+MCPattern ==
+    [ g \in 1..3 |-> [n \in MCNodes |-> 1] ]
+
+NoPlan == [quota |-> 0, inplan |-> FALSE, kids |-> {}]
+
+\* plan 1: node 2 is altering, so it is out of the tree - correct for gen 1
+MCPlan1 ==
+    [n \in MCNodes |->
+        CASE n = 0 -> [quota |-> 1, inplan |-> TRUE, kids |-> {1}]
+          [] n = 1 -> [quota |-> 1, inplan |-> TRUE, kids |-> {}]
+          [] OTHER  -> NoPlan ]
+
+\* plan 2: node 2 is BACK, as a leaf under node 1
+MCPlan2 ==
+    [n \in MCNodes |->
+        CASE n = 0 -> [quota |-> 1, inplan |-> TRUE, kids |-> {1}]
+          [] n = 1 -> [quota |-> 1, inplan |-> TRUE, kids |-> {2}]
+          [] n = 2 -> [quota |-> 2, inplan |-> TRUE, kids |-> {}]
+          [] OTHER  -> NoPlan ]
+
+MCNumPlans  == 2
+MCPlans     == <<MCPlan1, MCPlan2>>
+MCPlanStart == <<1, 2>>
+
+\* the count BEFORE the alteration: one arrival per node.  The raise takes
+\*  every generation to four, which is what Pattern sums to.
+MCBaseCount == [g \in 1..MCMaxGen |-> 3]
+
+MCAlterOps  == { [node |-> 2, gen |-> 1, delta |-> 1, ts |-> 1,
+                  prev |-> 0, anc |-> 0, givento |-> NoTarget] }
+
+=============================================================================
