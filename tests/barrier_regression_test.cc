@@ -2510,6 +2510,88 @@ static void rpc_fire(const void *, size_t, const void *, size_t, Processor)
 //  to the owner's own total, so no rank arrives as far as the plan is
 //  concerned: O(N) unicasts and a plan that describes nothing.  Judged on the
 //  owner's learned plan - a tree has kids; a collapsed one does not.
+// farfut (R8-03) - A RAISE NAMING A FAR-FUTURE GENERATION.
+//
+// A rank raises generation FAR during generation 2 and then arrives normally.
+// Its arrivals BELOW the altered generation carry no floor - ts_floor_locked
+// returns the greatest entry with key <= gen, and the only entry is at FAR -
+// so they are ordinary tree arrivals.  But the rank was put in
+// 'ts_bypass_nodes' the moment the alteration was issued, so every plan left
+// it out, its tree arrivals read as a planless node's direct reports, and the
+// owner flushed EVERY generation until the raise landed.  The review measured
+// 1.00 flush/gen over 89 generations against 0.00 for the control.
+//
+// Under RULINGS.md P2 that is a defect: the per-rank counts are identical
+// throughout, so the route must not matter.
+//
+// THIS MAY ALREADY BE FIXED BY P5.  Re-admission puts a node back when it
+// appears in the gathering map with a non-zero count, and this rank's
+// arrivals ARE in the tree below the altered generation - so it should be
+// re-admitted and the flushing should stop.  The probe decides that rather
+// than assuming it either way.
+static void run_farfut(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 40;
+  const int S = (2 * G) / 3;
+  const int FAR = G + 50; // far beyond anything this run reaches
+  Barrier b = Barrier::create_barrier(N);
+
+  for(int r = 0; r < N; r++) {
+    arrive_on(r, at_gen(b, 1), 1);
+  }
+  if(!watch(at_gen(b, 1), "farfut", 30)) {
+    exit(3);
+  }
+
+  // generation 2: rank 1 raises a FAR-future generation.  It still owes its
+  //  arrival there, so the raise is legal (RULINGS.md A5), and nothing in
+  //  this run ever reaches FAR.
+  arrive_on(1, at_gen(b, FAR), 0, 0, /*alter=*/1);
+  for(int r = 0; r < N; r++) {
+    arrive_on(r, at_gen(b, 2), 1);
+  }
+  if(!watch(at_gen(b, 2), "farfut", 30)) {
+    exit(3);
+  }
+
+  CounterSnap at_s{};
+  std::vector<Event> prev(N, Event::NO_EVENT);
+  for(int g = 3; g <= G; g++) {
+    at_gen(b, g).arrive(1); // the owner inline
+    for(int r = 1; r < N; r++) {
+      GcArgs a{at_gen(b, g), 1, 1};
+      prev[r] = cpu(r).spawn(GC_WAITARR, &a, sizeof(a), prev[r]);
+    }
+    if(!watch(at_gen(b, g), "farfut", 30)) {
+      printf("farfut: FAIL - stalled at generation %d\n", g);
+      fflush(stdout);
+      exit(3);
+    }
+    if(g == S) {
+      at_s = snap(b);
+    }
+  }
+  Event::merge_events(prev).wait();
+  const CounterSnap end = snap(b);
+  const GatherSnap gs = gsnap(b);
+  const double fpg = double(end.flush - at_s.flush) / double(G - S);
+  printf("farfut: N=%d gens=%d raise_names=%d flush/gen=%.2f readmissions=%llu"
+         " over gens %d-%d\n",
+         N, G, FAR, fpg, gs.readmissions, S, G);
+  fflush(stdout);
+  if(fpg > 0.5) {
+    printf("farfut: FAIL - the owner flushes every generation while a far-future"
+           " raise is outstanding, on an arrival pattern that never changes,"
+           " which RULINGS.md P1/P2 forbids\n");
+    fflush(stdout);
+    exit(5);
+  }
+  printf("farfut: PASS - %.2f flush/gen with a raise outstanding for generation %d"
+         " (%llu re-admission(s))\n", fpg, FAR, gs.readmissions);
+  fflush(stdout);
+}
+
 // allalter (RULINGS.md P5) - AN ALTERATION MUST NOT COST THE FAST PATH FOR EVER.
 //
 // The contract: the arrival pattern is defined purely by which arrivals occur
@@ -3744,6 +3826,8 @@ static const ModeInfo MODES[] = {
     {"redpoison", 3, true, "R5-07 poisoned precondition on a reduction barrier aborts"},
     {"unheldalter", 3, false, "R5-11 an unheld raising alteration is reported"},
     {"remoteprecond", 6, false, "R5-10c a remote-precondition pattern keeps the tree"},
+    {"farfut", 4, false,
+     "R8-03 a far-future raise must not flush every generation until it lands"},
     {"allalter", 4, false,
      "P5 an alteration must not cost a rank the fast path for ever"},
     {"ovdec", 8, false,
@@ -3822,6 +3906,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_redpoison();
   } else if(mode == "unheldalter") {
     run_unheldalter();
+  } else if(mode == "farfut") {
+    run_farfut();
   } else if(mode == "allalter") {
     run_allalter();
   } else if(mode == "ovdec") {
