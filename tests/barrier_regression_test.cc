@@ -317,7 +317,7 @@ static void print_owner_counters(Barrier b, const char *tag)
 }
 
 struct CounterSnap {
-  unsigned long long flush, rebuilds, declined, gathering, reports, valve;
+  unsigned long long flush, rebuilds, declined, gathering, reports, valve, ts;
 };
 
 // what the R4-03 gathering probes judge: the retirement count, the declaration
@@ -362,7 +362,8 @@ static CounterSnap snap(Barrier b)
   AutoLock<> lock(impl->mutex);
   const BarrierImpl::BarrierCounters &c = impl->counters;
   return CounterSnap{c.flush_episodes,     c.plan_rebuilds,    c.plan_rebuilds_declined,
-                     c.gathering_declared, c.reports_received, c.owner_valve_flushes};
+                     c.gathering_declared, c.reports_received, c.owner_valve_flushes,
+                     c.ts_arrivals_received};
 }
 
 ////////////////////////////////////////////////////////////////////////
@@ -2549,10 +2550,23 @@ static void run_allalter(void)
 
   // every later generation expects N + N: the raises are persistent, so each
   //  rank owes two arrivals and the pattern never changes again.
+  //
+  // EVERY RANK WAITS AS WELL AS ARRIVES, and that is load-bearing rather than
+  //  incidental.  A rank's arrival floor is dropped by
+  //  prune_alter_state_locked, which runs when the rank learns a new
+  //  watermark - and a rank that only ARRIVES never subscribes, so it never
+  //  receives a trigger notification and never prunes.  (B01's reclaim pull
+  //  covers that case only once every RECLAIM_PULL_THRESHOLD generations,
+  //  which this run is far too short to reach.)  An earlier version of this
+  //  probe had arrival-only ranks and measured 0 reports, 0 ts and 0
+  //  re-admissions in BOTH arms: the floor could not expire, so there was
+  //  nothing for the fix to do and nothing for the probe to see.
   CounterSnap at_s{};
+  std::vector<Event> prev(N, Event::NO_EVENT);
   for(int g = 2; g <= G; g++) {
     for(int r = 0; r < N; r++) {
-      arrive_on(r, at_gen(b, g), 2);
+      GcArgs a{at_gen(b, g), 2, 1}; // arrive twice, and wait
+      prev[r] = cpu(r).spawn(GC_WAITARR, &a, sizeof(a), prev[r]);
     }
     if(!watch(at_gen(b, g), "allalter", 60)) {
       printf("allalter: FAIL - stalled at generation %d\n", g);
@@ -2563,11 +2577,20 @@ static void run_allalter(void)
       at_s = snap(b);
     }
   }
+  Event::merge_events(prev).wait();
   const CounterSnap end = snap(b);
   const GatherSnap gs = gsnap(b);
   const double rpg = double(end.reports - at_s.reports) / double(G - S);
-  printf("allalter: N=%d gens=%d reports/gen=%.2f readmissions=%llu over gens %d-%d\n",
-         N, G, rpg, gs.readmissions, S, G);
+  const double tpg = double(end.ts - at_s.ts) / double(G - S);
+  // THE ORACLE RUNS THE OTHER WAY from the first draft of this probe.  A
+  //  COLLAPSED tree does not flood the owner with REPORTS - every rank is
+  //  bypassing, so it sends a ts arrival instead and 'reports_received' goes
+  //  to ZERO.  Reports are what a working tree produces.  The first version
+  //  failed a healthy run and passed a collapsed one; both arms read 0.00 and
+  //  it took the ts counter beside it to see why.
+  printf("allalter: N=%d gens=%d reports/gen=%.2f ts/gen=%.2f readmissions=%llu"
+         " over gens %d-%d\n",
+         N, G, rpg, tpg, gs.readmissions, S, G);
   fflush(stdout);
 
   // A RUN THAT NEVER RE-ADMITTED ANYBODY HAS NOT TESTED P5.
@@ -2577,17 +2600,18 @@ static void run_allalter(void)
     fflush(stdout);
     exit(7);
   }
-  // Without re-admission every rank reports direct, so the owner takes N-1
-  //  reports per generation.  With the tree it is bounded by the radix.
-  if(rpg > double(N - 2)) {
-    printf("allalter: FAIL - %.2f reports/gen at %d ranks: the tree collapsed, so an"
-           " alteration cost every rank the fast path permanently, which"
-           " RULINGS.md P5 forbids\n", rpg, N);
+  // A working tree aggregates: the owner takes about one report per kid per
+  //  generation and almost no ts arrivals.  A collapsed one is the reverse -
+  //  no reports at all and roughly one ts arrival per rank.
+  if((rpg < 1.0) || (tpg > double(N - 2))) {
+    printf("allalter: FAIL - %.2f reports/gen and %.2f ts/gen at %d ranks: the tree"
+           " collapsed, so an alteration cost every rank the fast path"
+           " permanently, which RULINGS.md P5 forbids\n", rpg, tpg, N);
     fflush(stdout);
     exit(5);
   }
-  printf("allalter: PASS - %.2f reports/gen with %llu re-admission(s)\n", rpg,
-         gs.readmissions);
+  printf("allalter: PASS - %.2f reports/gen, %.2f ts/gen, %llu re-admission(s)\n", rpg,
+         tpg, gs.readmissions);
   fflush(stdout);
 }
 
