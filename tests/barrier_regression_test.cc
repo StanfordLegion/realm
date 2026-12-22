@@ -2598,13 +2598,11 @@ static void run_allalter(void)
          N, G, rpg, tpg, gs.readmissions, S, G);
   fflush(stdout);
 
-  // A RUN THAT NEVER RE-ADMITTED ANYBODY HAS NOT TESTED P5.
-  if(gs.readmissions == 0) {
-    printf("allalter: INCOMPLETE - no node was ever re-admitted to the tree, so this"
-           " run does not exercise P5 whatever the message rate says\n");
-    fflush(stdout);
-    exit(7);
-  }
+  // THE RATE IS THE DEFECT; the counter is only coverage, so the rate is
+  //  tested FIRST.  Checking re-admissions first made the pre-fix arm report
+  //  "this run does not exercise P5" when what it had actually measured was
+  //  P5 being violated.
+  //
   // A working tree aggregates: the owner takes about one report per kid per
   //  generation and almost no ts arrivals.  A collapsed one is the reverse -
   //  no reports at all and roughly one ts arrival per rank.
@@ -2614,6 +2612,14 @@ static void run_allalter(void)
            " permanently, which RULINGS.md P5 forbids\n", rpg, tpg, N);
     fflush(stdout);
     exit(5);
+  }
+  // ... and only then the coverage guard: a run that never re-admitted anybody
+  //  has not exercised the mechanism, whatever the rate says.
+  if(gs.readmissions == 0) {
+    printf("allalter: INCOMPLETE - the message rates are healthy but no node was ever"
+           " re-admitted, so this run did not exercise P5\n");
+    fflush(stdout);
+    exit(7);
   }
   printf("allalter: PASS - %.2f reports/gen, %.2f ts/gen, %llu re-admission(s)\n", rpg,
          tpg, gs.readmissions);
