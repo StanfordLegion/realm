@@ -2542,15 +2542,21 @@ static void run_zerohang(void)
   //  arrive there.  A decrement needs no owed arrival.
   arrive_on(0, at_gen(b, 3), 0, 0, /*alter=*/-N);
 
+  // THE MARKER GOES FIRST.  At one rank arrive_on is synchronous, so
+  //  generation 2's arrival triggers the generation, moves the watermark and
+  //  reaches the abort INSIDE that call - printing afterwards never happens,
+  //  and the harness then fails on a missing REACHED marker rather than on
+  //  the behaviour.  (It did exactly that on the first run.)
+  printf("zerohang: generation 2 issued; generation 3 expects zero and has no"
+         " record - the abort must come from the watermark moving\n");
+  fflush(stdout);
+
   // generation 2 completes, which moves the watermark to 2 and makes
   //  generation 3 the next one to trigger.  THAT is where the abort must come
   //  from: nothing has ever touched generation 3.
   for(int r = 0; r < N; r++) {
     arrive_on(r, at_gen(b, 2), 1);
   }
-  printf("zerohang: generation 2 issued; generation 3 expects zero and has no"
-         " record - the abort must come from the watermark moving\n");
-  fflush(stdout);
   if(!watch(at_gen(b, 2), "zerohang", 30)) {
     printf("zerohang: FAIL - stalled before the watermark reached the zeroed"
            " generation, so the probe never got that far\n");
