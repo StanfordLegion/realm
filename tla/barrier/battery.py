@@ -224,6 +224,7 @@ GATE = [
  ("audit: switch-time value/orphan audit removed", "GateMove.cfg", "MCGateMove", "CATCH",
   [("""                                     /\\ \\/ flushing[Owner][h]
                                         \\/ /\\ Valve
+                                           /\\ OwnerRec(h)
                                            /\\ (TsTotal(h) + SubQ(k, Owner)
                                                  + OvQSum(k) > expected[h])
                                         \\/ \\E s \\in Nodes \\ {Owner} :
@@ -503,7 +504,7 @@ VALVE = [
  #  receipt check.
  ("no install valve: a bypassed credit past the NEW plan's slack is not re-announced",
   "ValveSlack.cfg", "MCValveSlack", "CATCH",
-  [("                                        \\/ /\\ Valve\n                                           /\\ (TsTotal(h) + SubQ(k, Owner)\n                                                 + OvQSum(k) > expected[h])",
+  [("                                        \\/ /\\ Valve\n                                           /\\ OwnerRec(h)\n                                           /\\ (TsTotal(h) + SubQ(k, Owner)\n                                                 + OvQSum(k) > expected[h])",
     "                                        \\/ FALSE")]),
 ]
 

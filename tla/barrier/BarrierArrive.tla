@@ -535,6 +535,22 @@ OwnerDeviant(m) == /\ m.to = Owner
                       \/ /\ m.from \notin KidsOf(Owner)
                          /\ ~OvWithin(m.from, m.gen, m.val)
 
+\* R8-07(b) - DOES THE OWNER HOLD A RECORD FOR THIS GENERATION?
+\*
+\*  The model used to let the owner react to EVERY future generation: a
+\*  negative alteration flushed all of them, and a plan install audited all of
+\*  them against the new slack.  barrier_impl.cc cannot do either, because
+\*  both walk 'generations' - the records that EXIST - and a generation nobody
+\*  has touched has none.
+\*
+\*  That gap is not cosmetic: it is why the model stayed CLEAN on R8-01, a
+\*  hang the implementation really had.  A model that can flush a generation
+\*  the code cannot even see will always be the optimistic one.  Restricting
+\*  the owner's reactions to generations it has a record of is what lets the
+\*  spec reach that bug.
+OwnerRec(g) == flushing[Owner][g]
+                 \/ (ownerAcc[g] + Accounted(Owner, g) + TsTotal(g) > 0)
+
 Init ==
     /\ unissued   = [n \in Nodes |-> [g \in Gens |-> Pattern[g][n]]]
     /\ localTotal = [n \in Nodes |-> [g \in Gens |-> 0]]
@@ -766,7 +782,13 @@ Trigger(g) ==
                                    /\ (g + 1 \in Gens)
                                    /\ curPlan[Owner].inplan
                                    /\ invalEpoch[Owner] < myEpoch[Owner]
-                                   /\ SubQ(myEpoch[Owner], Owner) > expected[g + 1]
+                                   \* R8-01, the model half: the excluded
+                                   \*  nodes' recorded amounts are part of
+                                   \*  expected() but in neither SubQ nor
+                                   \*  TsTotal, so leaving them out lets this
+                                   \*  test pass by exactly that share.
+                                   /\ SubQ(myEpoch[Owner], Owner)
+                                        + OvQSum(myEpoch[Owner]) > expected[g + 1]
                   IN  IF retireNeg
                         THEN /\ msgs' = msgs \cup
                                  { [ kind |-> "invalidate", from |-> Owner,
@@ -784,6 +806,7 @@ Trigger(g) ==
                                      /\ h > g
                                      /\ \/ flushing[Owner][h]
                                         \/ /\ Valve
+                                           /\ OwnerRec(h)
                                            /\ (TsTotal(h) + SubQ(k, Owner)
                                                  + OvQSum(k) > expected[h])
                                         \/ \E s \in Nodes \ {Owner} :
@@ -1118,7 +1141,8 @@ RecvAlter(m) ==
                        /\ curPlan[Owner].inplan
                        /\ (invalEpoch[Owner] < myEpoch[Owner])
            negAff   == IF Valve /\ (m.delta < 0)
-                         THEN { g \in Gens : g >= m.gen /\ ~triggered[g] /\ ~flushing[Owner][g] }
+                         THEN { g \in Gens : g >= m.gen /\ ~triggered[g] /\ ~flushing[Owner][g]
+                                               /\ OwnerRec(g) }
                          ELSE {}
        IN  /\ expected' = [g \in Gens |-> IF g >= m.gen THEN expected[g] + m.delta
                                                          ELSE expected[g]]
