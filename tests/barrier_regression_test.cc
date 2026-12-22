@@ -2573,9 +2573,9 @@ static void run_zerohang(void)
 
 // farfut (R8-03) - A RAISE NAMING A FAR-FUTURE GENERATION.
 //
-// A rank raises generation FAR during generation 2 and then arrives normally.
+// A rank raises a far-future generation during generation 2, then arrives normally.
 // Its arrivals BELOW the altered generation carry no floor - ts_floor_locked
-// returns the greatest entry with key <= gen, and the only entry is at FAR -
+// returns the greatest entry with key <= gen, and the only entry is at that one -
 // so they are ordinary tree arrivals.  But the rank was put in
 // 'ts_bypass_nodes' the moment the alteration was issued, so every plan left
 // it out, its tree arrivals read as a planless node's direct reports, and the
@@ -2595,7 +2595,10 @@ static void run_farfut(void)
   const int N = num_ranks();
   const int G = (opt_gens > 0) ? opt_gens : 40;
   const int S = (2 * G) / 3;
-  const int FAR = G + 50; // far beyond anything this run reaches
+  // NOT named FAR: that is a legacy Windows macro (windef.h defines it empty
+  //  for far-pointer qualifiers), so 'const int FAR = ...' expands to
+  //  'const int = ...' and MSVC rejects it.  Caught only by the Windows CI arm.
+  const int far_gen = G + 50; // far beyond anything this run reaches
   Barrier b = Barrier::create_barrier(N);
 
   for(int r = 0; r < N; r++) {
@@ -2605,10 +2608,10 @@ static void run_farfut(void)
     exit(3);
   }
 
-  // generation 2: rank 1 raises a FAR-future generation.  It still owes its
+  // generation 2: rank 1 raises a far-future generation.  It still owes its
   //  arrival there, so the raise is legal (RULINGS.md A5), and nothing in
-  //  this run ever reaches FAR.
-  arrive_on(1, at_gen(b, FAR), 0, 0, /*alter=*/1);
+  //  this run ever reaches it.
+  arrive_on(1, at_gen(b, far_gen), 0, 0, /*alter=*/1);
   for(int r = 0; r < N; r++) {
     arrive_on(r, at_gen(b, 2), 1);
   }
@@ -2639,7 +2642,7 @@ static void run_farfut(void)
   const double fpg = double(end.flush - at_s.flush) / double(G - S);
   printf("farfut: N=%d gens=%d raise_names=%d flush/gen=%.2f readmissions=%llu"
          " over gens %d-%d\n",
-         N, G, FAR, fpg, gs.readmissions, S, G);
+         N, G, far_gen, fpg, gs.readmissions, S, G);
   fflush(stdout);
   if(fpg > 0.5) {
     printf("farfut: FAIL - the owner flushes every generation while a far-future"
@@ -2649,7 +2652,7 @@ static void run_farfut(void)
     exit(5);
   }
   printf("farfut: PASS - %.2f flush/gen with a raise outstanding for generation %d"
-         " (%llu re-admission(s))\n", fpg, FAR, gs.readmissions);
+         " (%llu re-admission(s))\n", fpg, far_gen, gs.readmissions);
   fflush(stdout);
 }
 
