@@ -55,13 +55,6 @@ jobs:
               kokkos: 'OFF',
               sanitizer: 'NONE'
             }
-          # Compile-only: the hosted Windows runners have no GPU, so tests are
-          # skipped. Ninja rather than the Visual Studio generator, which would
-          # need the CUDA MSBuild integration. One architecture is enough
-          # because Linux CUDA jobs compile the device code for all of them.
-          # MSVC 14.44 (VS 2022) because CUDA 13.3.1's cudafe++ crashes on the
-          # image's default MSVC 14.52. No compiler cache: under sccache, Realm's
-          # /Zi compiles fail with C1041 (shared PDB) despite /FS.
           - {
               os: windows-latest,
               build: Release,
@@ -299,8 +292,6 @@ jobs:
         if: ${{ matrix.config.cuda != '' }}
         with:
           cuda: ${{ matrix.config.cuda }}
-          # Windows installer packages have different names, and nvcc's crt and
-          # nvvm are separate packages there.
           sub-packages: >-
             ${{ runner.os == 'Windows'
             && '["nvcc", "crt", "nvvm", "cudart", "cupti", "nvtx", "nvml_dev"]'
@@ -344,9 +335,7 @@ jobs:
         name: Setup Windows Build Environment
         if: ${{ matrix.config.os == 'windows-latest' }}
 
-      # Ninja needs cl.exe and the Windows SDK in the environment, where the VS
-      # generator finds them itself. Export what vcvars64.bat changes. (This
-      # repository allows only selected third-party actions.)
+      # Read vcvars64.bat and export MSVC environment for Ninja
       - name: Setup MSVC Developer Environment
         if: ${{ runner.os == 'Windows' && matrix.config.generator == 'Ninja' }}
         shell: pwsh
@@ -394,7 +383,6 @@ jobs:
       - name: Check for GPU
         if: ${{ matrix.config.cuda != '' }}
         id: check_gpu
-        # bash, not the Windows default pwsh
         shell: bash
         run: |
           set +e

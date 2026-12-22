@@ -1106,7 +1106,6 @@ endforeach()
 
 target_compile_features(Realm PUBLIC cxx_std_${REALM_CXX_STANDARD})
 target_compile_features(realm_obj PUBLIC cxx_std_${REALM_CXX_STANDARD})
-# PUBLIC: Realm's headers check __cplusplus (see REALM_NVCC_MSVC_CPLUSPLUS).
 target_compile_options(
   Realm
   PRIVATE $<$<OR:$<CXX_COMPILER_ID:Clang>,$<CXX_COMPILER_ID:AppleClang>,$<CXX_COMPILER_ID:GNU>>:
@@ -1121,6 +1120,7 @@ target_compile_options(
           /permissive-
           /Zc:tlsGuards
           /wd4100>
+  # PUBLIC because Realm's headers check __cplusplus
   PUBLIC $<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/Zc:__cplusplus> ${REALM_NVCC_MSVC_CPLUSPLUS}
 )
 target_compile_options(
@@ -1137,6 +1137,7 @@ target_compile_options(
           /permissive-
           /Zc:tlsGuards
           /wd4100>
+  # PUBLIC because Realm's headers check __cplusplus
   PUBLIC $<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/Zc:__cplusplus> ${REALM_NVCC_MSVC_CPLUSPLUS}
 )
 if(REALM_ENABLE_COVERAGE AND NOT OPENCPPCOV_PATH)

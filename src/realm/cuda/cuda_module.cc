@@ -43,8 +43,6 @@
 #include "realm/utils.h"
 
 #ifdef REALM_ON_WINDOWS
-// security descriptor and object attributes for
-//  GPUAllocation::get_win32_shared_attributes (windows.h comes from realm/utils.h)
 #include <sddl.h>
 #include <winternl.h>
 
@@ -3389,7 +3387,6 @@ namespace Realm {
       static const size_t ALIGNMENT = 128;
       *size = BUFFER_SIZE;
 #ifdef REALM_ON_WINDOWS
-      // the MSVC runtime has no aligned_alloc
       *buffer = reinterpret_cast<uint8_t *>(_aligned_malloc(BUFFER_SIZE, ALIGNMENT));
 #else
       *buffer = reinterpret_cast<uint8_t *>(aligned_alloc(ALIGNMENT, BUFFER_SIZE));
@@ -5035,11 +5032,9 @@ namespace Realm {
       CUmemAllocationProp mem_prop{};
       bool map_host = false;
 #if defined(REALM_ON_WINDOWS)
-      // OsHandle is a HANDLE, which CUDA takes as is
       void *casted_handle = hdl;
       CUmemAllocationHandleType handle_type = CU_MEM_HANDLE_TYPE_WIN32;
 #else
-      // OsHandle is a file descriptor, which CUDA takes cast to a pointer
       void *casted_handle = reinterpret_cast<void *>(static_cast<uintptr_t>(hdl));
       CUmemAllocationHandleType handle_type = CU_MEM_HANDLE_TYPE_POSIX_FILE_DESCRIPTOR;
 #endif
