@@ -324,6 +324,7 @@ struct CounterSnap {
 //  still armed, and the backoff the identical-plan skip has reached.
 struct GatherSnap {
   unsigned long long retires, reactivations, skipped, rebuilds, declined, overpred;
+  unsigned long long readmissions;
   unsigned long long declared_for;
   unsigned backoff;
 };
@@ -349,6 +350,7 @@ static GatherSnap gsnap(Barrier b)
   g.rebuilds = c.plan_rebuilds;
   g.declined = c.plan_rebuilds_declined;
   g.overpred = c.over_predict_declines;
+  g.readmissions = c.bypass_readmissions;
   g.declared_for = impl->gather_declared_for;
   g.backoff = impl->gather_backoff;
   return g;
@@ -2507,6 +2509,88 @@ static void rpc_fire(const void *, size_t, const void *, size_t, Processor)
 //  to the owner's own total, so no rank arrives as far as the plan is
 //  concerned: O(N) unicasts and a plan that describes nothing.  Judged on the
 //  owner's learned plan - a tree has kids; a collapsed one does not.
+// allalter (RULINGS.md P5) - AN ALTERATION MUST NOT COST THE FAST PATH FOR EVER.
+//
+// The contract: the arrival pattern is defined purely by which arrivals occur
+// in which processes (P2), and no event may permanently remove a process from
+// the fast path (P5).  So this program is owed scalability:
+//
+//   generation 1:  every rank raises the count by one, then everybody arrives
+//   generation 2+: identical per-rank counts, for ever
+//
+// Before the fix every rank that altered carried an arrival floor for the rest
+// of the barrier's life, so every arrival bypassed the tree and went straight
+// to the owner.  With every rank altering there was no tree at all: O(N)
+// messages per generation instead of O(log N), on a pattern that never
+// changes.
+//
+// ORACLE: reports the owner receives per generation in a settled window.  With
+// the tree it is bounded by the radix; without it, it is N-1.  The probe also
+// requires bypass_readmissions != 0, so "the pattern settled" cannot be
+// reported by a run that never re-admitted anybody.
+static void run_allalter(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 40;
+  const int S = (2 * G) / 3;
+  Barrier b = Barrier::create_barrier(N);
+
+  // generation 1: EVERY rank raises by one and makes its reserved arrival on
+  //  the handle the call returned, then its own base arrival.
+  for(int r = 0; r < N; r++) {
+    arrive_on(r, at_gen(b, 1), 1, /*use_ts=*/1, /*alter=*/1);
+    arrive_on(r, at_gen(b, 1), 1);
+  }
+  if(!watch(at_gen(b, 1), "allalter", 60)) {
+    printf("allalter: FAIL - stalled at generation 1\n");
+    fflush(stdout);
+    exit(3);
+  }
+
+  // every later generation expects N + N: the raises are persistent, so each
+  //  rank owes two arrivals and the pattern never changes again.
+  CounterSnap at_s{};
+  for(int g = 2; g <= G; g++) {
+    for(int r = 0; r < N; r++) {
+      arrive_on(r, at_gen(b, g), 2);
+    }
+    if(!watch(at_gen(b, g), "allalter", 60)) {
+      printf("allalter: FAIL - stalled at generation %d\n", g);
+      fflush(stdout);
+      exit(3);
+    }
+    if(g == S) {
+      at_s = snap(b);
+    }
+  }
+  const CounterSnap end = snap(b);
+  const GatherSnap gs = gsnap(b);
+  const double rpg = double(end.reports - at_s.reports) / double(G - S);
+  printf("allalter: N=%d gens=%d reports/gen=%.2f readmissions=%llu over gens %d-%d\n",
+         N, G, rpg, gs.readmissions, S, G);
+  fflush(stdout);
+
+  // A RUN THAT NEVER RE-ADMITTED ANYBODY HAS NOT TESTED P5.
+  if(gs.readmissions == 0) {
+    printf("allalter: INCOMPLETE - no node was ever re-admitted to the tree, so this"
+           " run does not exercise P5 whatever the message rate says\n");
+    fflush(stdout);
+    exit(7);
+  }
+  // Without re-admission every rank reports direct, so the owner takes N-1
+  //  reports per generation.  With the tree it is bounded by the radix.
+  if(rpg > double(N - 2)) {
+    printf("allalter: FAIL - %.2f reports/gen at %d ranks: the tree collapsed, so an"
+           " alteration cost every rank the fast path permanently, which"
+           " RULINGS.md P5 forbids\n", rpg, N);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("allalter: PASS - %.2f reports/gen with %llu re-admission(s)\n", rpg,
+         gs.readmissions);
+  fflush(stdout);
+}
+
 // ovdec (R8-01) - A FUTURE DECREMENT HANGS UNDER A PLAN THAT EXCLUDES AN
 // OVERSIZED RANK.
 //
@@ -3625,6 +3709,8 @@ static const ModeInfo MODES[] = {
     {"redpoison", 3, true, "R5-07 poisoned precondition on a reduction barrier aborts"},
     {"unheldalter", 3, false, "R5-11 an unheld raising alteration is reported"},
     {"remoteprecond", 6, false, "R5-10c a remote-precondition pattern keeps the tree"},
+    {"allalter", 4, false,
+     "P5 an alteration must not cost a rank the fast path for ever"},
     {"ovdec", 8, false,
      "R8-01 a future decrement under a plan that excludes an oversized rank"},
     {"relocflush", 4, false,
@@ -3701,6 +3787,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_redpoison();
   } else if(mode == "unheldalter") {
     run_unheldalter();
+  } else if(mode == "allalter") {
+    run_allalter();
   } else if(mode == "ovdec") {
     run_ovdec();
   } else if(mode == "relocflush") {

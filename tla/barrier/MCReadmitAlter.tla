@@ -72,4 +72,24 @@ MCBaseCount == [g \in 1..MCMaxGen |-> 3]
 MCAlterOps  == { [node |-> 2, gen |-> 1, delta |-> 1, ts |-> 1,
                   prev |-> 0, anc |-> 0, givento |-> NoTarget] }
 
+TheRaise    == CHOOSE a \in MCAlterOps : TRUE
+RaiseIssued == TheRaise \notin unaltered
+
+\* P5, AS A SAFETY PROPERTY.
+\*
+\*  Deadlock detection cannot answer this question.  Every AlterOp is
+\*  optional, so the model also contains the behaviour in which node 2 never
+\*  raises - and there MCPlan2's quota of two is unreachable for a reason that
+\*  has nothing to do with the floor, so BOTH arms deadlock and the experiment
+\*  says nothing.  (That is what the first run of this scenario did.)
+\*
+\*  State it directly instead: once the raise has been issued and the
+\*  generation it named has TRIGGERED, node 2's arrivals must no longer be
+\*  routed around the tree.  With the floor expiring this holds; with the
+\*  floor permanent it is false from generation 2 on, which is precisely the
+\*  "an alteration costs the fast path for ever" that RULINGS.md P5 forbids.
+ReadmittedAfterRaise ==
+    (RaiseIssued /\ (watermark >= 1) /\ (watermark < MCMaxGen))
+        => ~Bypassing(2, watermark + 1)
+
 =============================================================================

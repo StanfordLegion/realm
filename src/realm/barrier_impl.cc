@@ -2228,12 +2228,27 @@ namespace Realm {
     }
 
     if(!ts_floor.empty()) {
+      // RULINGS.md P5 - THE FLOOR EXPIRES.  The surviving entry used to be
+      //  kept for ever, and it is what made an alteration cost this node the
+      //  fast path permanently: every later arrival carried a timestamp, so it
+      //  bypassed the tree, so 'local_total' never grew, so no plan could give
+      //  this node a reachable quota.  A program in which every rank raises
+      //  once then has no tree at all - O(N) messages per generation for ever,
+      //  on an arrival pattern that never changes.
+      //
+      //  THE GATE IS NOT NEEDED ONCE THE ALTERED GENERATION HAS TRIGGERED.  It
+      //  exists so an arrival is not counted before the alteration it depends
+      //  on has been applied; generations trigger in order, so a generation at
+      //  or below the watermark could not have completed at the right count
+      //  unless its alteration had already landed.  An arrival above the
+      //  watermark therefore has nothing left to wait for.
+      //
+      //  Modelled as 'myTsGen' in BarrierArrive.tla, with the invariant
+      //  ReadmittedAfterRaise: MCReadmitAlter is clean with the expiry and
+      //  violates it without (8,051,243 distinct states against rc=12).
       std::map<gen_t, Barrier::timestamp_t>::iterator it =
-          ts_floor.upper_bound(watermark + 1);
-      if(it != ts_floor.begin()) {
-        --it; // the newest breakpoint an arrival can still name
-        ts_floor.erase(ts_floor.begin(), it);
-      }
+          ts_floor.upper_bound(watermark);
+      ts_floor.erase(ts_floor.begin(), it);
     }
   }
 
@@ -2929,10 +2944,32 @@ namespace Realm {
       //  arrival read as an over-arrival and the owner flushed EVERY
       //  GENERATION for the life of the barrier - a repeated pattern that
       //  never settles, which RULINGS.md P1/P2 makes a defect.
+      // RULINGS.md P5 - RE-ADMISSION, and the evidence that makes it safe.
+      //
+      //  A node is kept out of the tree because its arrivals bypass, so a
+      //  quota would be unreachable and its parent would strand.  THAT STOPS
+      //  BEING TRUE once its floor has expired: its arrivals go back through
+      //  the tree and grow 'local_total' again.  Leaving it out for ever is
+      //  what P5 forbids.
+      //
+      //  The owner cannot see another node's floor, so it does not guess - it
+      //  waits for PROOF.  A node that is still bypassing contributes nothing
+      //  to 'local_total' and so never appears in the gathering map at all;
+      //  appearing here with a non-zero count IS the evidence that its
+      //  arrivals are back in the tree.  Re-admitting on anything weaker
+      //  would hand a quota to a node that cannot meet it, which is the
+      //  stranding this set exists to prevent.
       if((it->first != me_node) && (ts_bypass_nodes.count(it->first) != 0)) {
-        log_barrier.info() << "excluding altered node from barrier plan: " << me
-                           << " node=" << it->first;
-        continue;
+        if(it->second > 0) {
+          log_barrier.info() << "re-admitting a node whose alteration has landed: "
+                             << me << " node=" << it->first << " count=" << it->second;
+          counters.bypass_readmissions++;
+          ts_bypass_nodes.erase(it->first);
+        } else {
+          log_barrier.info() << "excluding altered node from barrier plan: " << me
+                             << " node=" << it->first;
+          continue;
+        }
       }
       // S4: THE OWNER IS NOT SUBJECT TO THE UINT32 LIMIT, because its own
       //  quota never goes on the wire.  'quota' is the vector the plan

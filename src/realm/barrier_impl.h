@@ -1381,6 +1381,10 @@ namespace Realm {
       //  is incremented by the retire path as well, so it cannot show that
       //  THIS test ran - and a fix whose path never executes is not a fix.
       uint64_t over_predict_declines = 0;
+      // RULINGS.md P5: how many times a node whose alteration had landed was
+      //  put back in the tree.  Zero on a barrier nobody alters; a probe that
+      //  expects re-admission and reads zero has not exercised it.
+      uint64_t bypass_readmissions = 0;
                                             //  gate said no.  A high ratio of
                                             //  declined:done under a PERSISTENT
                                             //  pattern shift means the owner
