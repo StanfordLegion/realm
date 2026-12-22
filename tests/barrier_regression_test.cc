@@ -2688,7 +2688,16 @@ static void run_allalter(void)
   // A working tree aggregates: the owner takes about one report per kid per
   //  generation and almost no ts arrivals.  A collapsed one is the reverse -
   //  no reports at all and roughly one ts arrival per rank.
-  if((rpg < 1.0) || (tpg > double(N - 2))) {
+  // THREE WAYS TO FAIL, and the third was missing.  A collapsed tree can
+  //  present as no reports at all (every rank on the ts path), or as TOO MANY
+  //  reports - every rank reporting DIRECT to the owner rather than
+  //  aggregating.  A direct report is still a BarrierReportMessage, so
+  //  'reports_received' reads about N-1 and sails past a "too few" test.  The
+  //  noreadmit arm did exactly that: the rate looked healthy at ~7.00 and only
+  //  the re-admission counter caught it.  A healthy tree gives about the
+  //  radix, so cap it.
+  const double radix_cap = 3.0; // radix 2 plus slack for a straggling generation
+  if((rpg < 1.0) || (rpg > radix_cap) || (tpg > double(N - 2))) {
     printf("allalter: FAIL - %.2f reports/gen and %.2f ts/gen at %d ranks: the tree"
            " collapsed, so an alteration cost every rank the fast path"
            " permanently, which RULINGS.md P5 forbids\n", rpg, tpg, N);
