@@ -4972,6 +4972,7 @@ namespace Realm {
                                     "local arrivals");
         } else {
           g->reloc_total += -static_cast<int64_t>(delta);
+          counters.reloc_arrivals_received++;
           // D7 as a POOL bound: this counter holds several nodes' arrivals, so
           //  the per-node ceiling is the wrong test for it.
           check_pool_ceiling_locked(*g, barrier_gen);
@@ -5129,6 +5130,7 @@ namespace Realm {
           //  'sender', so it is accounted separately and the per-node ceiling
           //  is bounded as a POOL rather than against one node's ceiling.
           g->reloc_total += -static_cast<int64_t>(delta);
+          counters.reloc_arrivals_received++;
           check_pool_ceiling_locked(*g, barrier_gen);
         }
 

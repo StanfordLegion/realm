@@ -1413,6 +1413,13 @@ namespace Realm {
       //     one notify per generation (fewer when coalesced).  These state
       //     "the tree is engaged" in a form timing noise cannot fake, which is
       //     what the A/B benchmark cross-checks its wall-clock numbers against.
+      // RELOCATED ARRIVALS DELIVERED HERE (R5-10c).  A forwarded deferred
+      //  arrival comes in on BarrierAdjustMessage, which is neither a report
+      //  nor a ts arrival - so the "real fan-in is reports + ts" note below
+      //  was INCOMPLETE, and a barrier whose every rank relocates showed O(N)
+      //  fan-in that no counter could see.  Counted so the cost is measurable
+      //  rather than inferred by reading the code.
+      uint64_t reloc_arrivals_received = 0;
       uint64_t reports_received = 0;  // planned/eager reports delivered here
       uint64_t notifies_received = 0; // trigger notifications delivered here
       // OWNER: arrivals that bypassed the tree on a causal timestamp (rule

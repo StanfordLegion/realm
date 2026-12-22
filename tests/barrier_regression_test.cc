@@ -317,7 +317,7 @@ static void print_owner_counters(Barrier b, const char *tag)
 }
 
 struct CounterSnap {
-  unsigned long long flush, rebuilds, declined, gathering, reports, valve, ts;
+  unsigned long long flush, rebuilds, declined, gathering, reports, valve, ts, reloc;
 };
 
 // what the R4-03 gathering probes judge: the retirement count, the declaration
@@ -363,7 +363,7 @@ static CounterSnap snap(Barrier b)
   const BarrierImpl::BarrierCounters &c = impl->counters;
   return CounterSnap{c.flush_episodes,     c.plan_rebuilds,    c.plan_rebuilds_declined,
                      c.gathering_declared, c.reports_received, c.owner_valve_flushes,
-                     c.ts_arrivals_received};
+                     c.ts_arrivals_received, c.reloc_arrivals_received};
 }
 
 ////////////////////////////////////////////////////////////////////////
@@ -2571,6 +2571,67 @@ static void run_zerohang(void)
   exit(5);
 }
 
+// relocall - WHAT RELOCATION STILL COSTS, measured rather than argued.
+//
+// Every rank's arrival is deferred on an event hosted BY THE OWNER, so every
+// one of them is forwarded there (R5-10(c)) instead of aggregating.  The
+// per-rank counts never change, so RULINGS.md P2 says the route must not
+// matter - and the question is whether it does.
+//
+// THE FAN-IN WAS INVISIBLE.  A forwarded arrival comes in on
+// BarrierAdjustMessage, which is neither a report nor a ts arrival, so the
+// header's note that "real fan-in is reports + ts" missed it entirely.  This
+// probe exists because that gap had to be closed before the cost could be
+// judged: it prints reports, ts AND relocated arrivals per generation.
+//
+// It does not assert a bound yet.  The point is a number: if relocated fan-in
+// is O(N) per generation on a repeating pattern, that is a P2 defect and the
+// fix is per-issuer attribution through the gathering map - new state, so the
+// model first.  If it is not, the "plan cannot describe the traffic" cost is
+// cosmetic and should be documented rather than engineered away.
+static void run_relocall(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 30;
+  const int S = (2 * G) / 3;
+  Barrier b = Barrier::create_barrier(N);
+
+  CounterSnap at_s{};
+  for(int g = 1; g <= G; g++) {
+    Barrier bg = at_gen(b, g);
+    rpc_event_id.store(0);
+    cpu(0).spawn(RPC_MAKE, nullptr, 0).wait();
+    Event owner_ev = Event::NO_EVENT;
+    owner_ev.id = (realm_id_t)rpc_event_id.load();
+    // EVERY non-owner defers on the owner's event, so every arrival relocates
+    for(int r = 1; r < N; r++) {
+      arrive_on(r, bg, 1, 0, 0, -1, owner_ev);
+    }
+    at_gen(b, g).arrive(1); // the owner's own, inline
+    usleep(2000);
+    cpu(0).spawn(RPC_FIRE, nullptr, 0).wait();
+    if(!watch(bg, "relocall", 30)) {
+      printf("relocall: FAIL - stalled at generation %d\n", g);
+      fflush(stdout);
+      exit(3);
+    }
+    if(g == S) {
+      at_s = snap(b);
+    }
+  }
+  const CounterSnap end = snap(b);
+  const double rpg = double(end.reports - at_s.reports) / double(G - S);
+  const double tpg = double(end.ts - at_s.ts) / double(G - S);
+  const double lpg = double(end.reloc - at_s.reloc) / double(G - S);
+  printf("relocall: N=%d gens=%d reports/gen=%.2f ts/gen=%.2f reloc/gen=%.2f"
+         " (fan-in %.2f of N-1=%d) over gens %d-%d\n",
+         N, G, rpg, tpg, lpg, rpg + tpg + lpg, N - 1, S, G);
+  fflush(stdout);
+  printf("relocall: MEASURED - see the comment above; this probe reports and does"
+         " not yet judge\n");
+  fflush(stdout);
+}
+
 // farfut (R8-03) - A RAISE NAMING A FAR-FUTURE GENERATION.
 //
 // A rank raises a far-future generation during generation 2, then arrives normally.
@@ -3929,6 +3990,8 @@ static const ModeInfo MODES[] = {
     {"remoteprecond", 6, false, "R5-10c a remote-precondition pattern keeps the tree"},
     {"zerohang", 1, true,
      "R8-06 rule 9 on a future generation nobody ever touches"},
+    {"relocall", 4, false,
+     "measures what relocation costs when every rank defers on the owner"},
     {"farfut", 4, false,
      "R8-03 a far-future raise must not flush every generation until it lands"},
     {"allalter", 4, false,
@@ -4011,6 +4074,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_unheldalter();
   } else if(mode == "zerohang") {
     run_zerohang();
+  } else if(mode == "relocall") {
+    run_relocall();
   } else if(mode == "farfut") {
     run_farfut();
   } else if(mode == "allalter") {
