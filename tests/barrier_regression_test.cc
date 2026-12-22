@@ -2564,9 +2564,14 @@ static void run_allalter(void)
   CounterSnap at_s{};
   std::vector<Event> prev(N, Event::NO_EVENT);
   for(int g = 2; g <= G; g++) {
-    for(int r = 0; r < N; r++) {
-      GcArgs a{at_gen(b, g), 2, 1}; // arrive twice, and wait
-      prev[r] = cpu(r).spawn(GC_WAITARR, &a, sizeof(a), prev[r]);
+    // THE OWNER ARRIVES INLINE, as shrinklatch does.  Routing rank 0 through a
+    //  waiting task as well left it blocked in that task while the driver was
+    //  blocked in watch() on the same rank, and the probe hung at generation 2
+    //  in BOTH arms - a probe fault, not a finding.
+    at_gen(b, g).arrive(2);
+    for(int r = 1; r < N; r++) {
+      GcArgs a{at_gen(b, g), 2, 1}; // arrive twice, and wait: waiting is what
+      prev[r] = cpu(r).spawn(GC_WAITARR, &a, sizeof(a), prev[r]); // subscribes
     }
     if(!watch(at_gen(b, g), "allalter", 60)) {
       printf("allalter: FAIL - stalled at generation %d\n", g);
