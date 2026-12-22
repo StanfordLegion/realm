@@ -3521,16 +3521,23 @@ static void run_crossgen(void)
 //  need INT_MAX+1 arrivals and h3 needs 5, so the handles must absorb D+3
 //  arrivals; the owner supplies 3 reserves, leaving the fat rank owing D, but
 //  its share of 'expected' is only D-2.  Making it legal means moving who owes
-//  what at generation 1, and the obvious way - letting the OWNER make all the
-//  added arrivals - makes the owner itself look oversized in the generation-1
-//  plan evidence.  That is the deferred S4 case (an oversized owner flushes
-//  every generation), so the repair would entangle this probe with an unfixed
-//  bug and could silently change what it measures.
+//  LEGAL AS OF ROUND 8.  This probe used to make three SIBLING alterations
+//  off 'b', which is illegal: an arrival on one sibling says nothing about
+//  the others (RULINGS.md A2), so the handles needed D+3 arrivals against an
+//  expected of N+D.  Round 7 recorded that as an arithmetic that "does not
+//  close" and concluded no legal shape existed.  That was wrong, and round 8
+//  said so: CHAINING the alterations makes h3 descend from all three, so D+1
+//  arrivals on h3 discharge the whole raise exactly.
 //
-//  This probe and 'ovshift' are what caught BOTH failed attempts at R7-01, so
-//  a restructure that quietly cost them their discriminating power would be a
-//  worse outcome than a documented violation confined to one generation.
-//  Revisit together with S4.
+//  The owner discharges its raise at generation 1; from generation 2 a
+//  DIFFERENT rank carries the large count on plain handles, which is what
+//  puts a node in the tree's evidence with a count no quota can hold.  The
+//  owner cannot be that node - once it has altered its arrivals bypass the
+//  tree - which is why the carrier has to change after generation 1.
+//
+//  This probe and 'ovshift' caught BOTH failed attempts at R7-01, so the
+//  reshape is verified against those same two regressions rather than only
+//  against a green run.
 static void run_oversized(void)
 {
   const int N = num_ranks();
@@ -3538,10 +3545,21 @@ static void run_oversized(void)
   const int S = G / 2; // measure only once the plan has long since settled
   const int fat = 1;   // a non-owner: an altering owner bypasses anyway
   Barrier b = Barrier::create_barrier((unsigned)N);
-  // D = 2^32 + 2 in three alterations, each with its own reserved arrival
+  // THE ALTERATIONS ARE CHAINED, AND THAT IS WHAT MAKES THIS PROGRAM LEGAL.
+  //
+  //  They used to be three SIBLINGS off 'b'.  An arrival on one sibling says
+  //  nothing about the others (RULINGS.md A2), so h1 and h2 each needed
+  //  INT_MAX+1 arrivals and h3 needed 5 - D+3 in total against an expected of
+  //  N+D, which over-arrives by two.  That is the arithmetic that "does not
+  //  close", and round 7 recorded it as a violation no legal shape could fix.
+  //
+  //  Chaining fixes it: h3 descends from all three, so by A2 every arrival on
+  //  h3 satisfies all three, and D+1 arrivals on h3 discharge the whole raise
+  //  exactly.  Round 8 pointed this out; the obstacle was mine, not the
+  //  contract's.
   Barrier h1 = b.alter_arrival_count(INT_MAX);
-  Barrier h2 = b.alter_arrival_count(INT_MAX);
-  Barrier h3 = b.alter_arrival_count(4);
+  Barrier h2 = h1.alter_arrival_count(INT_MAX);
+  Barrier h3 = h2.alter_arrival_count(4);
   const uint64_t D = (uint64_t)INT_MAX + (uint64_t)INT_MAX + 4;
   printf("oversized: N=%d gens=%d expected=%llu/gen, rank %d carries >= 2^32\n", N, G,
          (unsigned long long)((uint64_t)N + D), fat);
@@ -3549,23 +3567,29 @@ static void run_oversized(void)
   CounterSnap at_s{};
   for(int g = 1; g <= G; g++) {
     const uint64_t expected = (uint64_t)N + D;
-    const uint64_t owner_cnt = (g == 1) ? 4 : 1;
-    const uint64_t others = (uint64_t)(N - 2); // every rank but the owner and 'fat'
-    const uint64_t fat_cnt = expected - owner_cnt - others;
-    // the fat rank first, through a task that can carry the whole count
-    OvArgs ov{at_gen(b, g), fat_cnt};
-    cpu(fat).spawn(OV_ARRIVE, &ov, sizeof(ov)).wait();
-    for(int r = 2; r < N; r++) {
-      arrive_on(r, at_gen(b, g), 1);
-    }
     if(g == 1) {
-      // the three reserved arrivals, each on its own alteration's handle
-      h1.arrive(1);
-      h2.arrive(1);
-      h3.arrive(1);
-      at_gen(b, g).arrive(1);
+      // GENERATION 1: the owner discharges its own raise, in full, on the
+      //  handle the chain returned.  D+1 arrivals on h3 satisfy all three
+      //  alterations (A2); every other rank makes its single base arrival.
+      OvArgs ov{h3, D + 1};
+      cpu(0).spawn(OV_ARRIVE, &ov, sizeof(ov)).wait();
+      for(int r = 1; r < N; r++) {
+        arrive_on(r, at_gen(b, g), 1);
+      }
     } else {
-      at_gen(b, g).arrive(1);
+      // GENERATION 2 ON: the owner has altered, so its arrivals bypass the
+      //  tree for good and it is not the rank that can be oversized.  A
+      //  DIFFERENT rank carries the large count on PLAIN handles - "later
+      //  generations may use any handle" - which is what puts a node in the
+      //  tree's evidence with a count no quota can hold, and so exercises the
+      //  exclusion this probe is about.
+      const uint64_t others = (uint64_t)(N - 2); // all but the owner and 'fat'
+      const uint64_t fat_cnt = expected - others;
+      OvArgs ov{at_gen(b, g), fat_cnt};
+      cpu(fat).spawn(OV_ARRIVE, &ov, sizeof(ov)).wait();
+      for(int r = 2; r < N; r++) {
+        arrive_on(r, at_gen(b, g), 1);
+      }
     }
     if(!watch(at_gen(b, g), "oversized", 30)) {
       printf("oversized: stalled at generation %d\n", g);
@@ -3620,9 +3644,12 @@ static void run_ovshift(void)
   const int fat = 1;
   const int leaf = 5; // under relay 2 at radix 2; see the header
   Barrier b = Barrier::create_barrier((unsigned)N);
+  // CHAINED, for the reason spelled out above run_oversized: h3 descends from
+  //  all three, so D+1 arrivals on it discharge the whole raise exactly, and
+  //  the program is legal under RULINGS.md A2.
   Barrier h1 = b.alter_arrival_count(INT_MAX);
-  Barrier h2 = b.alter_arrival_count(INT_MAX);
-  Barrier h3 = b.alter_arrival_count(4);
+  Barrier h2 = h1.alter_arrival_count(INT_MAX);
+  Barrier h3 = h2.alter_arrival_count(4);
   const uint64_t D = (uint64_t)INT_MAX + (uint64_t)INT_MAX + 4;
   printf("ovshift: N=%d gens=%d shift_at=%d: rank %d takes one arrival from"
          " rank %d\n",
@@ -3630,26 +3657,27 @@ static void run_ovshift(void)
   fflush(stdout);
   for(int g = 1; g <= G; g++) {
     const uint64_t expected = (uint64_t)N + D;
-    const uint64_t owner_cnt = (g == 1) ? 4 : 1;
     const bool shifting = (g == shift_at);
-    // the leaf stands down for this generation; the fat rank covers it
-    const uint64_t others = (uint64_t)(N - 2) - (shifting ? 1 : 0);
-    const uint64_t fat_cnt = expected - owner_cnt - others;
-    OvArgs ov{at_gen(b, g), fat_cnt};
-    cpu(fat).spawn(OV_ARRIVE, &ov, sizeof(ov)).wait();
-    for(int r = 2; r < N; r++) {
-      if(shifting && (r == leaf)) {
-        continue; // its arrival moved to 'fat'
-      }
-      arrive_on(r, at_gen(b, g), 1);
-    }
     if(g == 1) {
-      h1.arrive(1);
-      h2.arrive(1);
-      h3.arrive(1);
-      at_gen(b, g).arrive(1);
+      // the owner discharges its own raise in full, on the chained handle
+      OvArgs ov{h3, D + 1};
+      cpu(0).spawn(OV_ARRIVE, &ov, sizeof(ov)).wait();
+      for(int r = 1; r < N; r++) {
+        arrive_on(r, at_gen(b, g), 1);
+      }
     } else {
-      at_gen(b, g).arrive(1);
+      // from here a DIFFERENT rank carries the large count on plain handles
+      // the leaf stands down for the shifted generation; 'fat' covers it
+      const uint64_t others = (uint64_t)(N - 2) - (shifting ? 1 : 0);
+      const uint64_t fat_cnt = expected - others;
+      OvArgs ov{at_gen(b, g), fat_cnt};
+      cpu(fat).spawn(OV_ARRIVE, &ov, sizeof(ov)).wait();
+      for(int r = 2; r < N; r++) {
+        if(shifting && (r == leaf)) {
+          continue; // its arrival moved to 'fat'
+        }
+        arrive_on(r, at_gen(b, g), 1);
+      }
     }
     if(!watch(at_gen(b, g), "ovshift", 30)) {
       printf("ovshift: FAIL - stalled at generation %d%s.  An excluded node's"
