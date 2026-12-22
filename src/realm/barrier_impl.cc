@@ -4500,6 +4500,38 @@ namespace Realm {
       return 0;
     }
 
+    // R8-06 - RULE 9 FOR A GENERATION WITH NO RECORD.  The drain loop above
+    //  evaluates rule 9 only for a generation it HAS a record for, because
+    //  that is what it iterates.  A decrement can drive a FUTURE generation to
+    //  zero or below, and if nobody ever arrives there it never gets a record
+    //  - so when the watermark reaches it, nothing looks, the generation can
+    //  never complete, and the barrier hangs WITH NO MESSAGE.  event.h
+    //  promises "Realm aborts if the count of the next generation to trigger
+    //  is ever zero or below", and this is the case where it did not.
+    //
+    //  The watermark having just moved is exactly the moment the contract
+    //  names: a count may dip while the previous generation has not triggered
+    //  (RULINGS.md A1 and the positivity rule), but from that moment on the
+    //  generation is reachable and the count has to make sense.  Checked here
+    //  rather than in the loop precisely because the loop cannot see it.
+    //
+    //  'futzero' covers the variant where an arrival creates the record;
+    //  'zerohang' covers this one.
+    if((owner == Network::my_node_id) && (trigger_gen > 0) &&
+       ((trigger_gen + 1) <= Barrier::MAX_PHASES)) {
+      const int64_t next_expected = expected_locked(trigger_gen + 1);
+      if(next_expected <= 0) {
+        log_barrier.fatal()
+            << "barrier arrival count driven to zero or below: " << me << "/"
+            << (trigger_gen + 1) << " expects " << next_expected
+            << " - generation " << trigger_gen << " has triggered, so the next one is"
+            << " reachable and can never complete.  An alteration lowered it while it"
+            << " was still in the future and no arrival was ever made there, so"
+            << " nothing else looked at it; see alter_arrival_count() in event.h";
+        abort();
+      }
+    }
+
     // ARRIVAL_PROTOCOL section 8.8 - the alteration state a triggered
     //  generation put beyond reach is reclaimed here, while the watermark that
     //  makes it unreachable has just moved.

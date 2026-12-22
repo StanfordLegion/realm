@@ -2510,6 +2510,61 @@ static void rpc_fire(const void *, size_t, const void *, size_t, Processor)
 //  to the owner's own total, so no rank arrives as far as the plan is
 //  concerned: O(N) unicasts and a plan that describes nothing.  Judged on the
 //  owner's learned plan - a tree has kids; a collapsed one does not.
+// zerohang (R8-06) - RULE 9 ON A GENERATION NOBODY TOUCHES.  ILLEGAL on purpose.
+//
+// A decrement drives a FUTURE generation's count to zero.  Nobody ever arrives
+// there, so it never gets a Generation record - and check_triggers_locked
+// evaluates rule 9 only for records that exist.  When the watermark reached it
+// nothing looked, the generation could never complete, and the barrier hung
+// WITH NO MESSAGE.  event.h promises an abort here, so the silence was the
+// defect rather than the hang.
+//
+// The in-tree 'futzero' covers the variant where an arrival creates the
+// record; this is the one where none ever does.
+//
+// EXPECTS AN ABORT, so it is registered with expect_fatal and pinned to the
+// message, not merely to "it died" - a probe that passes on any death cannot
+// tell a diagnostic from a crash.
+static void run_zerohang(void)
+{
+  const int N = num_ranks();
+  Barrier b = Barrier::create_barrier((unsigned)N);
+
+  // generation 1 completes normally
+  for(int r = 0; r < N; r++) {
+    arrive_on(r, at_gen(b, 1), 1);
+  }
+  if(!watch(at_gen(b, 1), "zerohang", 30)) {
+    exit(3);
+  }
+
+  // drive generation 3 to zero while it is still in the future, and never
+  //  arrive there.  A decrement needs no owed arrival.
+  arrive_on(0, at_gen(b, 3), 0, 0, /*alter=*/-N);
+
+  // generation 2 completes, which moves the watermark to 2 and makes
+  //  generation 3 the next one to trigger.  THAT is where the abort must come
+  //  from: nothing has ever touched generation 3.
+  for(int r = 0; r < N; r++) {
+    arrive_on(r, at_gen(b, 2), 1);
+  }
+  printf("zerohang: generation 2 issued; generation 3 expects zero and has no"
+         " record - the abort must come from the watermark moving\n");
+  fflush(stdout);
+  if(!watch(at_gen(b, 2), "zerohang", 30)) {
+    printf("zerohang: FAIL - stalled before the watermark reached the zeroed"
+           " generation, so the probe never got that far\n");
+    fflush(stdout);
+    exit(3);
+  }
+  // if we are still here, the runtime did not abort: that is the R8-06 defect
+  usleep(500000);
+  printf("zerohang: FAIL - generation 3 expects zero, the watermark has passed"
+         " generation 2, and Realm did not abort.  event.h promises it does\n");
+  fflush(stdout);
+  exit(5);
+}
+
 // farfut (R8-03) - A RAISE NAMING A FAR-FUTURE GENERATION.
 //
 // A rank raises generation FAR during generation 2 and then arrives normally.
@@ -3835,6 +3890,8 @@ static const ModeInfo MODES[] = {
     {"redpoison", 3, true, "R5-07 poisoned precondition on a reduction barrier aborts"},
     {"unheldalter", 3, false, "R5-11 an unheld raising alteration is reported"},
     {"remoteprecond", 6, false, "R5-10c a remote-precondition pattern keeps the tree"},
+    {"zerohang", 1, true,
+     "R8-06 rule 9 on a future generation nobody ever touches"},
     {"farfut", 4, false,
      "R8-03 a far-future raise must not flush every generation until it lands"},
     {"allalter", 4, false,
@@ -3915,6 +3972,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_redpoison();
   } else if(mode == "unheldalter") {
     run_unheldalter();
+  } else if(mode == "zerohang") {
+    run_zerohang();
   } else if(mode == "farfut") {
     run_farfut();
   } else if(mode == "allalter") {

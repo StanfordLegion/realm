@@ -472,6 +472,25 @@ if(MPIEXEC_EXECUTABLE)
   list(APPEND _integ_extra_tests barrier_regression_poisoncap_overflow)
 endif()
 
+# R8-06: rule 9 on a future generation NOBODY EVER TOUCHES.  It needs one rank
+#  and is registered unconditionally, and EXPECT pins the message rather than
+#  the death - the defect it guards was SILENCE, so a probe that passed on any
+#  abort would not tell a diagnostic from a crash.
+add_test(
+  NAME barrier_regression_zerohang
+  COMMAND ${CMAKE_COMMAND}
+          "-DREACHED=zerohang: generation 2 issued"
+          "-DFORBID=zerohang: FAIL"
+          "-DEXPECT=barrier arrival count driven to zero or below"
+          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;zerohang;-ll:cpu;2;-logfile;stderr"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
+)
+set_tests_properties(
+  barrier_regression_zerohang
+  PROPERTIES TIMEOUT 300 RESOURCE_LOCK "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+)
+list(APPEND _integ_extra_tests barrier_regression_zerohang)
+
 # Rules that are enforced by REFUSING an illegal program.  These run through
 #  expect_fatal.cmake rather than WILL_FAIL: the process dies by abort(), and
 #  WILL_FAIL does not invert a signal death unless a launcher happens to
