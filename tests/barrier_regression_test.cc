@@ -2627,8 +2627,25 @@ static void run_relocall(void)
          " (fan-in %.2f of N-1=%d) over gens %d-%d\n",
          N, G, rpg, tpg, lpg, rpg + tpg + lpg, N - 1, S, G);
   fflush(stdout);
-  printf("relocall: MEASURED - see the comment above; this probe reports and does"
-         " not yet judge\n");
+  // NOW IT JUDGES.  The first run of this probe measured fan-in 7.00 of 7 at
+  //  8 ranks - zero reports, zero ts, everything relocated - and that number
+  //  is what retired relocation.  Deferred arrivals stay local, so the
+  //  per-rank counts repeating must now buy O(log N) like any other pattern.
+  if(lpg > 0.5) {
+    printf("relocall: FAIL - %.2f relocated arrivals/gen: deferred arrivals are being"
+           " forwarded to the owner again, which costs the tree and makes the route"
+           " matter on an unchanging pattern (RULINGS.md P2)\n", lpg);
+    fflush(stdout);
+    exit(5);
+  }
+  if((rpg < 1.0) || (rpg > 3.0)) {
+    printf("relocall: FAIL - %.2f reports/gen at %d ranks: deferring on an"
+           " owner-hosted event must still aggregate through the tree\n", rpg, N);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("relocall: PASS - %.2f reports/gen, %.2f relocated: an owner-hosted"
+         " precondition no longer costs the tree\n", rpg, lpg);
   fflush(stdout);
 }
 

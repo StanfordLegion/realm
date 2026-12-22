@@ -4734,58 +4734,25 @@ namespace Realm {
     if(!wait_on_done) {
       // deferred arrival
 
-      // only forward deferred arrivals if the precondition is not one that looks like
-      // it'll
-      //  trigger here first
+      // A DEFERRED ARRIVAL STAYS HERE.  It used to be forwarded to the owner
+      //  when the precondition's event lived there (R5-10(c)), to save a hop
+      //  when that event fired.  The comment at that site always said what it
+      //  cost - "O(N) unicasts to the owner instead of O(log N) aggregation" -
+      //  and 'relocall' measured it: with every rank deferring on an
+      //  owner-hosted event the owner's fan-in was 7.00 of a possible 7 at 8
+      //  ranks, with zero reports and zero ts arrivals.  No aggregation at all.
       //
-      // ARRIVAL_PROTOCOL rule 8: an arrival that has to be GATED may not be
-      //  relocated.  Forwarding it makes it an arrival AT THE OWNER, which
-      //  knows neither the handle's causal timestamp nor this node's arrival
-      //  floor, so the alteration it depends on would stop holding it back -
-      //  and an arrival counted before its alteration lands is a barrier that
-      //  triggers too early.  The floor is read here, at the moment the
-      //  application issued the arrival, which is the moment that decides
-      //  whether it witnessed an alteration.
-      if(owner != Network::my_node_id) {
-        bool must_gate = (timestamp != 0);
-        if(!must_gate) {
-          AutoLock<> a(mutex);
-          must_gate = (ts_floor_locked(barrier_gen) != 0);
-        }
-        if(!must_gate) {
-          ID wait_id(wait_on);
-          int wait_node;
-          if(wait_id.is_event()) {
-            wait_node = wait_id.event_creator_node();
-          } else {
-            wait_node = wait_id.barrier_creator_node();
-          }
-          // R5-10(c): FORWARD ONLY IF THE EVENT LIVES AT THE OWNER.  The point
-          //  of relocating a deferred arrival is to put it where its
-          //  precondition will fire, so the trigger needs no second message -
-          //  and that is true only when the event's home IS the owner.  The
-          //  test used to be "not mine", which sent the arrival to the owner
-          //  whenever the event lived ANYWHERE else, and the owner is rarely
-          //  the event's home: in a halo exchange every rank waits on a
-          //  NEIGHBOUR, so every arrival was relocated.
-          //
-          //  Relocating costs the tree.  The arrival is credited to the owner's
-          //  own total, so this node never arrives as far as the plan is
-          //  concerned - O(N) unicasts to the owner instead of O(log N)
-          //  aggregation, and a plan that cannot describe the traffic.
-          //  Deferring locally costs one hop when the precondition fires, and
-          //  keeps the arrival in the tree.
-          if(wait_node == (int)owner) {
-            log_barrier.info() << "forwarding deferred barrier arrival: delta=" << delta
-                               << " in=" << wait_on << " out=" << b << " (" << timestamp
-                               << ")";
-            BarrierAdjustMessage::send_request(owner, b, delta, wait_on, sender,
-                                               reduce_value, reduce_value_size);
-            return;
-          }
-        }
-      }
-
+      //  RULINGS.md P2 settles the trade: the arrival pattern is defined purely
+      //  by which arrivals occur in which processes, and explicitly NOT by
+      //  whether an arrival was deferred or by which process hosts its
+      //  precondition.  So an unchanging pattern that costs O(N) because of
+      //  where an event happens to live is a defect, and the hop that
+      //  relocation saved is not worth the tree.
+      //
+      //  Rule 8's constraint that a GATED arrival may never be relocated is
+      //  now satisfied by construction rather than by a test, because nothing
+      //  is relocated.  The LEGACY forward further down still exists and still
+      //  carries this node's floor with it.
       log_barrier.info() << "deferring barrier arrival: delta=" << delta
                          << " in=" << wait_on << " out=" << b << " (" << timestamp << ")";
       EventImpl::add_waiter(
