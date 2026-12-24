@@ -123,6 +123,7 @@ namespace Realm {
       unsigned cfg_host_copy_blocks_per_sm = 0;
       bool cfg_use_worker_threads = false, cfg_use_shared_worker = true,
            cfg_pin_sysmem = true;
+      bool cfg_pin_gpu_procs = false; // GPU processors get a dedicated core
       bool cfg_fences_use_callbacks = false;
       bool cfg_suppress_hijack_warning = false;
       unsigned cfg_skip_gpu_count = 0;
@@ -130,6 +131,10 @@ namespace Realm {
       size_t cfg_min_avail_mem = 0;
       int cfg_task_legacy_sync = 0;   // 0 = no, 1 = yes
       int cfg_task_context_sync = -1; // 0 = no, 1 = yes, -1 = default (based on hijack)
+      // derived, not a setting: CudaModule::create_module records whether
+      //  cfg_task_context_sync was set explicitly before any task resolves the
+      //  default (-1) above
+      bool cfg_task_context_sync_explicit = false;
       int cfg_max_ctxsync_threads = 4;
       bool cfg_lmem_resize_to_max = false;
       bool cfg_multithread_dma = false;

@@ -138,6 +138,10 @@ namespace Realm {
     // if true, worker threads that might have used user-level thread
     //  switching fall back to kernel threads
     bool force_kernel_threads = false;
+    // how long (in microseconds) a processor that recently ran or received
+    //  compiled subgraph work keeps polling for more before it sleeps
+    //  (0 disables polling)
+    int subgraph_poll_budget_us = 100;
     bool use_fast_reservation_fallback = false;
     bool use_machine_query_cache = true;
     // if true, Realm memories attempt to satisfy instance allocation requests

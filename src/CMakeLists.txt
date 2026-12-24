@@ -1,4 +1,4 @@
-# Copyright 2025 Stanford University, NVIDIA Corporation, Los Alamos National Laboratory
+# Copyright 2026 Stanford University, NVIDIA Corporation, Los Alamos National Laboratory
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -43,7 +43,9 @@ set(REALM_SOURCES
     rsrv_impl.cc
     runtime_impl.cc
     sampling_impl.cc
-    subgraph_impl.cc
+    subgraph/subgraph_api.cc
+    subgraph/subgraph_compile.cc
+    subgraph/subgraph_exec.cc
     tasks.cc
     threads.cc
     shm.cc
