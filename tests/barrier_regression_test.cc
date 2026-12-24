@@ -2677,10 +2677,9 @@ static void run_cycleN(void)
   const double dec_gen = (double)(e.declined - declined_warm) / (double)measured_gens;
   printf("cycleN: N=%d gens=%d runlen=%d base=%d silent=%s flush/gen=%.2f"
          " (relearn baseline 1/R=%.2f) over gens %d-%d\n",
-         N, G, R, base, (base == 1) ? "yes" : "no", per_gen, 1.0 / (double)R,
-         warm, G);
-  printf("cycleN: runlen=%d base=%d rebuilds/gen=%.2f declined/gen=%.2f\n", R,
-         base, reb_gen, dec_gen);
+         N, G, R, base, (base == 1) ? "yes" : "no", per_gen, 1.0 / (double)R, warm, G);
+  printf("cycleN: runlen=%d base=%d rebuilds/gen=%.2f declined/gen=%.2f\n", R, base,
+         reb_gen, dec_gen);
   printf("cycleN: MEASURED - compare against the baseline above; a rate at or"
          " near 1/R means no plan was retained across the switch\n");
   fflush(stdout);
@@ -2761,7 +2760,7 @@ static void run_recovery(void)
 {
   const int N = num_ranks();
   const int G = (opt_gens > 0) ? opt_gens : 40;
-  const int settle = G / 2;  // the switch happens here, long after plan 1
+  const int settle = G / 2;   // the switch happens here, long after plan 1
   const int from = 1, to = 2; // one arrival moves from rank 1 to rank 2
   Barrier b = Barrier::create_barrier(N);
   std::vector<unsigned long long> flush_at(G + 1, 0);
@@ -2798,8 +2797,8 @@ static void run_recovery(void)
       last_flush = g;
     }
   }
-  printf("recovery: N=%d gens=%d switch_at=%d last_flush_at=%d => N_repetitions=%d\n",
-         N, G, settle, last_flush, (last_flush == 0) ? 0 : (last_flush - settle + 1));
+  printf("recovery: N=%d gens=%d switch_at=%d last_flush_at=%d => N_repetitions=%d\n", N,
+         G, settle, last_flush, (last_flush == 0) ? 0 : (last_flush - settle + 1));
   fflush(stdout);
 
   // RECOVERY MUST HAPPEN.  No bound is asserted - P4 fixes no value - but a
@@ -2814,8 +2813,8 @@ static void run_recovery(void)
     exit(5);
   }
   printf("recovery: PASS - settled %d repetition(s) after the switch, quiet from"
-         " generation %d\n", (last_flush == 0) ? 0 : (last_flush - settle + 1),
-         last_flush + 1);
+         " generation %d\n",
+         (last_flush == 0) ? 0 : (last_flush - settle + 1), last_flush + 1);
   fflush(stdout);
 }
 
