@@ -3242,7 +3242,38 @@ static void run_relocflush(void)
   fflush(stdout);
 }
 
-// relocswitch - THE REPRODUCER FOR THE R7-03b FOLLOW-UP HANG.
+// relocswitch - THE GUARD ON A PREMISE, no longer a reproducer.
+//
+// WHAT CHANGED.  This probe was written as the reproducer for the R7-03b
+// follow-up hang, which needed a plan-path arrival to be FORWARDED to the
+// owner: R5-10(c) sent a deferred arrival there when its precondition lived
+// at the owner.  That forward has since been removed - see the comment at its
+// old site in barrier_impl.cc, and 'relocall' for the measurement that
+// justified removing it.  With no forward, the scenario below cannot put an
+// arrival on the owner's 'reloc_total', so the hang it reproduced is
+// unreachable and the probe no longer discriminates: its mutation arm
+// (mutate_reloc.py relocrev, the owner self-flush back on 'local_total') is
+// now a NO-OP, because 'reloc_total' is identically 0 on the plan path and
+// accounted() == local_total there.
+//
+// Both arms agreeing is the signature of a dead probe, so it is not left to
+// stand as though it still proved something.  It is retargeted instead.
+//
+// WHAT IT GUARDS NOW.  The premise itself.  'accounted()' is still written in
+// place of 'local_total' at all three quota tests, deliberately, as stated at
+// barrier_impl.cc's non-owner test: the two are equal only because of how
+// arrivals are ROUTED today, not because of anything those tests do.  This
+// probe builds the scenario that would relocate if any forward came back -
+// a tree installed first, then a precondition hosted on the owner - and
+// asserts that NOTHING reaches 'reloc_total' on the plan path.
+//
+// So it fails in exactly the case that matters: the day a forward to the
+// owner is reintroduced, this probe fires and says the quota tests must be
+// re-examined, instead of a hang being rediscovered by review a second time.
+// The liveness check is kept too - the scenario must still complete.
+//
+// (Historical note, kept because it explains the shape of the test:)
+// THE ORIGINAL HANG.
 //
 // R5-10(c): a deferred arrival whose precondition lives AT THE OWNER is
 // forwarded there, and the owner credits it to its own total.  The relocating
@@ -3315,8 +3346,24 @@ static void run_relocswitch(void)
       exit(3);
     }
   }
-  printf("relocswitch: PASS - a pattern that starts relocating mid-run still"
-         " completes (%d generations, rank %d relocating from %d)\n",
+  // THE PREMISE.  No plan-path arrival may be credited to 'reloc_total'.
+  //  This is what makes accounted() == local_total on this path, and the
+  //  three quota tests are written on accounted() precisely so that they stay
+  //  correct if it ever stops holding.  Assert it rather than assume it.
+  const unsigned long long reloc = snap(b).reloc;
+  if(reloc != 0) {
+    printf("relocswitch: FAIL - %llu arrival(s) reached reloc_total on the PLAN"
+           " path.  A forward to the owner has been reintroduced, so accounted()"
+           " and local_total have parted company: re-examine all three quota"
+           " tests and the D7 pool bound before this is shipped (the R7-03b"
+           " follow-up hang lived here)\n",
+           reloc);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("relocswitch: PASS - the scenario completes (%d generations, rank %d"
+         " with a precondition on the owner from generation %d) and nothing"
+         " reached reloc_total on the plan path\n",
          G, mover, S);
   fflush(stdout);
 }
