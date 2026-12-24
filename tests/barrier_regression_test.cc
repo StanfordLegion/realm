@@ -2627,7 +2627,7 @@ static void run_cycleN(void)
   // steady state only: the first half is where the cycle is still being
   //  established, and including it would blur the rate being measured.
   const int warm = G / 2;
-  unsigned long long flush_warm = 0;
+  unsigned long long flush_warm = 0, rebuilds_warm = 0, declined_warm = 0;
 
   std::vector<Event> prev(N, Event::NO_EVENT);
   for(int g = 1; g <= G; g++) {
@@ -2654,18 +2654,33 @@ static void run_cycleN(void)
       exit(3);
     }
     if(g == warm) {
-      flush_warm = snap(b).flush;
+      const CounterSnap w = snap(b);
+      flush_warm = w.flush;
+      rebuilds_warm = w.rebuilds;
+      declined_warm = w.declined;
     }
   }
   Event::merge_events(prev).wait();
 
-  const unsigned long long flush_end = snap(b).flush;
+  const CounterSnap e = snap(b);
   const int measured_gens = G - warm;
-  const double per_gen = (double)(flush_end - flush_warm) / (double)measured_gens;
+  const double per_gen = (double)(e.flush - flush_warm) / (double)measured_gens;
+  // WATCH THE BRANCH, do not infer it from the rate.  A flush rate alone
+  //  cannot say WHY a cycle is slow.  These two separate the candidates:
+  //    rebuilds  > 0, declined ~ 0 : the plan is being rebuilt at each switch
+  //                                  and the cost is genuine re-learning.
+  //    rebuilds ~ 0, declined  > 0 : the plan is PINNED to one phase and the
+  //                                  backoff is refusing to rebuild, so the
+  //                                  other phase flushes for ever.  That is a
+  //                                  cycle that never settles, not re-learning.
+  const double reb_gen = (double)(e.rebuilds - rebuilds_warm) / (double)measured_gens;
+  const double dec_gen = (double)(e.declined - declined_warm) / (double)measured_gens;
   printf("cycleN: N=%d gens=%d runlen=%d base=%d silent=%s flush/gen=%.2f"
          " (relearn baseline 1/R=%.2f) over gens %d-%d\n",
          N, G, R, base, (base == 1) ? "yes" : "no", per_gen, 1.0 / (double)R,
          warm, G);
+  printf("cycleN: runlen=%d base=%d rebuilds/gen=%.2f declined/gen=%.2f\n", R,
+         base, reb_gen, dec_gen);
   printf("cycleN: MEASURED - compare against the baseline above; a rate at or"
          " near 1/R means no plan was retained across the switch\n");
   fflush(stdout);
