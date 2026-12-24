@@ -87,8 +87,51 @@ at all** - A,B,A,B with runs of one - has nothing to be fast about, and may be
 slow for ever. That is the whole of the exemption.
 
 Anyone changing this code should know the current N and should not increase
-it. It is a measurable quantity, not a matter of opinion: see the recovery
-measurement in the review response.
+it. It is a measurable quantity, not a matter of opinion.
+
+**MEASURED, 2026-12-24** (`cycleN` and `recovery` in the barrier regression
+test, 8 ranks, radix 2, flush episodes per generation):
+
+  - A **single permanent change** settles in **one** generation. Switch at
+    generation 20, last flush at generation 20, quiet for the following
+    twenty. For a one-off pattern shift, N = 1.
+  - A **cycle** `A^R B^R` **never settles, at any run length tested**:
+
+        R         1     2     3     4     6     8
+        measured  0.54  0.50  0.54  0.50  0.42  0.42
+        1/R       1.00  0.50  0.33  0.25  0.17  0.12
+        rebuilds  0.00  0.04  0.00  0.04  0.04  0.04
+        declined  0.50  0.42  0.46  0.42  0.38  0.33
+
+    The rate is **flat in R**, and at R=8 it is worse than an implementation
+    that retains nothing at all (the `1/R` row is what re-learning from
+    scratch at every switch would cost). `rebuilds` near zero with `declined`
+    positive is the direct evidence: the cost is **declined gatherings**, so
+    the plan is pinned to one phase rather than re-learned. The rates are
+    identical at base=1 and base=2, which rules out a rank dropping to zero
+    arrivals as the cause, since the cost does not depend on arrival counts.
+
+**So for a cycle, N is effectively infinite today.** By P2 a cycle with runs
+of eight is a pattern that repeats, and by P4 a pattern that repeats
+indefinitely is always owed the fast path, so **this is an open gap against
+the contract, not a carve-out.** It is recorded here rather than argued away.
+
+**The obvious repair does not work, and this was measured.** The gathering
+backoff advances whenever a gathering reproduces a plan matching either of the
+two remembered hashes; an alternating pattern matches the *previous* slot at
+every switch and so never produces a "new" plan, which runs the backoff to its
+cap and starves the second gathering the install needs. Gating the advance on a
+*current*-slot match only — one condition — makes the curve **worse**: 0.67 at
+R=2, 1.00 at R=4, 0.67 at R=6, with `rebuilds` rising 0.04 → 0.25. An install
+is not cheap: it retires the live plan with an invalidation broadcast, so
+admitting those gatherings buys plan churn, which costs more than leaving the
+plan pinned. Do not re-attempt that change; `cycleN`'s regression guard will
+reject it.
+
+Closing the gap needs a mechanism where a node can hold more than one live
+plan and switch between them **without an invalidate-and-reinstall round
+trip** — plan caching keyed by epoch at the nodes — not merely more frequent
+gatherings. Until then `cycleN` records the curve and guards it.
 
 **P5. NO EVENT MAY PERMANENTLY REMOVE A PROCESS FROM THE FAST PATH.**
 (Q8-06.) In particular, none of the following may do so once the pattern has

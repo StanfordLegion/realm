@@ -3254,28 +3254,22 @@ namespace Realm {
         //  taught us nothing - and that is true whether the install is skipped
         //  or has to go out again.  Only a gathering we actually DECLARED may
         //  advance the backoff.
-        // P4 - ADVANCE THE BACKOFF ONLY FOR A PLAN THE NODES ALREADY HOLD.
-        //  'plan_is_new' is false for a match against EITHER slot, and the two
-        //  matches mean opposite things:
+        // P4 - WHY THE BACKOFF ADVANCES ON *EITHER* SLOT MATCH, MEASURED.
+        //  'plan_is_new' is false for a match against EITHER of R5-02's two
+        //  hash slots, and the backoff advances on both.  That looks wrong,
+        //  because the two matches mean opposite things:
         //
         //    h == last_plan_hash : the gathering reproduced the LIVE plan.
-        //        There is nothing to install and nothing to learn, so backing
-        //        off is exactly right - this is the broadcast storm the
-        //        backoff exists to damp.
-        //    h == prev_plan_hash : the nodes hold the OTHER plan.  This
-        //        gathering found something worth installing, and the
-        //        confirmation below needs ONE MORE gathering to install it.
-        //        Doubling the backoff here starves that gathering.
+        //        Nothing to install, nothing to learn - backing off is plainly
+        //        right, and this is the broadcast storm the backoff damps.
+        //    h == prev_plan_hash : the nodes hold the OTHER plan, so this
+        //        gathering found something worth installing and the
+        //        confirmation below needs one more gathering to install it.
+        //        Advancing the backoff here starves that gathering.
         //
-        //  Advancing on both made a cycle unable to settle AT ANY RUN LENGTH.
-        //  An alternating pattern matches 'prev' at every switch and so never
-        //  produces a 'new' plan; the backoff ran to 32, gatherings fell 32
-        //  deviations apart, the two-gathering confirmation could never
-        //  complete inside one run, and the plan pinned to one phase while the
-        //  other flushed for the life of the barrier.
-        //
-        //  MEASURED, before this change (cycleN, 8 ranks, radix 2, flush per
-        //  generation against the 1/R re-learn baseline):
+        //  THE CONSEQUENCE IS REAL.  A cycle A^R B^R never reaches the fast
+        //  path at any run length.  Measured with cycleN, 8 ranks, radix 2,
+        //  flush episodes per generation against the 1/R re-learn baseline:
         //
         //    R         1     2     3     4     6     8
         //    measured  0.54  0.50  0.54  0.50  0.42  0.42
@@ -3283,29 +3277,39 @@ namespace Realm {
         //    rebuilds  0.00  0.04  0.00  0.04  0.04  0.04
         //    declined  0.50  0.42  0.46  0.42  0.38  0.33
         //
-        //  Flat in R, and at R=8 worse than an implementation that remembers
-        //  nothing at all.  rebuilds ~ 0 with declined > 0 is the proof that
-        //  the plan was pinned rather than re-learned: the cost was declined
-        //  gatherings, not rebuilding.  P2 counts a cycle with runs of eight
-        //  as a pattern that repeats, and P4 says a pattern that repeats
-        //  indefinitely is ALWAYS owed the fast path, so this was a defect
-        //  against the performance contract, not an acceptable carve-out.
+        //  Flat in R, and at R=8 worse than remembering nothing at all.  An
+        //  alternating pattern matches 'prev' at every switch and so never
+        //  produces a 'new' plan: the backoff runs to 32, gatherings fall 32
+        //  deviations apart, the two-gathering confirmation cannot complete
+        //  inside one run, and the other phase flushes for the barrier's life.
+        //  Against P2/P4 - which count a cycle with runs of eight as a pattern
+        //  that repeats, and owe a repeating pattern the fast path - that is a
+        //  genuine gap, recorded in RULINGS.md rather than explained away.
         //
-        //  WHY THIS DOES NOT REOPEN THE STORM AT R=1.  A gathering declared
-        //  by a deviation at generation g collects its evidence at g+1.  With
-        //  runs of one, g+1 is in the OTHER phase, so the plan it proposes is
-        //  the live one and the match is 'last', not 'prev' - R=1 never
-        //  reaches this branch and still decays exactly as before.  A 'prev'
-        //  match requires the evidence generation to be in the same phase as
-        //  the deviation that declared it, which means a run of at least two.
-        //  That is also precisely the boundary the maintainer set: runs of one
-        //  have nothing to be fast about, runs of two or more are owed it.
+        //  BUT GATING THE ADVANCE ON 'h == last_plan_hash' MAKES IT WORSE, and
+        //  this was measured rather than argued.  With that one condition
+        //  added (and nothing else changed):
         //
-        //  'declines_until_gather' is not reloaded here, and it is already 0
-        //  on this path (reaching a gathering is what decremented it), so the
-        //  next deviation may gather and confirm.  The cap assertion in
-        //  check_plan_invariants_locked still holds: 0 <= gather_backoff.
-        if(answered_declaration && (h == last_plan_hash)) {
+        //    R         1     2     3     4     6
+        //    after     0.54  0.67  0.54  1.00  0.67
+        //    rebuilds  0.00  0.17  0.04  0.25  0.17
+        //
+        //  Worse at every R that changed, and rebuilds/gen rose with it.  The
+        //  reason is that an install is NOT cheap: it retires the live plan
+        //  with an invalidation broadcast down the old tree and re-installs a
+        //  new epoch, so admitting the extra gatherings converts declined
+        //  gatherings into plan CHURN, and the churn costs more than leaving
+        //  the plan pinned and flushing the deviating phase.  The decay to
+        //  'deviating generations flush' really is the cheaper option here.
+        //
+        //  So DO NOT 'fix' this by letting the prev-match gathering through.
+        //  Closing the gap needs a mechanism where a node can hold more than
+        //  one live plan and switch between them WITHOUT an invalidate and
+        //  re-install round trip - plan caching keyed by epoch at the nodes -
+        //  not merely more frequent gatherings.  cycleN measures the curve and
+        //  guards it against regression; see RULINGS.md P4, which fixes no
+        //  value of N deliberately and records this as an open measurement.
+        if(answered_declaration) {
           gather_backoff = (gather_backoff == 0)
                                ? 1
                                : ((gather_backoff < 32) ? (gather_backoff * 2) : 32);
