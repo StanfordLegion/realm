@@ -146,6 +146,9 @@ namespace Realm {
    template <typename BM>
    void populate_bitmasks(std::map<int, BM *> &bitmasks);
 
+   template <typename BM>
+   void populate_scale(std::map<int, BM *> &bitmasks);
+
    StructuredTransform<N2, T2, N, T> transform;
    IndexSpace<N, T> parent_space;
    std::vector<IndexSpace<N2, T2> > targets;

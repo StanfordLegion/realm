@@ -398,6 +398,7 @@ add_integration_test(transpose "${REALM_TEST_DIR}/transpose.cc")
 set(proc_group_ARGS -ll:cpu 4)
 add_integration_test(proc_group "${REALM_TEST_DIR}/proc_group.cc")
 add_integration_test(deppart "${REALM_TEST_DIR}/deppart.cc")
+add_integration_test(scale_deppart "${REALM_TEST_DIR}/scale_deppart.cc")
 # Use one partitioning worker so the local approximate image runs before a
 # deferred sparse target is populated. A dense target builds the tester inline.
 set(empty_preimage_ARGS

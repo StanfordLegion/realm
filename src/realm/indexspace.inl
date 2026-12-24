@@ -28,6 +28,8 @@
 #include "realm/logging.h"
 #include "realm/realm_assert.h"
 
+#include <limits>
+
 TEMPLATE_TYPE_IS_SERIALIZABLE2(int N, typename T, Realm::IndexSpace<N, T>);
 
 namespace Realm {
@@ -70,9 +72,107 @@ namespace Realm {
     return (transform * point) + offset;
   }
 
+  namespace ScaleTransformHelpers {
+    // Keep intermediate products wide through division and clipping. A full
+    // dot product can overflow even when each product fits individually.
+#if defined(__SIZEOF_INT128__)
+    using Wide = __int128;
+#else
+    using Wide = long long;
+#endif
+
+    inline Wide add(Wide a, Wide b)
+    {
+#if defined(__SIZEOF_INT128__)
+      // Older libstdc++ lacks numeric_limits<__int128> in strict C++ mode.
+      Wide sum;
+      const bool overflow = __builtin_add_overflow(a, b, &sum);
+      REALM_ASSERT(!overflow);
+      return sum;
+#else
+      REALM_ASSERT(b >= 0 ? a <= std::numeric_limits<Wide>::max() - b
+                          : a >= std::numeric_limits<Wide>::min() - b);
+      return a + b;
+#endif
+    }
+
+    inline Wide multiply(long long a, long long b)
+    {
+#if !defined(__SIZEOF_INT128__)
+      // Without a wider type, reject overflowing products before evaluating them.
+      constexpr Wide min = std::numeric_limits<Wide>::min();
+      constexpr Wide max = std::numeric_limits<Wide>::max();
+      if(a > 0)
+        REALM_ASSERT(b <= max / a && b >= min / a);
+      else if(a < 0)
+        REALM_ASSERT(b > 0 ? a >= min / b : b >= max / a);
+#endif
+      return static_cast<Wide>(a) * b;
+    }
+
+    // The divisor is positive. Use the remainder to avoid negating the
+    // smallest representable integer.
+    inline Wide floor_div(Wide a, Wide b) { return a / b - (a % b < 0); }
+
+    inline Wide ceil_div(Wide a, Wide b) { return a / b + (a % b > 0); }
+
+    // Apply the scale transform to a point.
+    template <int M, int N, typename TM, typename TP>
+    inline void apply(const Matrix<M, N, TM> &matrix, const Point<M, TM> &lo,
+                      const Point<M, TM> &hi, const Point<M, TM> &divisor,
+                      const Point<N, TP> &point, Wide out_lo[M], Wide out_hi[M])
+    {
+      for(int i = 0; i < M; i++) {
+        REALM_ASSERT(divisor[i] > 0 && lo[i] <= hi[i]);
+        Wide acc = 0;
+        for(int j = 0; j < N; j++)
+          acc = add(acc, multiply(matrix[i][j], point[j]));
+        out_lo[i] = floor_div(add(acc, lo[i]), divisor[i]);
+        out_hi[i] = floor_div(add(acc, hi[i]), divisor[i]);
+      }
+    }
+  }; // namespace ScaleTransformHelpers
+
+  ////////////////////////////////////////////////////////////////////////
+  //
+  // class ScaleTransform<M, N, T>
+
+  template <int M, int N, typename T>
+  inline ScaleTransform<M, N, T>::ScaleTransform(const Matrix<M, N, T> &_transform,
+                                                 const Rect<M, T> &_extent,
+                                                 const Point<M, T> &_divisor)
+    : transform(_transform)
+    , extent(_extent)
+    , divisor(_divisor)
+  {}
+
+  template <int M, int N, typename T>
+  template <typename T2>
+  inline Rect<M, T> ScaleTransform<M, N, T>::operator[](const Point<N, T2> &point) const
+  {
+    ScaleTransformHelpers::Wide lo[M], hi[M];
+    ScaleTransformHelpers::apply(transform, extent.lo, extent.hi, divisor, point, lo, hi);
+    Rect<M, T> result;
+    for(int i = 0; i < M; i++) {
+      result.lo[i] = static_cast<T>(lo[i]);
+      result.hi[i] = static_cast<T>(hi[i]);
+    }
+    return result;
+  }
+
   ////////////////////////////////////////////////////////////////////////
   //
   // class StructuredTransform<N, T, N2, T2>
+
+  template <int N, typename T, int N2, typename T2>
+  StructuredTransform<N, T, N2, T2>::StructuredTransform(
+      const ScaleTransform<N, N2, T2> &_transform)
+    : transform_matrix(_transform.transform)
+    , offset(_transform.extent.lo)
+    , extent_hi(_transform.extent.hi)
+    , divisor(_transform.divisor)
+    , type(StructuredTransformType::SCALE)
+  {}
 
   template <int N, typename T, int N2, typename T2>
   StructuredTransform<N, T, N2, T2>::StructuredTransform(
@@ -99,7 +199,25 @@ namespace Realm {
   inline Point<N, T>
   StructuredTransform<N, T, N2, T2>::operator[](const Point<N2, T> &point) const
   {
+    REALM_ASSERT(type != StructuredTransformType::SCALE);
     return (transform_matrix * point) + offset;
+  }
+
+  template <int N, typename T, int N2, typename T2>
+  template <typename T3>
+  inline Rect<N, T>
+  StructuredTransform<N, T, N2, T2>::scale_rect(const Point<N2, T3> &point) const
+  {
+    REALM_ASSERT(type == StructuredTransformType::SCALE);
+    ScaleTransformHelpers::Wide lo[N], hi[N];
+    ScaleTransformHelpers::apply(transform_matrix, offset, extent_hi, divisor, point, lo,
+                                 hi);
+    Rect<N, T> result;
+    for(int i = 0; i < N; i++) {
+      result.lo[i] = static_cast<T>(lo[i]);
+      result.hi[i] = static_cast<T>(hi[i]);
+    }
+    return result;
   }
 
   ////////////////////////////////////////////////////////////////////////
@@ -964,7 +1082,8 @@ namespace Realm {
     // transform from an affince transform. This will be extended later
     // to support more transform types.
     assert(typeid(transform) == typeid(AffineTransform<N, N2, T2>) ||
-           typeid(transform) == typeid(TranslationTransform<N2, T2>));
+           typeid(transform) == typeid(TranslationTransform<N2, T2>) ||
+           typeid(transform) == typeid(ScaleTransform<N, N2, T2>));
     return create_subspaces_by_image(DomainTransform<N, T, N2, T2>(transform), sources,
                                      images, reqs, wait_on);
   }
@@ -1059,7 +1178,8 @@ namespace Realm {
     // transform from an affince transform. This will be extended later
     // to support more transform types.
     assert(typeid(transform) == typeid(AffineTransform<N, N2, T2>) ||
-           typeid(transform) == typeid(TranslationTransform<N2, T2>));
+           typeid(transform) == typeid(TranslationTransform<N2, T2>) ||
+           typeid(transform) == typeid(ScaleTransform<N2, N, T>));
     return create_subspaces_by_preimage(DomainTransform<N2, T2, N, T>(transform), targets,
                                         preimages, reqs, wait_on);
   }

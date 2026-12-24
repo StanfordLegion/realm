@@ -135,8 +135,36 @@ namespace {
     colors.inst.destroy();
   }
 
+  void test_reflected_preimage()
+  {
+    const IndexSpace<1> parent(Rect<1>(Point<1>(0), Point<1>(4)));
+    Matrix<1, 1> matrix;
+    matrix[0][0] = -1;
+    const AffineTransform<1, 1> reflect(matrix, Point<1>(4));
+    const std::vector<IndexSpace<1>> targets{
+        IndexSpace<1>(Rect<1>(Point<1>(0), Point<1>(1)))};
+    std::vector<IndexSpace<1>> results;
+    parent.create_subspaces_by_preimage(reflect, targets, results, ProfilingRequestSet())
+        .wait();
+    results[0].make_valid().wait();
+    if(results[0].volume() != 2 ||
+       !results[0].contains_all(Rect<1>(Point<1>(3), Point<1>(4)))) {
+      log_app.fatal() << "reflection incorrectly pruned a nonempty preimage";
+      std::abort();
+    }
+    results[0].destroy();
+
+    results.clear();
+    const std::vector<IndexSpace<1>> empty{IndexSpace<1>::make_empty()};
+    parent.create_subspaces_by_preimage(reflect, empty, results, ProfilingRequestSet())
+        .wait();
+    if(!results[0].empty())
+      std::abort();
+  }
+
   void top_level_task(const void *, size_t, const void *, size_t, Processor local)
   {
+    test_reflected_preimage();
     Machine machine = Machine::get_machine();
     Machine::ProcessorQuery cpus(machine);
     cpus.only_kind(Processor::LOC_PROC);
