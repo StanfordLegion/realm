@@ -116,9 +116,21 @@ static void REALM_FNPTR top_level_task(const void *args, size_t arglen,
   VERIFY_REALM(realm_barrier_create(runtime, 2, 0, NULL, 0, &b));
   VERIFY(b.id != REALM_NO_EVENT);
 
-  /* Raise phase 1 count from 2 to 3 (two workers + top_level_task); later phases use 2 */
+  /* Raise phase 1 count from 2 to 3 (two workers + top_level_task).
+   * ALTERATIONS ARE PERSISTENT, so this +1 also applies to phases 2 and 3,
+   * where only the two workers arrive.  A one-generation change is made by
+   * lowering again for the next generation - there is no per-generation form
+   * of alter_arrival_count. */
   VERIFY_REALM(realm_barrier_alter_arrival_count(runtime, b, 1, &b_alt));
   VERIFY(b_alt.timestamp != 0ULL);
+
+  /* Phases 2+ go back to expecting 2: cancel the extra arrival that
+   * top_level_task makes at phase 1 only. */
+  {
+    realm_barrier_t b_p2 = REALM_NO_BARRIER, b_p2_lowered = REALM_NO_BARRIER;
+    VERIFY_REALM(realm_barrier_advance(runtime, b_alt, &b_p2));
+    VERIFY_REALM(realm_barrier_alter_arrival_count(runtime, b_p2, -1, &b_p2_lowered));
+  }
 
   /* Previous phase of generation 1 is generation 0 (already triggered) */
   VERIFY_REALM(realm_barrier_get_previous_phase(runtime, b_alt, &b_prev));
@@ -143,7 +155,7 @@ static void REALM_FNPTR top_level_task(const void *args, size_t arglen,
   VERIFY_REALM(realm_event_wait(runtime, merged, REALM_WAIT_INFINITE, &poisoned));
   VERIFY(poisoned == 0);
 
-  VERIFY_REALM(realm_barrier_destroy(runtime, b));
+  VERIFY_REALM(realm_barrier_destroy(runtime, b, NULL));
 }
 
 int main(int argc, char **argv)

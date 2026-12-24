@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -286,7 +286,11 @@ void top_level_task(const void *args, size_t arglen, const void *userdata, size_
   printf("merged event ID is " IDFMT " - waiting on it...\n", merged.id);
   merged.wait();
 
-  b.destroy_barrier();
+  // RULINGS.md L1: the loop above left 'b' one generation PAST the last one
+  //  used, and destroy names the last generation ARRIVED AT.  Nobody arrives
+  //  at the advanced handle, so destroying it would name a generation that
+  //  never triggers.
+  b.get_previous_phase().destroy_barrier();
 
   if(errors > 0) {
     printf("Exiting with errors.\n");

@@ -132,6 +132,49 @@ TEST_F(CBarrierTest, CreateNullBarrier)
   EXPECT_EQ(status, REALM_BARRIER_ERROR_INVALID_BARRIER);
 }
 
+// RULINGS.md C1 - THE C API RETURNS A STATUS WHERE C++ ABORTS.
+//
+// Barrier::arrive and Barrier::alter_arrival_count abort the process on a
+// generation that has already triggered.  A C caller has no stack to unwind,
+// and every other call in this binding reports failure by return value, so
+// the binding asks the same question non-fatally.  Without these tests the
+// change is invisible: the suite passes either way, because nothing else
+// calls the C binding on a dead handle.
+TEST_F(CBarrierTest, DeadHandleReturnsAStatusRatherThanAborting)
+{
+  realm_runtime_t runtime = *runtime_impl;
+  realm_barrier_t barrier = REALM_NO_BARRIER;
+  ASSERT_EQ(realm_barrier_create(runtime, 1, 0, nullptr, 0, &barrier), REALM_SUCCESS);
+
+  // one arrival triggers generation 1, so the handle now names a dead one
+  ASSERT_EQ(realm_barrier_arrive(runtime, barrier, 1, REALM_NO_EVENT, nullptr, 0),
+            REALM_SUCCESS);
+
+  realm_barrier_t out = REALM_NO_BARRIER;
+  EXPECT_EQ(realm_barrier_arrive(runtime, barrier, 1, REALM_NO_EVENT, nullptr, 0),
+            REALM_BARRIER_ERROR_INVALID_BARRIER);
+  EXPECT_EQ(realm_barrier_alter_arrival_count(runtime, barrier, 1, &out),
+            REALM_BARRIER_ERROR_INVALID_BARRIER);
+}
+
+// RULINGS.md Z1 - a zero call does nothing, ALWAYS, including on a dead
+// handle.  The model is free(nullptr).  This is the half of Z1 the C++ side
+// cannot show without aborting the test process.
+TEST_F(CBarrierTest, ZeroCallsOnADeadHandleAreNoOps)
+{
+  realm_runtime_t runtime = *runtime_impl;
+  realm_barrier_t barrier = REALM_NO_BARRIER;
+  ASSERT_EQ(realm_barrier_create(runtime, 1, 0, nullptr, 0, &barrier), REALM_SUCCESS);
+  ASSERT_EQ(realm_barrier_arrive(runtime, barrier, 1, REALM_NO_EVENT, nullptr, 0),
+            REALM_SUCCESS);
+
+  realm_barrier_t out = REALM_NO_BARRIER;
+  EXPECT_EQ(realm_barrier_arrive(runtime, barrier, 0, REALM_NO_EVENT, nullptr, 0),
+            REALM_SUCCESS);
+  EXPECT_EQ(realm_barrier_alter_arrival_count(runtime, barrier, 0, &out), REALM_SUCCESS);
+  EXPECT_EQ(out.id, barrier.id); // a zero delta returns the handle unchanged
+}
+
 TEST_F(CBarrierTest, CreateZeroExpectedArrivals)
 {
   realm_runtime_t runtime = *runtime_impl;
@@ -217,21 +260,22 @@ TEST_F(CBarrierTest, DestroyValidation)
   realm_barrier_t barrier = REALM_NO_BARRIER;
   ASSERT_REALM(realm_barrier_create(runtime, 1, 0, nullptr, 0, &barrier));
 
-  EXPECT_EQ(realm_barrier_destroy(nullptr, barrier), REALM_RUNTIME_ERROR_NOT_INITIALIZED);
-  EXPECT_EQ(realm_barrier_destroy(runtime, REALM_NO_BARRIER),
+  EXPECT_EQ(realm_barrier_destroy(nullptr, barrier, NULL),
+            REALM_RUNTIME_ERROR_NOT_INITIALIZED);
+  EXPECT_EQ(realm_barrier_destroy(runtime, REALM_NO_BARRIER, NULL),
             REALM_BARRIER_ERROR_INVALID_BARRIER);
 
   realm_user_event_t user_event = REALM_NO_USER_EVENT;
   ASSERT_REALM(realm_user_event_create(runtime, &user_event));
   realm_barrier_t not_a_barrier{user_event, 0ULL};
-  EXPECT_EQ(realm_barrier_destroy(runtime, not_a_barrier),
+  EXPECT_EQ(realm_barrier_destroy(runtime, not_a_barrier, NULL),
             REALM_BARRIER_ERROR_INVALID_BARRIER);
 
   realm_barrier_t bad_node{ID::make_barrier(5, 0, 1).id, 0ULL};
-  EXPECT_EQ(realm_barrier_destroy(runtime, bad_node),
+  EXPECT_EQ(realm_barrier_destroy(runtime, bad_node, NULL),
             REALM_BARRIER_ERROR_INVALID_BARRIER);
 
-  EXPECT_EQ(realm_barrier_destroy(runtime, barrier), REALM_SUCCESS);
+  EXPECT_EQ(realm_barrier_destroy(runtime, barrier, NULL), REALM_SUCCESS);
 }
 
 // --- realm_barrier_advance ---
@@ -306,9 +350,12 @@ TEST_F(CBarrierTest, GetPreviousPhaseValidationAndSemantics)
   EXPECT_EQ(prev.timestamp, 0ULL);
 
   // Previous phase from gen 1 returns gen 0 (already triggered)
+  // The phase before the FIRST one does not exist: NO_BARRIER, not a handle
+  //  naming generation 0.  It still reads as already-triggered, so it remains
+  //  usable as a precondition.
   realm_barrier_t b0 = REALM_NO_BARRIER;
   ASSERT_REALM(realm_barrier_get_previous_phase(runtime, b1, &b0));
-  EXPECT_EQ(ID(b0.id).barrier_generation(), 0U);
+  EXPECT_EQ(b0.id, REALM_NO_EVENT);
   EXPECT_EQ(b0.timestamp, 0ULL);
 
   int has_triggered = 0;
@@ -317,11 +364,15 @@ TEST_F(CBarrierTest, GetPreviousPhaseValidationAndSemantics)
   EXPECT_EQ(has_triggered, 1);
   EXPECT_EQ(poisoned, 0);
 
-  // Previous phase from gen 0 stays clamped at gen 0
+  // AND THERE IS NOTHING BEFORE THAT EITHER.  b0 is NO_BARRIER, so asking for
+  //  ITS previous phase is asking about a barrier that does not exist - the
+  //  same invalid-barrier error this test already expects above for
+  //  REALM_NO_BARRIER.  This block used to walk back from a clamped
+  //  generation-0 handle, a case that no longer exists now that the first
+  //  phase reports NO_BARRIER instead of clamping.
   realm_barrier_t b0_again = REALM_NO_BARRIER;
-  ASSERT_REALM(realm_barrier_get_previous_phase(runtime, b0, &b0_again));
-  EXPECT_EQ(b0_again.id, b0.id);
-  EXPECT_EQ(b0_again.timestamp, 0ULL);
+  EXPECT_EQ(realm_barrier_get_previous_phase(runtime, b0, &b0_again),
+            REALM_BARRIER_ERROR_INVALID_BARRIER);
 
   // Trigger gens 1 and 2 so BarrierImpl releases its Generation tracker
   ASSERT_REALM(realm_barrier_arrive(runtime, b1, 2, REALM_NO_EVENT, nullptr, 0));
@@ -353,10 +404,10 @@ TEST_F(CBarrierTest, AlterArrivalCountValidation)
   ASSERT_REALM(realm_barrier_get_previous_phase(runtime, b, &b0));
   EXPECT_EQ(realm_barrier_alter_arrival_count(runtime, b0, 1, &out),
             REALM_BARRIER_ERROR_INVALID_BARRIER);
-  // Delta 0 is a no-op returning handle unchanged
-  EXPECT_EQ(realm_barrier_alter_arrival_count(runtime, b0, 0, &out), REALM_SUCCESS);
-  EXPECT_EQ(out.id, b0.id);
-  EXPECT_EQ(out.timestamp, b0.timestamp);
+  // b0 is NO_BARRIER now, and altering a barrier that does not exist is an
+  //  error whatever the delta - a delta of 0 is still a call naming nothing.
+  EXPECT_EQ(realm_barrier_alter_arrival_count(runtime, b0, 0, &out),
+            REALM_BARRIER_ERROR_INVALID_BARRIER);
 }
 
 TEST_F(CBarrierTest, AlterArrivalCountRaiseAndLower)
@@ -388,11 +439,15 @@ TEST_F(CBarrierTest, AlterArrivalCountRaiseAndLower)
   ASSERT_REALM(realm_event_has_triggered(runtime, b1.id, &triggered, nullptr));
   EXPECT_EQ(triggered, 1);
 
-  // Gen 2 still expects the base arrival count of 2
+  // GEN 2 STILL EXPECTS 4: ALTERATIONS ARE PERSISTENT.  The +2 at gen 1
+  //  applies to gen 1 and every generation after it, so the base count does
+  //  not come back on its own; a caller wanting a one-generation change has
+  //  to lower it again.  The advanced handle carries no timestamp, because a
+  //  timestamp belongs to the generation its alteration named.
   realm_barrier_t b2 = REALM_NO_BARRIER;
   ASSERT_REALM(realm_barrier_advance(runtime, b1_raised, &b2));
   EXPECT_EQ(b2.timestamp, 0ULL);
-  ASSERT_REALM(realm_barrier_arrive(runtime, b2, 1, REALM_NO_EVENT, nullptr, 0));
+  ASSERT_REALM(realm_barrier_arrive(runtime, b2, 3, REALM_NO_EVENT, nullptr, 0));
   ASSERT_REALM(realm_event_has_triggered(runtime, b2.id, &triggered, nullptr));
   EXPECT_EQ(triggered, 0);
   ASSERT_REALM(realm_barrier_arrive(runtime, b2, 1, REALM_NO_EVENT, nullptr, 0));
@@ -422,7 +477,15 @@ TEST_F(CBarrierTest, AlterArrivalCountRaiseAndLower)
   ASSERT_REALM(
       realm_barrier_alter_arrival_count(runtime, b_chain_raised, -1, &b_chain_final));
   EXPECT_EQ(b_chain_final.id, b_chain.id);
-  EXPECT_EQ(b_chain_final.timestamp, b_chain_raised.timestamp);
+  // A DECREMENT IS AN ALTERATION AND OPENS ITS OWN BRANCH, so it returns a
+  //  NEW timestamp rather than the one it was chained onto.  The returned
+  //  handle is what a further decrement for this generation must be made on -
+  //  that chain is what makes the owner apply them in issue order.  This
+  //  previously expected the timestamp to come back unchanged, which was true
+  //  only of the old C binding: it returned the input handle untouched for a
+  //  negative delta because it never performed an alteration at all.
+  EXPECT_NE(b_chain_final.timestamp, 0ULL);
+  EXPECT_NE(b_chain_final.timestamp, b_chain_raised.timestamp);
 
   ASSERT_REALM(
       realm_barrier_arrive(runtime, b_chain_final, 2, REALM_NO_EVENT, nullptr, 0));

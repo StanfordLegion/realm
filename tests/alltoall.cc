@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -306,8 +306,10 @@ int main(int argc, char **argv)
                      remote_procs);
 
   if(rank == 0) {
-    hookup_barrier.destroy_barrier();
-    execution_barrier.destroy_barrier();
+    // RULINGS.md L1: both handles were advanced past the last generation
+    //  used, so destroy the one before.
+    hookup_barrier.get_previous_phase().destroy_barrier();
+    execution_barrier.get_previous_phase().destroy_barrier();
   }
 
   // request shutdown once the last task is complete

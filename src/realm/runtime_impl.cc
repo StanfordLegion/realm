@@ -793,7 +793,8 @@ namespace Realm {
         .add_option_int("-ll:util_bgwork", util_bgwork_timeslice)
         .add_option_int("-ll:ext_sysmem", use_ext_sysmem)
         .add_option_bool("-ll:report_sparsity_leaks", report_sparsity_leaks)
-        .add_option_int("-ll:barrier_radix", barrier_broadcast_radix);
+        .add_option_int("-ll:barrier_radix", barrier_broadcast_radix)
+        .add_option_int("-ll:barrier_plan_radix", barrier_plan_radix);
 
     // config for RuntimeImpl
     // This dummy network list is actually handled in network_init()
@@ -924,6 +925,8 @@ namespace Realm {
             "report_sparsity_leaks"),
         ModuleConfig::property<&CoreModuleConfig::barrier_broadcast_radix>(
             "barrier_broadcast_radix"),
+        ModuleConfig::property<&CoreModuleConfig::barrier_plan_radix>(
+            "barrier_plan_radix"),
         ModuleConfig::property<&CoreModuleConfig::disk_mem_size>("diskmem"),
         ModuleConfig::property<&CoreModuleConfig::dma_multi_field>("dma_multi_field"),
         ModuleConfig::property<&CoreModuleConfig::concurrent_io_threads>(
@@ -2911,22 +2914,18 @@ namespace Realm {
     // if we're the master, we need to notify everyone else first
     NodeID shutdown_master_node = 0;
     if((Network::my_node_id == shutdown_master_node) && (Network::max_node_id > 0)) {
-      // every node except us - one run (or two, if the master is ever moved off node
-      //  0), so the encoder can name the whole machine in a handful of bytes no matter
-      //  how large it is (ALL_EXCEPT in practice, RANGES for the slices)
-      MulticastTargetSet targets;
-      if(Network::my_node_id > 0)
-        targets.add_range(0, Network::my_node_id - 1);
-      if(Network::my_node_id < Network::max_node_id)
-        targets.add_range(Network::my_node_id + 1, Network::max_node_id);
+      NodeSet targets;
+      for(NodeID i = 0; i <= Network::max_node_id; i++)
+        if(i != Network::my_node_id)
+          targets.add(i);
 
-      // Multicast (rather than one message per node) so that the master's fan-out is
-      //  bounded by the radix.  Relays forward before delivering shutdown locally,
-      //  which is exactly why plan section 7.3 requires forward-before-deliver: a node
-      //  that shut itself down first would strand its entire subtree.
+      // MERGE: this branch removed the ActiveMessage(NodeSet) constructor,
+      //  which fanned out one message per target at the source, in favour of
+      //  the bounded-radix multicast tree (plan section 7.6).  main's shutdown
+      //  broadcast still used the old form; converted to the replacement.
       RuntimeShutdownMessage msg{};
       msg.result_code = shutdown_result_code;
-      multicast_message(targets, msg);
+      multicast_message(MulticastTargetSet(targets), msg);
     }
 
     {

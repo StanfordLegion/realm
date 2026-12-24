@@ -1101,7 +1101,8 @@ realm_status_t realm_barrier_create(realm_runtime_t runtime, unsigned expected_a
   return REALM_SUCCESS;
 }
 
-realm_status_t realm_barrier_destroy(realm_runtime_t runtime, realm_barrier_t barrier)
+realm_status_t realm_barrier_destroy(realm_runtime_t runtime, realm_barrier_t barrier,
+                                     realm_event_t *event)
 {
   Realm::RuntimeImpl *runtime_impl = nullptr;
   realm_status_t status = check_runtime_validity_and_assign(runtime, runtime_impl);
@@ -1120,7 +1121,10 @@ realm_status_t realm_barrier_destroy(realm_runtime_t runtime, realm_barrier_t ba
   Realm::Barrier b_cxx;
   b_cxx.id = barrier.id;
   b_cxx.timestamp = barrier.timestamp;
-  b_cxx.destroy_barrier();
+  const Realm::Event done = b_cxx.destroy_barrier();
+  if(event != nullptr) {
+    *event = done;
+  }
   return REALM_SUCCESS;
 }
 
@@ -1204,20 +1208,44 @@ realm_status_t realm_barrier_alter_arrival_count(realm_runtime_t runtime,
     return REALM_BARRIER_ERROR_INVALID_BARRIER;
   }
 
-  if(delta > 0) {
-    Realm::Barrier::timestamp_t ts =
-        Realm::BarrierImpl::barrier_adjustment_timestamp.fetch_add(1);
-    impl->adjust_arrival(gen, delta, ts, Realm::Event::NO_EVENT,
-                         Realm::Network::my_node_id, false /*!forwarded*/, nullptr, 0,
-                         Realm::TimeLimit::responsive());
-    new_barrier->id = barrier.id;
-    new_barrier->timestamp = ts;
-  } else {
-    impl->adjust_arrival(gen, delta, barrier.timestamp, Realm::Event::NO_EVENT,
-                         Realm::Network::my_node_id, false /*!forwarded*/, nullptr, 0,
-                         Realm::TimeLimit::responsive());
-    *new_barrier = barrier;
+  // RULINGS.md C1 - THE C API RETURNS A STATUS WHERE C++ ABORTS, deliberately.
+  //  Barrier::alter_arrival_count calls reject_dead_barrier_use_locked, which
+  //  aborts the process on a generation that has already triggered.  A C
+  //  caller has no stack to unwind, and every other call in this binding
+  //  reports failure by return value, so aborting here would be the odd one
+  //  out.  The same question is asked non-fatally instead.
+  //
+  //  It is asked AFTER the delta == 0 early return above, because a zero
+  //  delta is a no-op on any handle, dead or alive (RULINGS.md Z1).
+  if(gen <= impl->generation.load_acquire()) {
+    return REALM_BARRIER_ERROR_INVALID_BARRIER;
   }
+
+  // DELEGATE TO THE C++ ENTRY POINT.  This used to reimplement alteration by
+  //  minting a timestamp by hand and calling adjust_arrival(), which is the
+  //  ARRIVAL path, and the two are not interchangeable:
+  //
+  //   - a NEGATIVE delta became an ordinary arrival.  It never reached
+  //     'alter_steps', so it consumed one expected arrival instead of lowering
+  //     the count, and the lowering silently did not happen.  Measured on
+  //     c_barrier_c: after a +1 at generation 1 and a -1 at generation 2, the
+  //     count stayed 3 at every generation and generation 3 hung.
+  //   - a POSITIVE delta skipped the per-node chain ('prev_ts'), the ancestor
+  //     handle, the arrival floor and the rule 8/9 checks, all of which live
+  //     in BarrierImpl::alter_arrival_count and none of which adjust_arrival
+  //     performs.
+  //
+  //  Barrier::alter_arrival_count does all of it and returns the handle
+  //  carrying the new timestamp, so there is nothing for this binding to
+  //  reproduce.
+  (void)impl;
+  (void)gen;
+  Realm::Barrier b;
+  b.id = barrier.id;
+  b.timestamp = barrier.timestamp;
+  const Realm::Barrier altered = b.alter_arrival_count(delta);
+  new_barrier->id = altered.id;
+  new_barrier->timestamp = altered.timestamp;
   return REALM_SUCCESS;
 }
 
@@ -1259,6 +1287,14 @@ realm_status_t realm_barrier_arrive(realm_runtime_t runtime, realm_barrier_t bar
     return REALM_SUCCESS;
   }
 
+  // RULINGS.md C1 - a status, not an abort, on a dead handle; and asked AFTER
+  //  the count == 0 early return, because a zero count is a no-op on any
+  //  handle (RULINGS.md Z1).  The C++ path reaches a bare assert here rather
+  //  than the named fatal, which is worse again for a C caller.
+  if(gen <= impl->generation.load_acquire()) {
+    return REALM_BARRIER_ERROR_INVALID_BARRIER;
+  }
+
   const unsigned max_delta = static_cast<unsigned>(std::numeric_limits<int>::max());
   if(reduce_value_size > 0 && count > max_delta) {
     return REALM_BARRIER_ERROR_INVALID_ARRIVAL_COUNT;
@@ -1271,15 +1307,13 @@ realm_status_t realm_barrier_arrive(realm_runtime_t runtime, realm_barrier_t bar
 
   while(count > max_delta) {
     impl->adjust_arrival(gen, -std::numeric_limits<int>::max(), barrier.timestamp,
-                         Realm::Event(wait_on), Realm::Network::my_node_id,
-                         false /*!forwarded*/, nullptr, 0,
+                         Realm::Event(wait_on), Realm::Network::my_node_id, nullptr, 0,
                          Realm::TimeLimit::responsive());
     count -= max_delta;
   }
   impl->adjust_arrival(gen, -static_cast<int>(count), barrier.timestamp,
-                       Realm::Event(wait_on), Realm::Network::my_node_id,
-                       false /*!forwarded*/, reduce_value, reduce_value_size,
-                       Realm::TimeLimit::responsive());
+                       Realm::Event(wait_on), Realm::Network::my_node_id, reduce_value,
+                       reduce_value_size, Realm::TimeLimit::responsive());
   return REALM_SUCCESS;
 }
 
