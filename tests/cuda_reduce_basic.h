@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -19,6 +19,12 @@
 #define CUDA_REDUCE_BASIC_H
 
 #include <cstdint>
+#if defined(_MSC_VER)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN 1
+#endif
+#include <windows.h>
+#endif
 
 // Same-type integer add reduction: LHS == RHS == uint32_t.
 // sizeof_lhs == sizeof_rhs satisfies the fast-path condition in progress_xd,
@@ -38,6 +44,8 @@ public:
     } else {
 #if defined(__CUDA_ARCH__) || defined(__HIP_DEVICE_COMPILE__)
       atomicAdd(&lhs, rhs);
+#elif defined(_MSC_VER)
+      InterlockedAdd((volatile LONG *)&lhs, (LONG)rhs);
 #else
       __atomic_add_fetch(&lhs, rhs, __ATOMIC_SEQ_CST);
 #endif
@@ -52,6 +60,8 @@ public:
     } else {
 #if defined(__CUDA_ARCH__) || defined(__HIP_DEVICE_COMPILE__)
       atomicAdd(&rhs1, rhs2);
+#elif defined(_MSC_VER)
+      InterlockedAdd((volatile LONG *)&rhs1, (LONG)rhs2);
 #else
       __atomic_add_fetch(&rhs1, rhs2, __ATOMIC_SEQ_CST);
 #endif

@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -130,12 +130,12 @@ namespace Realm {
   void init_nvtx_thread(const char *thread_name)
   {
 #ifdef REALM_ON_WINDOWS
-    nvtxNameOsThread(GetCurrentThreadId(), thread_name)
+    nvtxNameOsThread(GetCurrentThreadId(), thread_name);
 #else
     nvtxNameOsThread(pthread_self(), thread_name);
 #endif
 
-        nvtx_categories = new std::map<std::string, NvtxCategory *>();
+    nvtx_categories = new std::map<std::string, NvtxCategory *>();
     nvtx_categories->clear();
 
     if(enabled_nvtx_modules.size() == 1 and enabled_nvtx_modules[0] == "all") {

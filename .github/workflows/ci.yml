@@ -56,6 +56,23 @@ jobs:
               sanitizer: 'NONE'
             }
           - {
+              os: windows-latest,
+              build: Release,
+              cc: "cl", cxx: "cl",
+              ccache: '',
+              generator: Ninja,
+              msvc_toolset: '14.44',
+              shared_lib: 'OFF',
+              cuda: '13.3.1',
+              cuda_archs: '75',
+              openmp: 'OFF',
+              ucx: 'OFF',
+              gasnet: 'OFF',
+              python: 'OFF',
+              kokkos: 'OFF',
+              sanitizer: 'NONE'
+            }
+          - {
               os: macos-latest,
               build: Release,
               cc: "clang", cxx: "clang++",
@@ -275,7 +292,10 @@ jobs:
         if: ${{ matrix.config.cuda != '' }}
         with:
           cuda: ${{ matrix.config.cuda }}
-          sub-packages: '["nvcc", "cudart-dev", "cupti-dev", "nvtx", "nvml-dev"]'
+          sub-packages: >-
+            ${{ runner.os == 'Windows'
+            && '["nvcc", "crt", "nvvm", "cudart", "cupti", "nvtx", "nvml_dev"]'
+            || '["nvcc", "cudart-dev", "cupti-dev", "nvtx", "nvml-dev"]' }}
           method: 'network'
 
       - uses: actions/cache@v4.2.2
@@ -299,6 +319,7 @@ jobs:
 
       - uses: hendrikmuhs/ccache-action@v1.2
         name: Restore ccache Cache
+        if: ${{ matrix.config.ccache != '' }}
         with:
           variant: ${{ matrix.config.ccache }}
           append-timestamp: true
@@ -313,6 +334,24 @@ jobs:
       - uses: microsoft/setup-msbuild@v2
         name: Setup Windows Build Environment
         if: ${{ matrix.config.os == 'windows-latest' }}
+
+      # Read vcvars64.bat and export MSVC environment for Ninja
+      - name: Setup MSVC Developer Environment
+        if: ${{ runner.os == 'Windows' && matrix.config.generator == 'Ninja' }}
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'No Visual Studio installation with the x64 MSVC tools' }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          $toolset = '${{ matrix.config.msvc_toolset }}'
+          $opt = if ($toolset) { "-vcvars_ver=$toolset" } else { '' }
+          $vars = cmd /c "`"$vcvars`" $opt >nul && set"
+          if ($LASTEXITCODE -ne 0) { throw "vcvars64.bat $opt failed" }
+          $vars | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$' -and [Environment]::GetEnvironmentVariable($matches[1]) -ne $matches[2]) {
+              "$($matches[1])=$($matches[2])" >> $env:GITHUB_ENV
+            }
+          }
 
       - uses: lukka/get-cmake@latest
 
@@ -344,6 +383,7 @@ jobs:
       - name: Check for GPU
         if: ${{ matrix.config.cuda != '' }}
         id: check_gpu
+        shell: bash
         run: |
           set +e
           which nvidia-smi && (nvidia-smi -L | grep 'GPU 0')
@@ -352,6 +392,7 @@ jobs:
       - name: Configure
         run:
           cmake -S . -B build
+                ${{ matrix.config.generator && format('-G {0}', matrix.config.generator) || '' }}
                 -DCMAKE_C_COMPILER=${{ matrix.config.cc }}
                 -DCMAKE_CXX_COMPILER=${{ matrix.config.cxx }}
                 -DCMAKE_C_COMPILER_LAUNCHER=${{ matrix.config.ccache }}
@@ -366,6 +407,7 @@ jobs:
                 -DREALM_ENABLE_CUDA=${{ matrix.config.cuda != '' && 'ON' || 'OFF' }}
                 ${{ steps.check_gpu.outputs.no_gpu == '1' && '-DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST' || '' }}
                 -DREALM_MIN_CUDA_ARCH=$REALM_MIN_CUDA_ARCH
+                ${{ matrix.config.cuda_archs && format('-DCMAKE_CUDA_ARCHITECTURES={0}', matrix.config.cuda_archs) || '' }}
                 -DREALM_ENABLE_KOKKOS=${{ matrix.config.kokkos }}
                 -DKokkos_ROOT=kokkos/install
                 -DGASNET_CONDUIT=mpi

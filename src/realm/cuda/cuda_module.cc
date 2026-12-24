@@ -42,6 +42,13 @@
 #include "realm/mutex.h"
 #include "realm/utils.h"
 
+#ifdef REALM_ON_WINDOWS
+#include <sddl.h>
+#include <winternl.h>
+
+#pragma comment(lib, "advapi32.lib")
+#endif
+
 #ifdef REALM_USE_VALGRIND_ANNOTATIONS
 #include <valgrind/memcheck.h>
 #endif
@@ -1843,7 +1850,7 @@ namespace Realm {
       {
         AutoGPUContext agc(gpu);
         CHECK_CU(CUDA_DRIVER_FNPTR(cuMemcpyDtoH)(
-            dst, reinterpret_cast<CUdeviceptr>(base + offset), size));
+            dst, static_cast<CUdeviceptr>(base + offset), size));
       }
     }
 
@@ -1852,8 +1859,8 @@ namespace Realm {
       // use a blocking copy - host memory probably isn't pinned anyway
       {
         AutoGPUContext agc(gpu);
-        CHECK_CU(CUDA_DRIVER_FNPTR(cuMemcpyHtoD)(
-            reinterpret_cast<CUdeviceptr>(base + offset), src, size));
+        CHECK_CU(CUDA_DRIVER_FNPTR(cuMemcpyHtoD)(static_cast<CUdeviceptr>(base + offset),
+                                                 src, size));
       }
     }
 
@@ -3016,9 +3023,9 @@ namespace Realm {
 #undef DRIVER_GET_FNPTR
 #else
 #define DRIVER_GET_FNPTR(name, ver) name##_fnptr = &name;
-        // Only enumerate the driver apis for the base toolkit version, extra features
-        // cannot be enumerated
-        CUDA_DRIVER_APIS_BASE(DRIVER_GET_FNPTR);
+        // libcuda is linked directly, so every entry point in the list is
+        // available. (Not reached in practice: &cuGetProcAddress is never null.)
+        CUDA_DRIVER_APIS(DRIVER_GET_FNPTR);
 #undef DRIVER_GET_FNPTR
 #endif /* REALM_USE_LIBDL */
       }
@@ -3379,7 +3386,11 @@ namespace Realm {
       static const size_t BUFFER_SIZE = 32ULL * 1024ULL * sizeof(uint8_t);
       static const size_t ALIGNMENT = 128;
       *size = BUFFER_SIZE;
+#ifdef REALM_ON_WINDOWS
+      *buffer = reinterpret_cast<uint8_t *>(_aligned_malloc(BUFFER_SIZE, ALIGNMENT));
+#else
       *buffer = reinterpret_cast<uint8_t *>(aligned_alloc(ALIGNMENT, BUFFER_SIZE));
+#endif
       *max_num_records = 0;
     }
 
@@ -3403,7 +3414,11 @@ namespace Realm {
         }
       }
       // TODO(cperry): append buffer to free list for reuse?
+#ifdef REALM_ON_WINDOWS
+      _aligned_free(buffer);
+#else
       free(buffer);
+#endif
     }
 
     // Quick callback for cupti for timeline correlation
@@ -4251,10 +4266,16 @@ namespace Realm {
         enumerate_ipc_entries(entries, n.ib_memories);
 
         size_t datalen = entries.size() * sizeof(entries[0]);
+#if !defined(REALM_ON_WINDOWS)
+        // the entries follow the sender's hostname
+        const size_t hostname_len = HOST_NAME_MAX;
+#else
+        const size_t hostname_len = 0;
+#endif
         ActiveMessage<CudaIpcImportRequest> amsg(
             ipc_peers,
             ActiveMessage<CudaIpcImportRequest>::recommended_max_payload(
-                ipc_peers, entries.data(), HOST_NAME_MAX + datalen, 1, datalen, true));
+                ipc_peers, entries.data(), hostname_len + datalen, 1, datalen, true));
 #if !defined(REALM_ON_WINDOWS)
         amsg->hostid = gethostid();
         char hostname[HOST_NAME_MAX] = {};
@@ -4754,7 +4775,7 @@ namespace Realm {
 
     /*static*/ void *GPUAllocation::get_win32_shared_attributes(void)
     {
-#if defined(REALM_IS_WINDOWS)
+#if defined(REALM_ON_WINDOWS)
       // If we require a win32 handle type, then set the security descriptor
       static OBJECT_ATTRIBUTES objAttributes;
       static bool objAttributesConfigured = false;
@@ -5010,10 +5031,11 @@ namespace Realm {
       CUmemGenericAllocationHandle cuda_hdl;
       CUmemAllocationProp mem_prop{};
       bool map_host = false;
-      void *casted_handle = reinterpret_cast<void *>(static_cast<uintptr_t>(hdl));
 #if defined(REALM_ON_WINDOWS)
+      void *casted_handle = hdl;
       CUmemAllocationHandleType handle_type = CU_MEM_HANDLE_TYPE_WIN32;
 #else
+      void *casted_handle = reinterpret_cast<void *>(static_cast<uintptr_t>(hdl));
       CUmemAllocationHandleType handle_type = CU_MEM_HANDLE_TYPE_POSIX_FILE_DESCRIPTOR;
 #endif
 
