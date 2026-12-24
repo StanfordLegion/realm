@@ -60,9 +60,35 @@ deliberately stronger than any routing detail.
 never trigger before every arrival is in, and it must never hang. How long it
 takes to recover does not matter.
 
-**P4. Recovery is bounded by a small integer number of generations.** (Q8-06.)
-A pattern that settles must be back on the fast path within three or four
-generations. "Eventually" is not good enough, and "never again" is a defect.
+**P4. Recovery takes a SMALL INTEGER number of repetitions, and that integer
+is a standing target to minimise.** (Q8-06, refined 2026-12-24.) Call it N:
+the number of times a pattern must repeat before the barrier is on the fast
+path for it. "Eventually" is not good enough and "never again" is a defect,
+but **no specific value of N is prescribed, deliberately.**
+
+The maintainer's words: N must be a small integer, N > 2 is acceptable today
+(it "could be two if you come with a super efficient implementation"), and
+somewhere around 8 is where it would start to be a problem. No tighter number
+is fixed because the right one cannot be chosen in advance of the
+implementation, and fixing it early would foreclose optimisations.
+
+**So N is not a boundary that puts patterns out of scope - it is a figure of
+merit.** Two consequences follow, and the second is easy to get backwards:
+
+  - A pattern that repeats indefinitely is ALWAYS owed the fast path. N
+    governs how soon, never whether.
+  - A cycle whose runs are SHORTER than the current N - A,A,B,B,A,A,B,B with
+    runs of two - is slow today only AS A CONSEQUENCE of N, not because it is
+    excluded. Reducing N makes more such patterns fast. Do not record it as a
+    carve-out; record it as a measurement of N.
+
+**What IS carved out is narrower than it looks: a pattern that never repeats
+at all** - A,B,A,B with runs of one - has nothing to be fast about, and may be
+slow for ever. That is the whole of the exemption.
+
+Anyone changing this code should know the current N and should not increase
+it. It is a measurable quantity, not a matter of opinion: see the recovery
+measurement in the review response.
 
 **P5. NO EVENT MAY PERMANENTLY REMOVE A PROCESS FROM THE FAST PATH.**
 (Q8-06.) In particular, none of the following may do so once the pattern has
@@ -79,8 +105,9 @@ settled:
   entitled to the fast path by generation 4 or so, exactly as if it had never
   altered.
 
-**What follows, and is NOT a defect:** an A-B-A-B alternation that never
-settles may be slow for ever. A single changed generation may cost extra
+**What follows, and is NOT a defect:** a pattern that NEVER REPEATS - A,B,A,B
+with runs of one - may be slow for ever, because there is nothing for the
+implementation to recognise. A single changed generation may cost extra
 messages. A pattern that changes every generation has no fast path to be
 owed.
 

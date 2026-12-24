@@ -2572,6 +2572,84 @@ static void run_zerohang(void)
   exit(5);
 }
 
+// recovery (RULINGS.md P4) - HOW MANY REPETITIONS IS N?
+//
+// P4 says a settled pattern must reach the fast path after a SMALL INTEGER
+// number of repetitions, and that the integer is a standing target to
+// minimise rather than a prescribed threshold.  That makes N a measurable
+// property of the implementation, and nothing measured it.
+//
+// A steady pattern runs until it has long settled; then ONE arrival moves
+// between two ranks and the new pattern repeats for the rest of the run.  The
+// probe records the flush count after every generation and reports how many
+// generations past the switch the last flush occurred - that span IS N.
+//
+// It prints N rather than asserting a bound, because P4 deliberately fixes no
+// value.  What it does assert is that recovery HAPPENS: a run that is still
+// flushing at the end has not settled at all, which is a defect under P1
+// whatever N turns out to be.
+static void run_recovery(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 40;
+  const int settle = G / 2;  // the switch happens here, long after plan 1
+  const int from = 1, to = 2; // one arrival moves from rank 1 to rank 2
+  Barrier b = Barrier::create_barrier(N);
+  std::vector<unsigned long long> flush_at(G + 1, 0);
+
+  std::vector<Event> prev(N, Event::NO_EVENT);
+  for(int g = 1; g <= G; g++) {
+    const bool shifted = (g >= settle);
+    at_gen(b, g).arrive(1); // the owner inline
+    for(int r = 1; r < N; r++) {
+      int cnt = 1;
+      if(shifted && (r == from)) {
+        cnt = 0;
+      } else if(shifted && (r == to)) {
+        cnt = 2;
+      }
+      if(cnt > 0) {
+        GcArgs a{at_gen(b, g), cnt, 1};
+        prev[r] = cpu(r).spawn(GC_WAITARR, &a, sizeof(a), prev[r]);
+      }
+    }
+    if(!watch(at_gen(b, g), "recovery", 60)) {
+      printf("recovery: FAIL - stalled at generation %d\n", g);
+      fflush(stdout);
+      exit(3);
+    }
+    flush_at[g] = snap(b).flush;
+  }
+  Event::merge_events(prev).wait();
+
+  // the last generation at or after the switch that still flushed
+  int last_flush = 0;
+  for(int g = settle; g <= G; g++) {
+    if(flush_at[g] > flush_at[g - 1]) {
+      last_flush = g;
+    }
+  }
+  printf("recovery: N=%d gens=%d switch_at=%d last_flush_at=%d => N_repetitions=%d\n",
+         N, G, settle, last_flush, (last_flush == 0) ? 0 : (last_flush - settle + 1));
+  fflush(stdout);
+
+  // RECOVERY MUST HAPPEN.  No bound is asserted - P4 fixes no value - but a
+  //  run still flushing at the end never settled, which P1 forbids whatever N
+  //  is.  The last quarter is the quiet window.
+  const int quiet_from = G - (G / 4);
+  if(last_flush > quiet_from) {
+    printf("recovery: FAIL - still flushing at generation %d of %d, so the pattern"
+           " never settled; P1 is violated regardless of what N is\n",
+           last_flush, G);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("recovery: PASS - settled %d repetition(s) after the switch, quiet from"
+         " generation %d\n", (last_flush == 0) ? 0 : (last_flush - settle + 1),
+         last_flush + 1);
+  fflush(stdout);
+}
+
 // relocall - WHAT RELOCATION STILL COSTS, measured rather than argued.
 //
 // Every rank's arrival is deferred on an event hosted BY THE OWNER, so every
@@ -4012,6 +4090,8 @@ static const ModeInfo MODES[] = {
     {"unheldalter", 3, false, "R5-11 an unheld raising alteration is reported"},
     {"remoteprecond", 6, false, "R5-10c a remote-precondition pattern keeps the tree"},
     {"zerohang", 1, true, "R8-06 rule 9 on a future generation nobody ever touches"},
+    {"recovery", 4, false,
+     "P4 measures N: how many repetitions until a settled pattern is fast"},
     {"relocall", 4, false,
      "measures what relocation costs when every rank defers on the owner"},
     {"farfut", 4, false,
@@ -4096,6 +4176,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_unheldalter();
   } else if(mode == "zerohang") {
     run_zerohang();
+  } else if(mode == "recovery") {
+    run_recovery();
   } else if(mode == "relocall") {
     run_relocall();
   } else if(mode == "farfut") {
