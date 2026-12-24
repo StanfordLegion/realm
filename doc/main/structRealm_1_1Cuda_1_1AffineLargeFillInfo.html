@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.12.0+62280eb4</button>
+     <button class="dropbtn">Version 26.12.0+835c479e</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -145,7 +145,7 @@ Public Types</h2></td></tr>
 <tr class="heading"><td colspan="2"><h2 id="header-pub-attribs" class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
 <tr class="memitem:aa9640f4c663c872b7f042612da113be6" id="r_aa9640f4c663c872b7f042612da113be6"><td class="memItemLeft" align="right" valign="top">Offset_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa9640f4c663c872b7f042612da113be6">extents</a> [<a class="el" href="#a8f70c17dff9ca22f71f11dfa70c77683a73be7f2fd469e48383666bf98cd2d291">DIM</a>]</td></tr>
-<tr class="memitem:a7caa763dee7b495a0562ff6155f19a98" id="r_a7caa763dee7b495a0562ff6155f19a98"><td class="memItemLeft" align="right" valign="top">Offset_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7caa763dee7b495a0562ff6155f19a98">strides</a> [<a class="el" href="#a8f70c17dff9ca22f71f11dfa70c77683a73be7f2fd469e48383666bf98cd2d291">DIM</a> - 1]</td></tr>
+<tr class="memitem:a196d60a8abb08c4d0d893bef9aff76eb" id="r_a196d60a8abb08c4d0d893bef9aff76eb"><td class="memItemLeft" align="right" valign="top">Offset_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a196d60a8abb08c4d0d893bef9aff76eb">strides</a> [(<a class="el" href="#a8f70c17dff9ca22f71f11dfa70c77683a73be7f2fd469e48383666bf98cd2d291">DIM</a> &gt; 1) ?(<a class="el" href="#a8f70c17dff9ca22f71f11dfa70c77683a73be7f2fd469e48383666bf98cd2d291">DIM</a> - 1) :1]</td></tr>
 <tr class="memitem:a8ef220b4dfb92750d9d469bfb57fc1fc" id="r_a8ef220b4dfb92750d9d469bfb57fc1fc"><td class="memItemLeft" align="right" valign="top">Offset_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8ef220b4dfb92750d9d469bfb57fc1fc">volume</a></td></tr>
 <tr class="memitem:a9b33872c364419f321e437bfc28d077f" id="r_a9b33872c364419f321e437bfc28d077f"><td class="memItemLeft" align="right" valign="top">Offset_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9b33872c364419f321e437bfc28d077f">fill_elem_size</a></td></tr>
 <tr class="memitem:aed55ae0ccc7ad67a210f9a4625e43fb6" id="r_aed55ae0ccc7ad67a210f9a4625e43fb6"><td class="memItemLeft" align="right" valign="top">uintptr_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aed55ae0ccc7ad67a210f9a4625e43fb6">addr</a></td></tr>
@@ -219,8 +219,8 @@ template&lt;size_t N, typename Offset_t = size_t&gt; </div>
 
 </div>
 </div>
-<a id="a7caa763dee7b495a0562ff6155f19a98" name="a7caa763dee7b495a0562ff6155f19a98"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a7caa763dee7b495a0562ff6155f19a98">&#9670;&#160;</a></span>strides</h2>
+<a id="a196d60a8abb08c4d0d893bef9aff76eb" name="a196d60a8abb08c4d0d893bef9aff76eb"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a196d60a8abb08c4d0d893bef9aff76eb">&#9670;&#160;</a></span>strides</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -228,7 +228,7 @@ template&lt;size_t N, typename Offset_t = size_t&gt; </div>
 template&lt;size_t N, typename Offset_t = size_t&gt; </div>
       <table class="memname">
         <tr>
-          <td class="memname">Offset_t <a class="el" href="structRealm_1_1Cuda_1_1AffineLargeFillInfo.html">Realm::Cuda::AffineLargeFillInfo</a>&lt; N, Offset_t &gt;::strides[<a class="el" href="#a8f70c17dff9ca22f71f11dfa70c77683a73be7f2fd469e48383666bf98cd2d291">DIM</a> - 1]</td>
+          <td class="memname">Offset_t <a class="el" href="structRealm_1_1Cuda_1_1AffineLargeFillInfo.html">Realm::Cuda::AffineLargeFillInfo</a>&lt; N, Offset_t &gt;::strides[(<a class="el" href="#a8f70c17dff9ca22f71f11dfa70c77683a73be7f2fd469e48383666bf98cd2d291">DIM</a> &gt; 1) ?(<a class="el" href="#a8f70c17dff9ca22f71f11dfa70c77683a73be7f2fd469e48383666bf98cd2d291">DIM</a> - 1) :1]</td>
         </tr>
       </table>
 </div><div class="memdoc">

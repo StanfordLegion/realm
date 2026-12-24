@@ -42,7 +42,7 @@
    <!-- BEGIN version select -->
     <br />
     <div class="dropdown">
-     <button class="dropbtn">Version 26.12.0+62280eb4</button>
+     <button class="dropbtn">Version 26.12.0+835c479e</button>
      <div class="dropdown-content"></div>
     </div>
     <script type="text/javascript" src="../selectversion.js"></script>
@@ -139,7 +139,7 @@ $(function(){initNavTree('structRealm_1_1Cuda_1_1AffineFillRect.html','','struct
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-attribs" class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
-<tr class="memitem:a3208eb7932bc8109c36605069b93d4d5" id="r_a3208eb7932bc8109c36605069b93d4d5"><td class="memItemLeft" align="right" valign="top">Offset_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3208eb7932bc8109c36605069b93d4d5">strides</a> [N - 1]</td></tr>
+<tr class="memitem:a48850150424b200b076f8f9c47940643" id="r_a48850150424b200b076f8f9c47940643"><td class="memItemLeft" align="right" valign="top">Offset_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a48850150424b200b076f8f9c47940643">strides</a> [(N &gt; 1) ?(N - 1) :1]</td></tr>
 <tr class="memitem:adaf76eae9ae0ce89bc4954d8022087fc" id="r_adaf76eae9ae0ce89bc4954d8022087fc"><td class="memItemLeft" align="right" valign="top">Offset_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adaf76eae9ae0ce89bc4954d8022087fc">volume</a></td></tr>
 <tr class="memitem:af51cea74ffc23665a375499395ab11b9" id="r_af51cea74ffc23665a375499395ab11b9"><td class="memItemLeft" align="right" valign="top">Offset_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af51cea74ffc23665a375499395ab11b9">extents</a> [N]</td></tr>
 <tr class="memitem:a705f4c06a09c0abaa4ccea203627a815" id="r_a705f4c06a09c0abaa4ccea203627a815"><td class="memItemLeft" align="right" valign="top">uintptr_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a705f4c06a09c0abaa4ccea203627a815">addr</a></td></tr>
@@ -177,8 +177,8 @@ template&lt;size_t N, typename Offset_t = size_t&gt; </div>
 
 </div>
 </div>
-<a id="a3208eb7932bc8109c36605069b93d4d5" name="a3208eb7932bc8109c36605069b93d4d5"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a3208eb7932bc8109c36605069b93d4d5">&#9670;&#160;</a></span>strides</h2>
+<a id="a48850150424b200b076f8f9c47940643" name="a48850150424b200b076f8f9c47940643"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a48850150424b200b076f8f9c47940643">&#9670;&#160;</a></span>strides</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -186,7 +186,7 @@ template&lt;size_t N, typename Offset_t = size_t&gt; </div>
 template&lt;size_t N, typename Offset_t = size_t&gt; </div>
       <table class="memname">
         <tr>
-          <td class="memname">Offset_t <a class="el" href="structRealm_1_1Cuda_1_1AffineFillRect.html">Realm::Cuda::AffineFillRect</a>&lt; N, Offset_t &gt;::strides[N - 1]</td>
+          <td class="memname">Offset_t <a class="el" href="structRealm_1_1Cuda_1_1AffineFillRect.html">Realm::Cuda::AffineFillRect</a>&lt; N, Offset_t &gt;::strides[(N &gt; 1) ?(N - 1) :1]</td>
         </tr>
       </table>
 </div><div class="memdoc">
