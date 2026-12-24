@@ -2684,6 +2684,48 @@ static void run_cycleN(void)
   printf("cycleN: MEASURED - compare against the baseline above; a rate at or"
          " near 1/R means no plan was retained across the switch\n");
   fflush(stdout);
+
+  // THE JUDGEMENT.  P4 fixes no value of N, so this cannot assert one.  What
+  //  it CAN assert is that the rate falls with R at all - that N is finite -
+  //  and the bound comes from the mechanism rather than from a round number:
+  //
+  //  Each switch costs at most two deviating generations: one for the owner
+  //  to notice the pattern changed and declare a gathering, and one for the
+  //  gathering to confirm and install the plan.  A period is 2R generations
+  //  and holds two switches, so the steady-state rate is at most
+  //  (2 switches * 2 generations) / 2R = 2/R.  The bound below allows 3/R,
+  //  one generation of slack per period for scheduling jitter.
+  //
+  //  R = 1 is exempt, and it is the only exemption: with runs of one there is
+  //  no second generation in the run for the confirmation to land in, which
+  //  is exactly the 'never repeats' case P4 carves out.
+  //
+  //  Before the backoff fix this failed at every R >= 2 (0.50 at R=2 against
+  //  a 1.50 bound passes, but 0.42 at R=8 against 0.375 does not), and the
+  //  rate was FLAT - the signature of a plan pinned to one phase.
+  if(R >= 2) {
+    const double bound = 3.0 / (double)R;
+    if(per_gen > bound) {
+      printf("cycleN: FAIL - %.2f flush/gen at run length %d exceeds the %.2f"
+             " bound (3/R).  The rate is not falling with R, so the cycle is"
+             " not settling at this run length: a pattern that repeats"
+             " indefinitely is owed the fast path (RULINGS.md P2/P4), and"
+             " rebuilds/gen=%.2f against declined/gen=%.2f says whether the"
+             " plan was pinned (rebuilds ~ 0, declines > 0) or merely"
+             " re-learning\n",
+             per_gen, R, bound, reb_gen, dec_gen);
+      fflush(stdout);
+      exit(5);
+    }
+    printf("cycleN: PASS - %.2f flush/gen at run length %d is within the %.2f"
+           " bound (3/R), so the cycle settles at this run length\n",
+           per_gen, R, bound);
+    fflush(stdout);
+  } else {
+    printf("cycleN: PASS - run length 1 is the one exemption P4 allows (a"
+           " pattern that never repeats), so no bound is applied\n");
+    fflush(stdout);
+  }
 }
 
 // recovery (RULINGS.md P4) - HOW MANY REPETITIONS IS N?
