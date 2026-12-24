@@ -361,9 +361,10 @@ static CounterSnap snap(Barrier b)
   BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
   AutoLock<> lock(impl->mutex);
   const BarrierImpl::BarrierCounters &c = impl->counters;
-  return CounterSnap{c.flush_episodes,     c.plan_rebuilds,    c.plan_rebuilds_declined,
-                     c.gathering_declared, c.reports_received, c.owner_valve_flushes,
-                     c.ts_arrivals_received, c.reloc_arrivals_received};
+  return CounterSnap{c.flush_episodes,         c.plan_rebuilds,
+                     c.plan_rebuilds_declined, c.gathering_declared,
+                     c.reports_received,       c.owner_valve_flushes,
+                     c.ts_arrivals_received,   c.reloc_arrivals_received};
 }
 
 ////////////////////////////////////////////////////////////////////////
@@ -2634,18 +2635,21 @@ static void run_relocall(void)
   if(lpg > 0.5) {
     printf("relocall: FAIL - %.2f relocated arrivals/gen: deferred arrivals are being"
            " forwarded to the owner again, which costs the tree and makes the route"
-           " matter on an unchanging pattern (RULINGS.md P2)\n", lpg);
+           " matter on an unchanging pattern (RULINGS.md P2)\n",
+           lpg);
     fflush(stdout);
     exit(5);
   }
   if((rpg < 1.0) || (rpg > 3.0)) {
     printf("relocall: FAIL - %.2f reports/gen at %d ranks: deferring on an"
-           " owner-hosted event must still aggregate through the tree\n", rpg, N);
+           " owner-hosted event must still aggregate through the tree\n",
+           rpg, N);
     fflush(stdout);
     exit(5);
   }
   printf("relocall: PASS - %.2f reports/gen, %.2f relocated: an owner-hosted"
-         " precondition no longer costs the tree\n", rpg, lpg);
+         " precondition no longer costs the tree\n",
+         rpg, lpg);
   fflush(stdout);
 }
 
@@ -2730,7 +2734,8 @@ static void run_farfut(void)
     exit(5);
   }
   printf("farfut: PASS - %.2f flush/gen with a raise outstanding for generation %d"
-         " (%llu re-admission(s))\n", fpg, far_gen, gs.readmissions);
+         " (%llu re-admission(s))\n",
+         fpg, far_gen, gs.readmissions);
   fflush(stdout);
 }
 
@@ -2842,7 +2847,8 @@ static void run_allalter(void)
   if((rpg < 1.0) || (rpg > radix_cap) || (tpg > double(N - 2))) {
     printf("allalter: FAIL - %.2f reports/gen and %.2f ts/gen at %d ranks: the tree"
            " collapsed, so an alteration cost every rank the fast path"
-           " permanently, which RULINGS.md P5 forbids\n", rpg, tpg, N);
+           " permanently, which RULINGS.md P5 forbids\n",
+           rpg, tpg, N);
     fflush(stdout);
     exit(5);
   }
@@ -2884,16 +2890,15 @@ static void run_ovdec(void)
 {
   const int N = num_ranks();
   const int G = (opt_gens > 0) ? opt_gens : 30;
-  const int S = G / 2;      // the plan has long settled by here
-  const int LOW = S + 5;    // the lowered generation, far enough ahead to matter
-  const int leaf = N - 4;   // a leaf under a relay; it stops arriving at LOW
-  const int alt = N - 1;    // the rank that raises, and later lowers
+  const int S = G / 2;    // the plan has long settled by here
+  const int LOW = S + 5;  // the lowered generation, far enough ahead to matter
+  const int leaf = N - 4; // a leaf under a relay; it stops arriving at LOW
+  const int alt = N - 1;  // the rank that raises, and later lowers
 
   Barrier b = Barrier::create_barrier((unsigned)N);
   // D = 2*INT_MAX + 4, so one rank's per-generation share lands above UINT32_MAX
   // and the plan must exclude it.
-  const unsigned long long D =
-      2ULL * (unsigned long long)INT_MAX + 4ULL;
+  const unsigned long long D = 2ULL * (unsigned long long)INT_MAX + 4ULL;
   const unsigned long long expected = (unsigned long long)N + D;
 
   printf("ovdec: N=%d gens=%d expected=%llu/gen, rank 1 carries %llu, lowering gen %d\n",
@@ -2999,7 +3004,8 @@ static void run_ovdec(void)
   }
   printf("ovdec: PASS - a future decrement under a plan with an excluded rank still"
          " completes (%d generations), and the over-predict decline fired %llu"
-         " time(s)\n", G, gs.overpred);
+         " time(s)\n",
+         G, gs.overpred);
   fflush(stdout);
 }
 
@@ -4005,8 +4011,7 @@ static const ModeInfo MODES[] = {
     {"redpoison", 3, true, "R5-07 poisoned precondition on a reduction barrier aborts"},
     {"unheldalter", 3, false, "R5-11 an unheld raising alteration is reported"},
     {"remoteprecond", 6, false, "R5-10c a remote-precondition pattern keeps the tree"},
-    {"zerohang", 1, true,
-     "R8-06 rule 9 on a future generation nobody ever touches"},
+    {"zerohang", 1, true, "R8-06 rule 9 on a future generation nobody ever touches"},
     {"relocall", 4, false,
      "measures what relocation costs when every rank defers on the owner"},
     {"farfut", 4, false,

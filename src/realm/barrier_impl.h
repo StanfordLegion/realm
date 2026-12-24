@@ -1385,11 +1385,11 @@ namespace Realm {
       //  put back in the tree.  Zero on a barrier nobody alters; a probe that
       //  expects re-admission and reads zero has not exercised it.
       uint64_t bypass_readmissions = 0;
-                                            //  gate said no.  A high ratio of
-                                            //  declined:done under a PERSISTENT
-                                            //  pattern shift means the owner
-                                            //  cannot re-learn and is stuck
-                                            //  eager - the P_STEP probe.
+      //  gate said no.  A high ratio of
+      //  declined:done under a PERSISTENT
+      //  pattern shift means the owner
+      //  cannot re-learn and is stuck
+      //  eager - the P_STEP probe.
       size_t agg_peak_entries = 0;
 
       // --- RULE 10, the pinned-edge machinery (SCALE_TEST_PLAN section 1).

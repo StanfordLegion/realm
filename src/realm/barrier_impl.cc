@@ -2961,8 +2961,8 @@ namespace Realm {
       //  stranding this set exists to prevent.
       if((it->first != me_node) && (ts_bypass_nodes.count(it->first) != 0)) {
         if(it->second > 0) {
-          log_barrier.info() << "re-admitting a node whose alteration has landed: "
-                             << me << " node=" << it->first << " count=" << it->second;
+          log_barrier.info() << "re-admitting a node whose alteration has landed: " << me
+                             << " node=" << it->first << " count=" << it->second;
           counters.bypass_readmissions++;
           ts_bypass_nodes.erase(it->first);
         } else {
@@ -4523,8 +4523,8 @@ namespace Realm {
       if(next_expected <= 0) {
         log_barrier.fatal()
             << "barrier arrival count driven to zero or below: " << me << "/"
-            << (trigger_gen + 1) << " expects " << next_expected
-            << " - generation " << trigger_gen << " has triggered, so the next one is"
+            << (trigger_gen + 1) << " expects " << next_expected << " - generation "
+            << trigger_gen << " has triggered, so the next one is"
             << " reachable and can never complete.  An alteration lowered it while it"
             << " was still in the future and no arrival was ever made there, so"
             << " nothing else looked at it; see alter_arrival_count() in event.h";
