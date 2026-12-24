@@ -102,8 +102,10 @@ settled:
     hold.
 
   A process that altered at generation 1 and then repeats a steady pattern is
-  entitled to the fast path by generation 4 or so, exactly as if it had never
-  altered.
+  entitled to the fast path on the same terms as one that never altered: after
+  N repetitions, for whatever N the implementation currently achieves (P4).
+  The history is not allowed to make N larger for it, and is certainly not
+  allowed to make it infinite.
 
 **What follows, and is NOT a defect:** a pattern that NEVER REPEATS - A,B,A,B
 with runs of one - may be slow for ever, because there is nothing for the

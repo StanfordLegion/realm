@@ -2572,6 +2572,88 @@ static void run_zerohang(void)
   exit(5);
 }
 
+// cycleN (RULINGS.md P4) - AT WHAT RUN LENGTH DOES A CYCLE GO FAST?
+//
+// 'recovery' measures the cost of ONE permanent change.  That is the easy
+// case and it is not the case the contract argues about.  P4's own example is
+// a CYCLE: A,A,B,B,A,A,B,B, whose runs are short enough that the pattern may
+// never sit still long enough to be recognised.  P4 says such a cycle is slow
+// only AS A CONSEQUENCE of N and must not be recorded as a carve-out, so the
+// honest way to report it is a curve, not a verdict.
+//
+// The probe runs A for R generations then B for R generations, repeating, and
+// reports the steady-state flush rate.  '-variant R' sets the run length.
+//
+// HOW TO READ THE NUMBER.  Two reference points bracket the result:
+//
+//   flush/gen ~ 1/R   the implementation re-learns at every switch and
+//                     remembers nothing: each run pays one flush, amortised
+//                     over R generations.  Halving the cost means raising R,
+//                     never reaching zero.
+//   flush/gen ~ 0     the implementation RETAINED both plans, so a switch
+//                     back to an already-known pattern costs nothing and the
+//                     cycle is genuinely on the fast path at this R.
+//
+// Those are different implementations, not different luck, and the curve
+// distinguishes them.  This is the measurement P4 asks anyone changing the
+// code to know, which is why it prints rather than asserts a bound.
+//
+// What it DOES assert is liveness: a cycle must never stall, at any R.  That
+// much the contract fixes (P3) whatever the flush rate turns out to be.
+static void run_cycleN(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 48;
+  const int R = (variant > 0) ? variant : 1; // run length, '-variant R'
+  const int from = 1, to = 2;
+  Barrier b = Barrier::create_barrier(N);
+
+  // steady state only: the first half is where the cycle is still being
+  //  established, and including it would blur the rate being measured.
+  const int warm = G / 2;
+  unsigned long long flush_warm = 0;
+
+  std::vector<Event> prev(N, Event::NO_EVENT);
+  for(int g = 1; g <= G; g++) {
+    // which half of the cycle is this generation in?
+    const bool inB = (((g - 1) / R) % 2) == 1;
+    at_gen(b, g).arrive(1); // the owner inline
+    for(int r = 1; r < N; r++) {
+      int cnt = 1;
+      if(inB && (r == from)) {
+        cnt = 0;
+      } else if(inB && (r == to)) {
+        cnt = 2;
+      }
+      if(cnt > 0) {
+        GcArgs a{at_gen(b, g), cnt, 1};
+        prev[r] = cpu(r).spawn(GC_WAITARR, &a, sizeof(a), prev[r]);
+      }
+    }
+    if(!watch(at_gen(b, g), "cycleN", 60)) {
+      printf("cycleN: FAIL - stalled at generation %d with run length %d."
+             "  P3 forbids a stall on ANY pattern, whatever its flush rate\n",
+             g, R);
+      fflush(stdout);
+      exit(3);
+    }
+    if(g == warm) {
+      flush_warm = snap(b).flush;
+    }
+  }
+  Event::merge_events(prev).wait();
+
+  const unsigned long long flush_end = snap(b).flush;
+  const int measured_gens = G - warm;
+  const double per_gen = (double)(flush_end - flush_warm) / (double)measured_gens;
+  printf("cycleN: N=%d gens=%d runlen=%d flush/gen=%.2f (relearn baseline 1/R=%.2f)"
+         " over gens %d-%d\n",
+         N, G, R, per_gen, 1.0 / (double)R, warm, G);
+  printf("cycleN: MEASURED - compare against the baseline above; a rate at or"
+         " near 1/R means no plan was retained across the switch\n");
+  fflush(stdout);
+}
+
 // recovery (RULINGS.md P4) - HOW MANY REPETITIONS IS N?
 //
 // P4 says a settled pattern must reach the fast path after a SMALL INTEGER
@@ -4090,6 +4172,8 @@ static const ModeInfo MODES[] = {
     {"unheldalter", 3, false, "R5-11 an unheld raising alteration is reported"},
     {"remoteprecond", 6, false, "R5-10c a remote-precondition pattern keeps the tree"},
     {"zerohang", 1, true, "R8-06 rule 9 on a future generation nobody ever touches"},
+    {"cycleN", 4, false,
+     "P4 measures the cycle curve: flush rate vs run length ('-variant R')"},
     {"recovery", 4, false,
      "P4 measures N: how many repetitions until a settled pattern is fast"},
     {"relocall", 4, false,
@@ -4176,6 +4260,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_unheldalter();
   } else if(mode == "zerohang") {
     run_zerohang();
+  } else if(mode == "cycleN") {
+    run_cycleN();
   } else if(mode == "recovery") {
     run_recovery();
   } else if(mode == "relocall") {
