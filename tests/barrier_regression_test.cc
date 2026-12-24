@@ -2606,7 +2606,23 @@ static void run_cycleN(void)
   const int G = (opt_gens > 0) ? opt_gens : 48;
   const int R = (variant > 0) ? variant : 1; // run length, '-variant R'
   const int from = 1, to = 2;
-  Barrier b = Barrier::create_barrier(N);
+  // BASE ARRIVAL COUNT, '-lead B'.  This is the knob that separates the two
+  //  explanations for a flush rate that does not fall with R.
+  //
+  //  With base 1 the B half of the cycle leaves rank 'from' making ZERO
+  //  arrivals, so every B generation contains a silent rank that the plan
+  //  gave a quota to.  If the cost is paid per SILENT GENERATION rather than
+  //  per SWITCH, the rate pins near 0.5 - the fraction of generations in the
+  //  B half - for every R, which is what a rate flat in R looks like.
+  //
+  //  With base 2 the same arrival moves between the same two ranks and the
+  //  same per-process counts change, but nobody is silent: from arrives 1,
+  //  to arrives 3.  The cycle is identical in every respect that P2 says
+  //  defines a pattern.  So if the rate falls to ~1/R here, the cycle is
+  //  fine and the defect is specifically about a rank that stops arriving;
+  //  if it stays flat, the cycle itself never settles.
+  const int base = (opt_lead > 1) ? opt_lead : 1;
+  Barrier b = Barrier::create_barrier(N * base);
 
   // steady state only: the first half is where the cycle is still being
   //  established, and including it would blur the rate being measured.
@@ -2617,13 +2633,13 @@ static void run_cycleN(void)
   for(int g = 1; g <= G; g++) {
     // which half of the cycle is this generation in?
     const bool inB = (((g - 1) / R) % 2) == 1;
-    at_gen(b, g).arrive(1); // the owner inline
+    at_gen(b, g).arrive(base); // the owner inline, at the same base count
     for(int r = 1; r < N; r++) {
-      int cnt = 1;
+      int cnt = base;
       if(inB && (r == from)) {
-        cnt = 0;
+        cnt = base - 1; // 0 when base == 1: a SILENT rank
       } else if(inB && (r == to)) {
-        cnt = 2;
+        cnt = base + 1;
       }
       if(cnt > 0) {
         GcArgs a{at_gen(b, g), cnt, 1};
@@ -2646,9 +2662,10 @@ static void run_cycleN(void)
   const unsigned long long flush_end = snap(b).flush;
   const int measured_gens = G - warm;
   const double per_gen = (double)(flush_end - flush_warm) / (double)measured_gens;
-  printf("cycleN: N=%d gens=%d runlen=%d flush/gen=%.2f (relearn baseline 1/R=%.2f)"
-         " over gens %d-%d\n",
-         N, G, R, per_gen, 1.0 / (double)R, warm, G);
+  printf("cycleN: N=%d gens=%d runlen=%d base=%d silent=%s flush/gen=%.2f"
+         " (relearn baseline 1/R=%.2f) over gens %d-%d\n",
+         N, G, R, base, (base == 1) ? "yes" : "no", per_gen, 1.0 / (double)R,
+         warm, G);
   printf("cycleN: MEASURED - compare against the baseline above; a rate at or"
          " near 1/R means no plan was retained across the switch\n");
   fflush(stdout);
