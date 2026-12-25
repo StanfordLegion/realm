@@ -3111,150 +3111,6 @@ static void run_allalter(void)
   fflush(stdout);
 }
 
-// ovdec (R8-01) - A FUTURE DECREMENT HANGS UNDER A PLAN THAT EXCLUDES AN
-// OVERSIZED RANK.
-//
-// Two tests weigh a plan's prediction against the count, and neither counted
-// the share of a node EXCLUDED for being oversized:
-//   - retire_at_negative_step_locked compares 'subtree_quota';
-//   - build_new_plan_locked's over-predict decline compares 'total'.
-// The excluded node's recorded amount IS part of expected() but is in neither
-// sum, so both tests pass by exactly that share.  A decrement naming a FUTURE
-// generation then leaves an over-predicting plan live; the excluded node's
-// reports are exempt at or below its recorded amount, so nothing else
-// notices, and the relay holding the cancelled arrival waits for ever.
-//
-// R7-01 taught the SLACK VALVE about the excluded share.  These two were not
-// taught - same family, one test over.
-//
-// THE PROGRAM IS LEGAL.  Rank N-1 raises twice and makes each raise's reserved
-// arrival on the handle that raise returned (RULINGS.md A5); later generations
-// may use any handle, so rank 1 carries the large count on plain handles from
-// generation 2 (RULINGS.md A2/P2).  Lowering needs no owed arrival and may
-// name a future generation on another rank's behalf.
-static void run_ovdec(void)
-{
-  const int N = num_ranks();
-  const int G = (opt_gens > 0) ? opt_gens : 30;
-  const int S = G / 2;    // the plan has long settled by here
-  const int LOW = S + 5;  // the lowered generation, far enough ahead to matter
-  const int leaf = N - 4; // a leaf under a relay; it stops arriving at LOW
-  const int alt = N - 1;  // the rank that raises, and later lowers
-
-  Barrier b = Barrier::create_barrier((unsigned)N);
-  // D = 2*INT_MAX + 4, so one rank's per-generation share lands above UINT32_MAX
-  // and the plan must exclude it.
-  const unsigned long long D = 2ULL * (unsigned long long)INT_MAX + 4ULL;
-  const unsigned long long expected = (unsigned long long)N + D;
-
-  printf("ovdec: N=%d gens=%d expected=%llu/gen, rank 1 carries %llu, lowering gen %d\n",
-         N, G, expected, D + 2, LOW);
-  fflush(stdout);
-
-  // generation 1: three raises by 'alt', each with its own reserved arrival on
-  //  the handle it returned.
-  arrive_on(alt, at_gen(b, 1), 1, /*use_ts=*/1, /*alter=*/INT_MAX);
-  arrive_on(alt, at_gen(b, 1), 1, /*use_ts=*/1, /*alter=*/INT_MAX);
-  arrive_on(alt, at_gen(b, 1), 1, /*use_ts=*/1, /*alter=*/4);
-  for(int r = 0; r < N; r++) {
-    if((r != alt) && (r != 1)) {
-      arrive_on(r, at_gen(b, 1), 1);
-    }
-  }
-  {
-    // rank 1 makes up the rest, which puts it over the quota a plan can hold
-    OvArgs ov{at_gen(b, 1), expected - 3ULL - (unsigned long long)(N - 2)};
-    cpu(1).spawn(OV_ARRIVE, &ov, sizeof(ov)).wait();
-  }
-  if(!watch(at_gen(b, 1), "ovdec", 60)) {
-    printf("ovdec: FAIL - stalled at generation 1\n");
-    fflush(stdout);
-    exit(3);
-  }
-
-  for(int g = 2; g <= G; g++) {
-    const bool lowered = (g >= LOW);
-    if(g == S) {
-      // lower a FUTURE generation on the leaf's behalf, while the watermark is
-      //  still well below it.  No arrival is owed for a decrement.
-      arrive_on(alt, at_gen(b, LOW), 0, 0, /*alter=*/-1);
-    }
-    const unsigned long long want = expected - (lowered ? 1ULL : 0ULL);
-    // A DEVIATION IMMEDIATELY BEFORE THE LOWERED GENERATION.  Without one the
-    //  pattern never changes around the decrement, so no gathering is ever
-    //  declared there and no rebuild is proposed - which leaves the
-    //  over-predict decline in build_new_plan_locked unexercised.  It only
-    //  bites when the evidence is OLDER than the decrement: counts gathered at
-    //  g, installed at g+1 where expected() has just dropped.  Swapping one
-    //  arrival between two tree ranks keeps the total exact while making the
-    //  shape differ, which is what declares the gathering.
-    const bool deviate = (g == (LOW - 1));
-    unsigned long long others = 0;
-    for(int r = 0; r < N; r++) {
-      if((r == 1) || (r == alt)) {
-        continue;
-      }
-      if(lowered && (r == leaf)) {
-        continue; // its arrival is the one that was cancelled
-      }
-      int cnt = 1;
-      if(deviate && (r == 2)) {
-        cnt = 2;
-      } else if(deviate && (r == 3)) {
-        cnt = 0;
-      }
-      if(cnt > 0) {
-        arrive_on(r, at_gen(b, g), cnt);
-      }
-      others += (unsigned long long)cnt;
-    }
-    OvArgs ov{at_gen(b, g), want - others};
-    cpu(1).spawn(OV_ARRIVE, &ov, sizeof(ov)).wait();
-    if(!watch(at_gen(b, g), "ovdec", 60)) {
-      printf("ovdec: FAIL - stalled at generation %d (the lowered generation is %d)."
-             "  A decrement naming a future generation left a plan live that"
-             " over-predicts by the excluded rank's share, and the relay holding"
-             " rank %d's cancelled arrival is gated for ever\n",
-             g, LOW, leaf);
-      fflush(stdout);
-      exit(3);
-    }
-  }
-  const GatherSnap gs = gsnap(b);
-  printf("ovdec: retires=%llu declined=%llu overpred=%llu\n", gs.retires, gs.declined,
-         gs.overpred);
-  fflush(stdout);
-  // WHAT EACH HALF OF R8-01'S FIX IS WORTH, measured rather than asserted:
-  //
-  //   - the PLAN-LIFETIME test is load-bearing.  Revert it and this probe
-  //     stalls at the lowered generation (exit 3).
-  //   - the OVER-PREDICT DECLINE fires here (overpred >= 1) but its absence
-  //     does not hang THIS program: the lifetime test catches the same plan
-  //     one step later.  It is kept because the two act at different moments
-  //     - the decline stops an over-predicting plan being INSTALLED, the
-  //     lifetime test stops one STAYING live - and installing a plan already
-  //     known to over-predict is the precondition for the hang.
-  //
-  //  Requiring overpred != 0 keeps the second half honest: if a later change
-  //  stops the decline firing, this says so instead of passing quietly.  In a
-  //  build with that half deliberately reverted, exit 7 IS the expected
-  //  discriminating result.
-  if(gs.overpred == 0) {
-    printf("ovdec: the over-predict decline never fired (overpred=0).  On a clean"
-           " build that is a COVERAGE REGRESSION - the probe no longer reaches the"
-           " second half of the R8-01 fix.  On a build with that half reverted it"
-           " is the expected result.  The hang itself is covered either way:"
-           " revert the plan-lifetime test and this stalls at exit 3\n");
-    fflush(stdout);
-    exit(7);
-  }
-  printf("ovdec: PASS - a future decrement under a plan with an excluded rank still"
-         " completes (%d generations), and the over-predict decline fired %llu"
-         " time(s)\n",
-         G, gs.overpred);
-  fflush(stdout);
-}
-
 // relocflush (R8-02) - A REPEATED PATTERN THAT NEVER SETTLES.
 //
 // RULINGS.md P1/P2: if the per-process arrival counts repeat, the fast path is
@@ -3858,216 +3714,54 @@ static void run_crossgen(void)
          " triggered at the right counts\n");
 }
 
-////////////////////////////////////////////////////////////////////////
-// oversized (R6-02)
-
-// R6-02 - A NODE WHOSE COUNT WILL NOT FIT IN A QUOTA.  A plan quota is a
-//  uint32, so a node making 2^32 or more arrivals for one generation cannot
-//  be given one.  R5-10(b) excludes just that node rather than refusing the
-//  whole plan, which was right - but an excluded node has no plan edge, so it
-//  reports DIRECT, and a direct report opened the owner's valve.  The owner
-//  then entered flush EVERY generation for the life of the barrier, which is
-//  most of what having a plan was supposed to avoid.  A ts-bypassing node
-//  never meets that valve because its arrivals take the ts path; an oversized
-//  node has no such path.
+// overmax (RULINGS.md N2) - RAISING THE EXPECTED COUNT PAST UINT32_MAX IS
+// REFUSED.
 //
-//  THE ARITHMETIC, because it has to balance exactly or nothing triggers.
-//  Base count is N (one per rank).  The owner raises it by D = 2^32 + 2,
-//  which takes three alterations (INT_MAX, INT_MAX, 4) and so owes three
-//  reserved arrivals, each on the handle its own alteration returned.
-//  Alterations are persistent, so from generation 1 on, expected = N + D.
+// This replaces 'oversized', which did the same raise and expected the barrier
+// to keep WORKING with the raising node left out of the plan.  That mechanism
+// is gone: a node whose share exceeded a u32 quota used to be excluded and
+// left reporting directly, with its amount recorded so the reports read as the
+// repeated pattern, and that machinery produced R7-01, R8-01 and R9-01 - each
+// one a further test that had not been told about the excluded share.  The
+// maintainer's ruling (M-04) makes the case illegal rather than slow, so the
+// contract is now enforced by REFUSING the program.
 //
-//    generation 1   owner 1 + 3 reserved = 4, others 1 each,
-//                   fat = N + D - 4 - (N-2) = D - 3 + 1 = 2^32
-//    later gens     owner 1, others 1 each,
-//                   fat = N + D - 1 - (N-2) = D + 1 = 2^32 + 3
-//
-//  Either way the fat rank's count for the generation is at least 2^32, which
-//  is what puts it past a uint32 quota.  The flush rate is measured well
-//  after the plan has settled.
-// KNOWN CONTRACT VIOLATION AT GENERATION 1, LEFT IN DELIBERATELY (R7-12).
-//
-//  event.h requires the arrivals a +k raise ADDS to be made on the handle that
-//  raise returned, or one descended from it.  Here the owner raises
-//  2*INT_MAX+4 across h1/h2/h3 and the fat rank makes most of those arrivals
-//  on a PLAIN handle, so generation 1 is not a legal program.  Generations 2
-//  and up are fine: the raise is persistent and no handle exists for them, so
-//  plain arrivals are the only thing that can be made.
-//
-//  WHY IT IS NOT FIXED HERE.  The arithmetic does not close.  h1 and h2 each
-//  need INT_MAX+1 arrivals and h3 needs 5, so the handles must absorb D+3
-//  arrivals; the owner supplies 3 reserves, leaving the fat rank owing D, but
-//  its share of 'expected' is only D-2.  Making it legal means moving who owes
-//  LEGAL AS OF ROUND 8.  This probe used to make three SIBLING alterations
-//  off 'b', which is illegal: an arrival on one sibling says nothing about
-//  the others (RULINGS.md A2), so the handles needed D+3 arrivals against an
-//  expected of N+D.  Round 7 recorded that as an arithmetic that "does not
-//  close" and concluded no legal shape existed.  That was wrong, and round 8
-//  said so: CHAINING the alterations makes h3 descend from all three, so D+1
-//  arrivals on h3 discharge the whole raise exactly.
-//
-//  The owner discharges its raise at generation 1; from generation 2 a
-//  DIFFERENT rank carries the large count on plain handles, which is what
-//  puts a node in the tree's evidence with a count no quota can hold.  The
-//  owner cannot be that node - once it has altered its arrivals bypass the
-//  tree - which is why the carrier has to change after generation 1.
-//
-//  This probe and 'ovshift' caught BOTH failed attempts at R7-01, so the
-//  reshape is verified against those same two regressions rather than only
-//  against a green run.
-static void run_oversized(void)
+// The raise is CHAINED, which is what made the old probe a legal program under
+// A2: h3 descends from all three alterations, so arrivals on h3 discharge the
+// whole raise exactly, where three siblings would have over-arrived by two.
+// That shape is kept so the refusal is clearly about the SIZE and not about an
+// over-arrival - this program violates N2 and nothing else.
+static void run_overmax(void)
 {
   const int N = num_ranks();
-  const int G = (opt_gens > 0) ? opt_gens : 40;
-  const int S = G / 2; // measure only once the plan has long since settled
-  const int fat = 1;   // a non-owner: an altering owner bypasses anyway
   Barrier b = Barrier::create_barrier((unsigned)N);
-  // THE ALTERATIONS ARE CHAINED, AND THAT IS WHAT MAKES THIS PROGRAM LEGAL.
-  //
-  //  They used to be three SIBLINGS off 'b'.  An arrival on one sibling says
-  //  nothing about the others (RULINGS.md A2), so h1 and h2 each needed
-  //  INT_MAX+1 arrivals and h3 needed 5 - D+3 in total against an expected of
-  //  N+D, which over-arrives by two.  That is the arithmetic that "does not
-  //  close", and round 7 recorded it as a violation no legal shape could fix.
-  //
-  //  Chaining fixes it: h3 descends from all three, so by A2 every arrival on
-  //  h3 satisfies all three, and D+1 arrivals on h3 discharge the whole raise
-  //  exactly.  Round 8 pointed this out; the obstacle was mine, not the
-  //  contract's.
+
+  // THE MARKER GOES FIRST, for the reason spelled out in run_zerohang: the
+  //  owner applies its own alteration inside the call, so the abort is reached
+  //  before any later printf runs, and the harness would then fail on a
+  //  missing REACHED marker rather than on the behaviour.
+  printf("overmax: raising the expected count to %llu, past UINT32_MAX (%llu)"
+         " - the abort must come from the alteration path\n",
+         (unsigned long long)N + 2ULL * (unsigned long long)INT_MAX + 4ULL,
+         (unsigned long long)UINT32_MAX);
+  fflush(stdout);
+
   Barrier h1 = b.alter_arrival_count(INT_MAX);
   Barrier h2 = h1.alter_arrival_count(INT_MAX);
   Barrier h3 = h2.alter_arrival_count(4);
-  const uint64_t D = (uint64_t)INT_MAX + (uint64_t)INT_MAX + 4;
-  printf("oversized: N=%d gens=%d expected=%llu/gen, rank %d carries >= 2^32\n", N, G,
-         (unsigned long long)((uint64_t)N + D), fat);
-  fflush(stdout);
-  CounterSnap at_s{};
-  for(int g = 1; g <= G; g++) {
-    const uint64_t expected = (uint64_t)N + D;
-    if(g == 1) {
-      // GENERATION 1: the owner discharges its own raise, in full, on the
-      //  handle the chain returned.  D+1 arrivals on h3 satisfy all three
-      //  alterations (A2); every other rank makes its single base arrival.
-      OvArgs ov{h3, D + 1};
-      cpu(0).spawn(OV_ARRIVE, &ov, sizeof(ov)).wait();
-      for(int r = 1; r < N; r++) {
-        arrive_on(r, at_gen(b, g), 1);
-      }
-    } else {
-      // GENERATION 2 ON: the owner has altered, so its arrivals bypass the
-      //  tree for good and it is not the rank that can be oversized.  A
-      //  DIFFERENT rank carries the large count on PLAIN handles - "later
-      //  generations may use any handle" - which is what puts a node in the
-      //  tree's evidence with a count no quota can hold, and so exercises the
-      //  exclusion this probe is about.
-      const uint64_t others = (uint64_t)(N - 2); // all but the owner and 'fat'
-      const uint64_t fat_cnt = expected - others;
-      OvArgs ov{at_gen(b, g), fat_cnt};
-      cpu(fat).spawn(OV_ARRIVE, &ov, sizeof(ov)).wait();
-      for(int r = 2; r < N; r++) {
-        arrive_on(r, at_gen(b, g), 1);
-      }
-    }
-    if(!watch(at_gen(b, g), "oversized", 30)) {
-      printf("oversized: stalled at generation %d\n", g);
-      exit(3);
-    }
-    if(g == S) {
-      at_s = snap(b);
-    }
-  }
-  const CounterSnap end = snap(b);
-  const double fpg = double(end.flush - at_s.flush) / (G - S);
-  printf("oversized: after settling: flush=%llu over %d gens (%.2f/gen)"
-         " rebuilds=%llu\n",
-         end.flush - at_s.flush, G - S, fpg, end.rebuilds - at_s.rebuilds);
-  print_owner_counters(b, "oversized");
-  fflush(stdout);
-  if(fpg > 0.25) {
-    printf("oversized: FAIL - the owner flushes %.2f times per generation: an"
-           " excluded node's direct reports are still read as deviations\n",
-           fpg);
-    fflush(stdout);
-    exit(5);
-  }
-  printf("oversized: PASS - an excluded node no longer keeps the tree flushing\n");
-}
+  (void)h3;
 
-// ovshift (R7-01 S1)
-//
-// THE SAME EXCLUDED NODE, NOW ARRIVING MORE THAN WAS ANTICIPATED.  'oversized'
-//  above proves the owner stops treating an excluded node's direct reports as
-//  deviations.  This proves it STARTS AGAIN the moment that node exceeds what
-//  the plan anticipated - which is the whole difference between remembering
-//  the FACT of an exclusion and remembering the AMOUNT.
-//
-// The shift is a legal arrival redistribution (event.h: the count is what must
-//  match, not who makes it).  With radix 2 and rank 1 excluded, the tree is
-//  owner -> {2,3} and 2 -> {4,5}, so rank 5 is a leaf INSIDE relay 2's
-//  subtree and the fat rank is outside it.  Moving one arrival from 5 to the
-//  fat rank leaves relay 2 one short of its subtree quota - permanently gated
-//  - while the surplus sits where only the owner can see it.  The only thing
-//  that can un-gate relay 2 is the owner reading the fat rank's report as a
-//  deviation and flushing.
-//
-// Under R6-02's membership exemption the owner never does, and the generation
-//  never triggers: 'watch' times out and this probe exits 3.  That is the
-//  deadlock, and it is why this probe must be run against the pre-fix build.
-static void run_ovshift(void)
-{
-  const int N = num_ranks();
-  const int G = (opt_gens > 0) ? opt_gens : 40;
-  const int shift_at = G - 4; // long after the plan has settled and excluded 'fat'
-  const int fat = 1;
-  const int leaf = 5; // under relay 2 at radix 2; see the header
-  Barrier b = Barrier::create_barrier((unsigned)N);
-  // CHAINED, for the reason spelled out above run_oversized: h3 descends from
-  //  all three, so D+1 arrivals on it discharge the whole raise exactly, and
-  //  the program is legal under RULINGS.md A2.
-  Barrier h1 = b.alter_arrival_count(INT_MAX);
-  Barrier h2 = h1.alter_arrival_count(INT_MAX);
-  Barrier h3 = h2.alter_arrival_count(4);
-  const uint64_t D = (uint64_t)INT_MAX + (uint64_t)INT_MAX + 4;
-  printf("ovshift: N=%d gens=%d shift_at=%d: rank %d takes one arrival from"
-         " rank %d\n",
-         N, G, shift_at, fat, leaf);
+  // Reaching here means the raise was accepted.  Arrive once so a barrier that
+  //  somehow survived still makes progress rather than hanging the harness on
+  //  a timeout, then say plainly that the rule was not enforced.
+  arrive_on(0, at_gen(b, 1), 1);
+  usleep(200000);
+  printf("overmax: FAIL - an expected count of %llu was accepted; RULINGS.md N2"
+         " makes a count above UINT32_MAX illegal under any ordering, and the"
+         " check in the alteration path did not fire\n",
+         (unsigned long long)N + 2ULL * (unsigned long long)INT_MAX + 4ULL);
   fflush(stdout);
-  for(int g = 1; g <= G; g++) {
-    const uint64_t expected = (uint64_t)N + D;
-    const bool shifting = (g == shift_at);
-    if(g == 1) {
-      // the owner discharges its own raise in full, on the chained handle
-      OvArgs ov{h3, D + 1};
-      cpu(0).spawn(OV_ARRIVE, &ov, sizeof(ov)).wait();
-      for(int r = 1; r < N; r++) {
-        arrive_on(r, at_gen(b, g), 1);
-      }
-    } else {
-      // from here a DIFFERENT rank carries the large count on plain handles
-      // the leaf stands down for the shifted generation; 'fat' covers it
-      const uint64_t others = (uint64_t)(N - 2) - (shifting ? 1 : 0);
-      const uint64_t fat_cnt = expected - others;
-      OvArgs ov{at_gen(b, g), fat_cnt};
-      cpu(fat).spawn(OV_ARRIVE, &ov, sizeof(ov)).wait();
-      for(int r = 2; r < N; r++) {
-        if(shifting && (r == leaf)) {
-          continue; // its arrival moved to 'fat'
-        }
-        arrive_on(r, at_gen(b, g), 1);
-      }
-    }
-    if(!watch(at_gen(b, g), "ovshift", 30)) {
-      printf("ovshift: FAIL - stalled at generation %d%s.  An excluded node's"
-             " surplus did not reopen the owner's valve, so the relay holding"
-             " rank %d's subtree is gated forever\n",
-             g, shifting ? " (the shifted one)" : "", leaf);
-      fflush(stdout);
-      exit(3);
-    }
-  }
-  print_owner_counters(b, "ovshift");
-  printf("ovshift: PASS - an excluded node's surplus still reaches the owner\n");
-  fflush(stdout);
+  exit(5);
 }
 
 ////////////////////////////////////////////////////////////////////////
@@ -4315,8 +4009,6 @@ static const ModeInfo MODES[] = {
      "R8-03 a far-future raise must not flush every generation until it lands"},
     {"allalter", 4, false,
      "P5 an alteration must not cost a rank the fast path for ever"},
-    {"ovdec", 8, false,
-     "R8-01 a future decrement under a plan that excludes an oversized rank"},
     {"relocflush", 4, false,
      "R8-02 a relocated arrival on an altering owner must still settle"},
     {"relocswitch", 4, false,
@@ -4331,10 +4023,8 @@ static const ModeInfo MODES[] = {
     {"planreturn", 4, false, "R6-01 a pattern returning to an earlier plan reconverges"},
     {"crossgen", 1, false,
      "rule 9 a cross-generation decrement may land before its raise"},
-    // needs a relay to exist so there is a plan worth not flushing: N >= 6
-    {"oversized", 6, false, "R6-02 an excluded oversized node stops the tree flushing"},
-    {"ovshift", 6, false,
-     "R7-01 an excluded node's surplus still opens the owner's valve"},
+    {"overmax", 1, true,
+     "N2 an expected count above UINT32_MAX is refused, under any ordering"},
     {"hysteresis", 2, false, "R6-03 a returning rank is not judged as churn"},
     {"ceiling", 1, true, "D7 one node's arrivals for one generation have a ceiling"},
 };
@@ -4403,8 +4093,6 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_farfut();
   } else if(mode == "allalter") {
     run_allalter();
-  } else if(mode == "ovdec") {
-    run_ovdec();
   } else if(mode == "relocflush") {
     run_relocflush();
   } else if(mode == "relocswitch") {
@@ -4425,10 +4113,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_planreturn();
   } else if(mode == "crossgen") {
     run_crossgen();
-  } else if(mode == "oversized") {
-    run_oversized();
-  } else if(mode == "ovshift") {
-    run_ovshift();
+  } else if(mode == "overmax") {
+    run_overmax();
   } else if(mode == "hysteresis") {
     run_hysteresis();
   } else if(mode == "ceiling") {

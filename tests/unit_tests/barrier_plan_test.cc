@@ -15,27 +15,28 @@
  * limitations under the License.
  */
 
-// S4 - THE OWNER IS NOT SUBJECT TO THE UINT32 QUOTA LIMIT.
+// RULINGS.md N2 - THE EXPECTED COUNT MAY NEVER EXCEED UINT32_MAX, UNDER ANY
+// ORDERING OF ALTERATIONS.
 //
-// build_new_plan_locked excludes any node whose predicted count exceeds
-// UINT32_MAX, because a plan quota is a u32 ON THE WIRE.  It used to apply
-// that test to the OWNER too, so an owner whose own count passed 2^32
-// excluded ITSELF: it landed in 'oversized_quota', every report it made read
-// as a structural outsider, and it flushed every generation for the life of
-// the barrier.
+// These tests replace two that asserted the behaviour N2 retired.  Until this
+// round, a node whose predicted count for a generation exceeded UINT32_MAX was
+// EXCLUDED from the plan and left reporting directly, with its amount recorded
+// so those reports read as the repeated pattern.  That mechanism produced
+// R7-01, R8-01 and R9-01 - each a further test that had not been told about
+// the excluded share - so the maintainer made the case illegal instead of
+// adding a fourth fix (M-04).  With a per-generation total at or below
+// UINT32_MAX, no single node's share can exceed it either, because
+// over-arrival is already illegal.
 //
-// These are UNIT tests and not system probes on purpose.  Driving an owner
-// past 2^32 through the public API needs alterations to raise the count that
-// far, and every contract-conforming shape for that collapses the scenario: a
-// rank that ALTERS bypasses the tree for ever (rule 8.1) and so can never be
-// the oversized node, and a rank arriving on a GIVEN handle carries a
-// timestamp and bypasses too.  Reaching the oversized-exclusion path needs a
-// node whose arrivals are IN the tree, which is what holding a handle
-// prevents.  build_new_plan_locked is where the representation limit actually
-// lives, so the tests call it.
+// What is worth unit-testing is the one subtle thing the enforcement rests on:
+// THE PEAK IS THE RUNNING MAXIMUM, NOT THE TOTAL AFTER THE LAST STEP.
+// Alterations are persistent and land in any order, so N2 asks whether ANY
+// ordering exceeds the limit.  A raise that breaks it and is cancelled by a
+// later decrement still broke it, and expected_locked() at the final step
+// cannot see that - the count has come back down by then.
 //
-// (They live here rather than in tests/unit_tests/barrier_test.cc because
-//  that file is in no build target and no longer compiles - see the note in
+// (They live here rather than in tests/unit_tests/barrier_test.cc because that
+//  file is in no build target and no longer compiles - see the note in
 //  tests/CMakeLists.txt.)
 
 #include "realm/barrier_impl.h"
@@ -48,73 +49,78 @@ using namespace Realm;
 
 namespace {
 
-  // the count must cover the plan, or the rebuild is declined for
-  //  over-predicting before the exclusion test is ever reached
-  void seed(BarrierImpl &b, NodeID owner, int64_t total)
+  void seed(BarrierImpl &b, NodeID owner, unsigned base)
   {
     b.init(ID::make_barrier(owner, 0, 0), owner);
-    b.alter_floor = total;
+    b.base_arrival_count = base;
   }
 
 } // namespace
 
-TEST(BarrierPlanTest, OwnerExceedingUint32IsNotExcludedFromItsOwnPlan)
+TEST(BarrierPlanTest, PeakExpectedCountIsTheRunningMaximumNotTheFinalTotal)
 {
   const NodeID owner = Network::my_node_id;
-  const int64_t fat = static_cast<int64_t>(UINT32_MAX) + 10;
-  const int64_t total = fat + 4;
-
   BarrierImpl barrier;
-  seed(barrier, owner, total);
+  seed(barrier, owner, 4);
 
-  std::map<NodeID, int64_t> agg;
-  agg[owner] = fat; // the owner's OWN count, past the wire's u32
-  agg[owner + 1] = 2;
-  agg[owner + 2] = 2;
+  // a raise that breaks the limit at generation 5, cancelled at generation 9.
+  //  The count is back to 4 by the end, so the total after the last step says
+  //  nothing happened; the PEAK is what N2 judges.
+  const int64_t over = static_cast<int64_t>(UINT32_MAX);
+  barrier.alter_steps[5] = over;
+  barrier.alter_steps[9] = -over;
 
-  BarrierImpl::PendingSends sends;
+  gen_t at = 0;
+  int64_t peak = 0;
   {
     AutoLock<> al(barrier.mutex);
-    barrier.build_new_plan_locked(agg, total, sends);
+    // the final total has come back down ...
+    EXPECT_EQ(barrier.expected_locked(20), 4);
+    // ... but the peak has not, and it names the generation holding it
+    peak = barrier.max_expected_locked(&at);
   }
-
-  // the owner must NOT have excluded itself
-  EXPECT_EQ(barrier.oversized_quota.count(owner), 0u);
-  EXPECT_EQ(barrier.oversized_quota_sum, 0);
-  // ... and its own quota must carry the full amount, not a truncated one
-  EXPECT_EQ(barrier.cur_plan.quota, fat);
-  EXPECT_TRUE(barrier.cur_plan.inplan);
-  // the subtree quota is the whole tree, so the owner's share must still be
-  //  in it - that is the sub_q[0] seeding the fix had to add, and nothing
-  //  else would have caught it
-  EXPECT_EQ(barrier.cur_plan.subtree_quota, total);
+  EXPECT_EQ(peak, over + 4);
+  EXPECT_EQ(at, 5u);
+  EXPECT_GT(peak, static_cast<int64_t>(UINT32_MAX));
 }
 
-// Without this, the test above would also pass if the exclusion had simply
-// been deleted for everybody.
-TEST(BarrierPlanTest, NonOwnerExceedingUint32IsStillExcluded)
+// Without this, the test above would pass for an implementation that simply
+// returned the largest single step, or the sum of the positive ones.
+TEST(BarrierPlanTest, PeakExpectedCountTracksCancellationsBetweenRaises)
 {
   const NodeID owner = Network::my_node_id;
-  const int64_t fat = static_cast<int64_t>(UINT32_MAX) + 10;
-  const int64_t total = fat + 4;
-
   BarrierImpl barrier;
-  seed(barrier, owner, total);
+  seed(barrier, owner, 10);
 
-  std::map<NodeID, int64_t> agg;
-  agg[owner] = 2;
-  agg[owner + 1] = fat; // a NON-owner, past the wire's u32
-  agg[owner + 2] = 2;
+  // +100, -90, +100: the peak is 10+100-90+100 = 120 at generation 7, not the
+  //  200 a naive sum of the raises would report, and not the 110 the largest
+  //  single step would suggest.
+  barrier.alter_steps[3] = 100;
+  barrier.alter_steps[5] = -90;
+  barrier.alter_steps[7] = 100;
 
-  BarrierImpl::PendingSends sends;
+  gen_t at = 0;
+  int64_t peak = 0;
   {
     AutoLock<> al(barrier.mutex);
-    barrier.build_new_plan_locked(agg, total, sends);
+    peak = barrier.max_expected_locked(&at);
   }
+  EXPECT_EQ(peak, 120);
+  EXPECT_EQ(at, 7u);
+}
 
-  // excluded, AND the amount remembered - R7-01's requirement
-  EXPECT_EQ(barrier.oversized_quota.count(owner + 1), 1u);
-  EXPECT_EQ(barrier.oversized_quota[owner + 1], fat);
-  EXPECT_EQ(barrier.oversized_quota_sum, fat);
-  EXPECT_EQ(barrier.cur_plan.quota, 2);
+TEST(BarrierPlanTest, PeakExpectedCountIsTheBaseWhenNothingWasAltered)
+{
+  const NodeID owner = Network::my_node_id;
+  BarrierImpl barrier;
+  seed(barrier, owner, 7);
+
+  gen_t at = 123; // must be overwritten
+  int64_t peak = 0;
+  {
+    AutoLock<> al(barrier.mutex);
+    peak = barrier.max_expected_locked(&at);
+  }
+  EXPECT_EQ(peak, 7);
+  EXPECT_EQ(at, 0u);
 }

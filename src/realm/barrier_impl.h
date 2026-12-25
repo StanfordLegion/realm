@@ -1082,39 +1082,6 @@ namespace Realm {
     //  strictly smaller than 'applied_ts', which already retains one entry per
     //  alteration.
     std::set<NodeID> ts_bypass_nodes;
-    // R6-02/R7-01: nodes left out of the plan because their count for a
-    //  generation exceeded a uint32 quota (R5-10(b)), AND HOW MUCH EACH
-    //  CONTRIBUTED IN THE GENERATION THE PLAN WAS BUILT FROM.  Excluding them
-    //  was right - a quota cannot hold the count - but it left them reporting
-    //  DIRECT, and a direct report opens the owner's valve, so the owner
-    //  flushed every generation for the life of the barrier.  A ts-bypassing
-    //  node never meets that valve because its arrivals take the ts path; an
-    //  oversized node has no such path, so the owner has to remember that its
-    //  directness is STRUCTURAL and expected rather than a symptom of a gated
-    //  relay.
-    //
-    // THE AMOUNT IS THE POINT, and R6-02 recorded only the FACT (this was a
-    //  std::set<NodeID>).  Membership cannot tell a node repeating the
-    //  recorded pattern from one that has changed it, and the difference is
-    //  the whole contract: a repeated pattern must stay cheap, while a
-    //  changed one must flush rather than strand a gated relay.  Three
-    //  deadlocks came from being unable to say which was which.
-    //
-    // The valve exempts a report AT OR BELOW this amount - cumulative reports
-    //  climb to it one arrival at a time, so '==' would reject every
-    //  intermediate one and flush on the repeated pattern.  ABOVE it is the
-    //  pattern having changed.
-    //
-    // Lifetime is the PLAN'S: built into a local map and swapped in at
-    //  install, past every decline.  And the amounts are HASHED WITH THE PLAN
-    //  (build_new_plan_locked), without which a change in them leaves the
-    //  hash identical, the install is skipped as a repeat, and the recorded
-    //  amount is stale for the life of the barrier - so the steady pattern
-    //  could never be learned at all.
-    std::map<NodeID, int64_t> oversized_quota;
-    // sum of 'oversized_quota', maintained with it: what the owner has
-    //  anticipated outside the tree, which the slack tests must count.
-    int64_t oversized_quota_sum = 0;
     // R6-03: has the APPLICATION consulted this barrier since this node last
     //  became a member?  'last_consult_wm != 0' answers a weaker question -
     //  "ever" - and a reclaim pull rejoins a node that consulted long ago in
@@ -1577,6 +1544,12 @@ namespace Realm {
     //  prune's placement after that loop was load-bearing.  It is not - see
     //  the call site.)
     int64_t expected_locked(gen_t gen) const;
+    // RULINGS.md N2.  The LARGEST expected count over every generation, which
+    //  is the running maximum of the prefix sums and not expected_locked() at
+    //  the last step: a later negative step can bring the count back down, so
+    //  the peak may sit in the middle.  'at' reports the generation holding
+    //  the peak, for the diagnostic.  OWNER ONLY, like expected_locked.
+    int64_t max_expected_locked(gen_t *at = 0) const;
 
     // OWNER ONLY - is every timestamp in this gate applied?  EXACT SET
     //  MEMBERSHIP: never a "<= highest applied" comparison.

@@ -1265,8 +1265,6 @@ namespace Realm {
     gather_declared_for = 0; // per-lifetime: a stale value retires a plan the
                              //  NEXT barrier on this slot just built
     ts_bypass_nodes.clear();
-    oversized_quota.clear();
-    oversized_quota_sum = 0;
     ts_seen_bypassing.clear();
     handle_first_gen.clear();
     generation.store_release(0);
@@ -1671,6 +1669,30 @@ namespace Realm {
     return total;
   }
 
+  int64_t BarrierImpl::max_expected_locked(gen_t *at) const
+  {
+    REALM_BARRIER_ASSERT_LOCKED();
+    int64_t total = static_cast<int64_t>(base_arrival_count) + alter_floor;
+    int64_t peak = total;
+    if(at != 0) {
+      *at = 0;
+    }
+    // the peak is the running maximum, NOT the total after the last step: a
+    //  cancelling negative step later in the map brings the count back down,
+    //  so a raise that breaks the limit and is then cancelled still broke it.
+    for(std::map<gen_t, int64_t>::const_iterator it = alter_steps.begin();
+        it != alter_steps.end(); ++it) {
+      total += it->second;
+      if(total > peak) {
+        peak = total;
+        if(at != 0) {
+          *at = it->first;
+        }
+      }
+    }
+    return peak;
+  }
+
   // OWNER ONLY.  EXACT SET MEMBERSHIP, and deliberately not a comparison
   //  against the highest timestamp applied for the sending node: alterations
   //  can be applied out of order, and a "<=" gate would count an arrival whose
@@ -2061,6 +2083,34 @@ namespace Realm {
                             << ") now expects " << expected_locked(watermark + 1);
         abort();
       }
+      // RULINGS.md N2 - AND NEVER ABOVE UINT32_MAX, UNDER ANY ORDERING.
+      //  The companion to the rule above, and deliberately WITHOUT the
+      //  transient allowance that follows it.  A count left non-positive at a
+      //  future generation is legal while the alteration cancelling it is in
+      //  flight, because the client cannot control when its decrement lands.
+      //  The upper bound is the opposite case: N2 makes it the client's job to
+      //  keep EVERY ordering under the limit, so an ordering that exceeds it is
+      //  already an illegal program, whether or not a later step brings the
+      //  count back down.  Checking the running peak rather than the final
+      //  total is what makes that true - see max_expected_locked.
+      //
+      //  This is the check that replaces the oversized-exclusion machinery.
+      //  With the per-generation total bounded by UINT32_MAX, no single
+      //  process's share can exceed it either (over-arrival being illegal), so
+      //  no process can ever need a quota that does not fit on the wire.
+      {
+        gen_t peak_gen = 0;
+        const int64_t peak = max_expected_locked(&peak_gen);
+        if(peak > static_cast<int64_t>(UINT32_MAX)) {
+          log_barrier.fatal()
+              << "barrier arrival count driven above UINT32_MAX: " << me << "/"
+              << apply_gen << " delta=" << cur.delta << " - generation " << peak_gen
+              << " now expects " << peak
+              << ", and RULINGS.md N2 makes an expected count above UINT32_MAX"
+                 " illegal under ANY ordering of alterations";
+          abort();
+        }
+      }
       // A FUTURE generation left non-positive is reported, not fatal.  It is
       //  very often a real bug, and this is the only place that can still
       //  name the alteration responsible, so say so - but a correct program
@@ -2161,14 +2211,12 @@ namespace Realm {
     //  on.  Comparing the quota sum with expected() covers that case, the
     //  original one, and a +k/-k pair that nets to zero at one generation.
     //  A purely positive alteration only raises expected(), so it never trips.
-    // R8-01: THE PLAN PREDICTS MORE THAN ITS TREE.  'subtree_quota' is what
-    //  the tree accounts for; a node EXCLUDED for being oversized is in
-    //  neither the tree nor that sum, but its recorded amount IS part of
-    //  'expected'.  Comparing the tree alone against expected() therefore
-    //  passes by exactly the excluded share, and a decrement that names a
-    //  future generation leaves an over-predicting plan live: the excluded
-    //  node's reports are exempt at or below its recorded amount, so nothing
-    //  else notices, and the relay holding a cancelled arrival waits for ever.
+    // R8-01 was a second case here: a node EXCLUDED for being oversized sat in
+    //  neither the tree nor 'subtree_quota' while its recorded amount WAS part
+    //  of 'expected', so comparing the tree alone passed by exactly the
+    //  excluded share and left an over-predicting plan live.  N2 made that
+    //  case illegal rather than slow, so 'subtree_quota' now accounts for every
+    //  node and the comparison below needs no excluded term.
     //
     //  R7-01 taught the SLACK VALVE about the excluded share.  These two tests
     //  - this one and the over-predict decline in build_new_plan_locked - are
@@ -2176,15 +2224,13 @@ namespace Realm {
     //  they were not taught.  Same family, one test over.
     const gen_t next = generation.load() + 1;
     const int64_t expected = expected_locked(next);
-    const int64_t predicted =
-        static_cast<int64_t>(cur_plan.subtree_quota) + oversized_quota_sum;
+    const int64_t predicted = static_cast<int64_t>(cur_plan.subtree_quota);
     if(predicted <= expected) {
       return;
     }
     counters.plan_rebuilds_declined++; // same signal: the plan stopped fitting
     log_barrier.info() << "retiring barrier plan that over-predicts: " << me
                        << " gen=" << next << " quota=" << cur_plan.subtree_quota
-                       << " oversized=" << oversized_quota_sum
                        << " predicted=" << predicted << " expected=" << expected;
     retire_plan_locked(sends);
   }
@@ -2209,11 +2255,11 @@ namespace Realm {
        !cur_plan.inplan || plan_retired_locked()) {
       return;
     }
-    // R7-01: an excluded node's arrivals are in NEITHER 'subtree_quota' (not
-    //  in the tree) nor 'ts_acc' (no timestamp), so without this term the
-    //  owner compares against a total the tree can never reach.
-    if((g.ts_acc + static_cast<int64_t>(cur_plan.subtree_quota) + oversized_quota_sum) >
-       expected_locked(gen)) {
+    // R7-01 used to add an excluded node's share here, because such a node's
+    //  arrivals were in NEITHER 'subtree_quota' (not in the tree) nor 'ts_acc'
+    //  (no timestamp).  N2 made that case illegal rather than slow, so there
+    //  are no excluded nodes and every arrival is in one of the two terms.
+    if((g.ts_acc + static_cast<int64_t>(cur_plan.subtree_quota)) > expected_locked(gen)) {
       counters.slack_valve_flushes++; // T-2: attributable, unlike owner_valve_flushes
       enter_flush_locked(g, gen, sends);
     }
@@ -2872,12 +2918,6 @@ namespace Realm {
     REALM_BARRIER_ASSERT_LOCKED();
     const NodeID me_node = Network::my_node_id;
 
-    // R7-01: the exemptions THIS plan would grant.  Local, so a rebuild that
-    //  is declined below grants nothing - the old plan's exemptions stay in
-    //  force because the old plan is still the one installed.
-    std::map<NodeID, int64_t> new_oversized;
-    int64_t new_oversized_sum = 0;
-
     // IMPLEMENTATION_PLAN section 5 - PEAK AGGREGATION SIZE.  'agg' is a LOCAL
     //  of the trigger path (D9), merged out of the generation record that is
     //  about to be freed, so O(N) barriers each holding an O(N) participant map
@@ -2979,34 +3019,26 @@ namespace Realm {
       //  entry - is unreachable from the encoder.  It is carried in
       //  'own_quota' as an int64_t instead and index 0 is left at zero.
       //
-      //  Without this the owner EXCLUDED ITSELF the moment its own count
-      //  exceeded UINT32_MAX: it landed in 'oversized_quota', every report it
-      //  made to itself read as a structural outsider, and the owner flushed
-      //  every generation for the life of the barrier (S4).  An owner cannot
-      //  usefully be an outsider to its own tree.
+      //  This also used to matter for a second reason (S4): the owner EXCLUDED
+      //  ITSELF the moment its own count exceeded UINT32_MAX, every report it
+      //  made to itself read as a structural outsider, and it flushed every
+      //  generation for the barrier's life.  N2 retired exclusion altogether,
+      //  but index 0 is still left at zero for the encoder reason above.
       if(it->first == me_node) {
         total += it->second;
         own_quota = it->second;
         continue;
       }
-      if(it->second > static_cast<int64_t>(UINT32_MAX)) {
-        // R5-10(b): EXCLUDE THE NODE rather than decline the whole rebuild.  A
-        //  quota is a uint32, so this node cannot be given one - but that is a
-        //  fact about ONE node, and refusing the entire plan left every other
-        //  node eager too, for the life of the barrier.  Same treatment as a
-        //  bypassing node above: left out, so its arrivals stay on the eager
-        //  path, which is where they already are.
-        log_barrier.info() << "excluding oversized node from barrier plan: " << me
-                           << " node=" << it->first << " count=" << it->second;
-        // R6-02/R7-01: remember it, AND remember how much it contributed, so
-        //  its direct reports are read as the repeated pattern while it keeps
-        //  contributing that - and as a deviation the moment it does not.
-        //  'it->second' is the count that forced the exclusion: the amount was
-        //  in scope here all along.
-        new_oversized[it->first] = it->second;
-        new_oversized_sum += it->second;
-        continue;
-      }
+      // RULINGS.md N2: there is no oversized case to handle here any more.  A
+      //  node whose own share exceeded UINT32_MAX used to be EXCLUDED from the
+      //  plan and left on the eager path, with its amount remembered so its
+      //  direct reports read as the repeated pattern.  That mechanism was the
+      //  source of R7-01, R8-01 and R9-01 - each one a further test that had
+      //  not been told about the excluded share - and N2 removes the case
+      //  instead of adding a fourth: a per-generation expected count at or
+      //  below UINT32_MAX means no single node's share can exceed it either,
+      //  because over-arrival is already illegal.  The enforcement is in the
+      //  alteration path; see max_expected_locked.
       total += it->second;
       {
         // LOAD-BEARING ORDERING: 'agg' is a std::map, so this appends in
@@ -3176,23 +3208,16 @@ namespace Realm {
     //  also be safe, but one far-future decrease would then decline every
     //  rebuild until it landed and leave the barrier fully eager for the whole
     //  interval (adversarial review).
-    // R8-01: 'total' sums only the nodes this plan PUTS IN THE TREE - the
-    //  oversized ones were skipped into 'new_oversized' above - so the plan's
-    //  whole prediction is 'total + new_oversized_sum'.  Weighing the tree
-    //  alone lets a plan install that over-predicts by the excluded share.
-    //
-    //  'new_oversized_sum' and NOT the member 'oversized_quota_sum': the
-    //  member still describes the plan being replaced, and does not become
-    //  this plan's until the swap at install, past both declines.
+    // R8-01 weighed 'total' plus the excluded share here, because 'total'
+    //  summed only the nodes the plan PUT IN THE TREE.  With N2 there are no
+    //  excluded nodes, so 'total' is the plan's whole prediction.
     const gen_t plan_from = generation.load() + 1;
     const int64_t expected = expected_locked(plan_from);
-    if((total + new_oversized_sum) > expected) {
+    if(total > expected) {
       counters.plan_rebuilds_declined++;
       counters.over_predict_declines++;
       log_barrier.info() << "declining barrier plan rebuild (would over-predict): " << me
-                         << " sum=" << total << " oversized=" << new_oversized_sum
-                         << " predicted=" << (total + new_oversized_sum)
-                         << " expected=" << expected;
+                         << " sum=" << total << " expected=" << expected;
       return;
     }
 
@@ -3232,14 +3257,8 @@ namespace Realm {
       //  pattern, so the pattern that actually repeats could never be
       //  learned, and every generation of it read as a deviation.
       //
-      //  'new_oversized' is a std::map, so this folds in ascending NodeID
-      //  order and the hash is a function of the exclusions, not of the order
-      //  they were discovered in.
-      for(std::map<NodeID, int64_t>::const_iterator ov = new_oversized.begin();
-          ov != new_oversized.end(); ++ov) {
-        h = (h ^ static_cast<uint64_t>(ov->first)) * 0x100000001B3ull;
-        h = (h ^ static_cast<uint64_t>(ov->second)) * 0x100000001B3ull;
-      }
+      //  N2 removed the exclusions this used to fold in, so there is nothing
+      //  left to add beyond the tree's own shape and amounts.
       // B03: the hash asks "same as the last plan I computed", but the question is
       // "is the plan the nodes hold still live".  After an alteration the rebuild
       // reproduces it exactly, and skipping leaves everyone invalidated for good.
@@ -3391,13 +3410,6 @@ namespace Realm {
     //     own invalidation, so it retires the old epoch itself, which leaves
     //     plan_retired_locked() false and lets it aggregate under the new plan
     //     immediately.
-    // R7-01: the exemptions take effect WITH the plan that granted them, past
-    //  the partial-evidence decline and the over-predict decline, so an
-    //  exemption cannot outlive its plan.  A node this plan re-admits to the
-    //  tree simply does not appear in the new map.
-    oversized_quota.swap(new_oversized);
-    oversized_quota_sum = new_oversized_sum;
-
     cur_plan.quota = own_quota;
     cur_plan.inplan = true;
     cur_plan.parent = static_cast<NodeID>(-1);
@@ -3546,8 +3558,8 @@ namespace Realm {
         //  exceed the NEW plan's slack.  It has no tree state to show for
         //  them, but the new tree cannot reach its predicted total either.
         const bool over_slack =
-            (it->second->ts_acc + static_cast<int64_t>(cur_plan.subtree_quota) +
-             oversized_quota_sum) > expected_locked(it->first);
+            (it->second->ts_acc + static_cast<int64_t>(cur_plan.subtree_quota)) >
+            expected_locked(it->first);
         if((it->second->subtree_known() <= 0) && !it->second->flushing && !over_slack) {
           continue;
         }
@@ -5448,13 +5460,16 @@ namespace Realm {
         //  over-arrival straddling a gated relay elsewhere).  The response is
         //  the same as for a 'direct': flush the generation down the current
         //  tree, which un-gates every holder.
-        // R6-02/R7-01: a node this owner EXCLUDED for being oversized has no
-        //  plan edge to report along, so it always reports direct.  That is
-        //  the arrangement working, not a routing anomaly, and treating it as
-        //  one put the owner in flush every generation.
+        // R6-02/R7-01 carved out a node this owner had EXCLUDED for being
+        //  oversized: it had no plan edge to report along, so it always
+        //  reported direct, and treating that as a routing anomaly put the
+        //  owner in flush every generation.  The carve-out was exempt only
+        //  while the node repeated its recorded amount, since reports are
+        //  cumulative.  N2 retired exclusion, so there is no such node and the
+        //  carve-out is gone; what follows decides the remaining cases.
         //
-        //  EXEMPT ONLY WHILE IT REPEATS THE RECORDED PATTERN.  Reports are
-        //  cumulative, so a node contributing exactly the recorded amount
+        //  (Historical note, kept because it explains the test's shape.)
+        //  Reports are cumulative, so a node contributing exactly the amount
         //  climbs to it one arrival at a time; '<=' is the pattern still
         //  unfolding and ABOVE it is the pattern having changed.  A changed
         //  pattern must flush: the surplus here is the mirror of a shortfall
@@ -5471,15 +5486,14 @@ namespace Realm {
           ki++;
         }
         const bool is_kid = (ki != cur_plan.kids.size());
-        bool structurally_direct = false;
-        if(!is_kid) {
-          const std::map<NodeID, int64_t>::const_iterator oq = oversized_quota.find(from);
-          structurally_direct =
-              (oq != oversized_quota.end()) && (it->second.total <= oq->second);
-        }
-        bool valve = is_direct && !structurally_direct;
-        if(!valve && !structurally_direct && cur_plan.inplan && !g->flushing &&
-           (redop_id == 0)) {
+        // N2: 'structurally_direct' used to mean "not a kid, but an EXCLUDED
+        //  node reporting no more than the amount its exclusion recorded", so
+        //  that an oversized node's direct reports read as the repeated
+        //  pattern rather than as a deviation.  With no exclusions there is no
+        //  such node, and a non-kid reporting directly is exactly the valve
+        //  case the test below decides.
+        bool valve = is_direct;
+        if(!valve && cur_plan.inplan && !g->flushing && (redop_id == 0)) {
           valve = !is_kid || (it->second.total > cur_plan.kid_subq[ki]);
           if(valve) {
             counters.owner_valve_flushes++;

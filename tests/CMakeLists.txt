@@ -512,6 +512,33 @@ set_tests_properties(
 )
 list(APPEND _integ_extra_tests barrier_regression_redbig)
 
+# RULINGS.md N2: an expected arrival count above UINT32_MAX is ILLEGAL, under
+#  any ordering of alterations.  This replaces the 'oversized' and 'ovshift'
+#  probes, which raised the count past 2^32 and expected the barrier to keep
+#  working with the raising node EXCLUDED from the plan.  That mechanism is
+#  deleted - it was the source of R7-01, R8-01 and R9-01, each one a further
+#  test that had not been told about the excluded share - so the rule is now
+#  enforced by refusing the program instead of by accommodating it.
+#
+#  EXPECT pins the N2 message specifically: the raise is chained so that it is
+#  a legal shape under A2 and violates nothing except the limit, which means a
+#  death for any other reason is a different bug and must fail this test.
+add_test(
+  NAME barrier_regression_overmax
+  COMMAND ${CMAKE_COMMAND}
+          "-DREACHED=overmax: raising the expected count to"
+          "-DFORBID=overmax: FAIL"
+          "-DEXPECT=barrier arrival count driven above UINT32_MAX"
+          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;overmax;-ll:cpu;2;-logfile;stderr"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
+)
+set_tests_properties(
+  barrier_regression_overmax
+  PROPERTIES TIMEOUT 300 RESOURCE_LOCK
+             "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+)
+list(APPEND _integ_extra_tests barrier_regression_overmax)
+
 # event.h: create_barrier()'s count MUST BE POSITIVE.  The rule was written in
 #  round 6 and 'bigcount -variant 6' was written to check it, but the runtime
 #  never enforced it and the variant was never registered - so an in-tree probe
