@@ -598,25 +598,22 @@ set_tests_properties(
 )
 list(APPEND _integ_extra_tests barrier_regression_zerocount)
 
-# D7: the per-node arrival ceiling.  One rank, so CI runs it.  It aborts
-#  either way without the markers - with the check it dies on the ceiling,
-#  without it the probe reports the count was accepted - so expect_fatal's
-#  survival marker is what separates them.
-add_test(
-  NAME barrier_regression_ceiling
-  COMMAND ${CMAKE_COMMAND}
-          "-DREACHED=ceiling: expected raised to"
-          "-DFORBID=ceiling: FAIL"
-          "-DEXPECT=barrier arrivals for one node exceed the maximum"
-          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;ceiling;-ll:cpu;2;-logfile;stderr"
-          -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
-)
-set_tests_properties(
-  barrier_regression_ceiling
-  PROPERTIES TIMEOUT 300 RESOURCE_LOCK
-             "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
-)
-list(APPEND _integ_extra_tests barrier_regression_ceiling)
+# D7's per-node arrival ceiling is UNREACHABLE BY A LEGAL PROGRAM, so its
+#  probe is retired rather than repaired.  RULINGS.md N2 caps a generation's
+#  expected count at UINT32_MAX, and a node's arrivals for one generation
+#  cannot exceed the expected count without over-arriving, which is illegal
+#  already - so no conforming program gets within 2^14 of the 2^46 ceiling.
+#
+#  The probe said as much itself: it had to "RAISE 'expected' ABOVE THE
+#  CEILING FIRST, so that the over-arrival check cannot be what aborts",
+#  which is precisely the raise N2 now refuses.  It therefore died on N2
+#  instead of on the ceiling and failed its EXPECT pin, which is the harness
+#  working - the message it pinned is no longer the reason the program dies.
+#
+#  check_node_ceiling_locked and check_pool_ceiling_locked are KEPT as
+#  defence in depth against a program that over-arrives without being caught.
+#  They are cheap and they guard an overflow, but nothing in-tree can reach
+#  them now, and a future probe for them would have to be an illegal program.
 
 # NOT REGISTERED HERE: the mechanism modes (gateswb, ownerchain, gatewin,
 #  gatherconv, installslack, latedec, gatephase) and barrier_scale_test's own

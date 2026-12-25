@@ -456,7 +456,18 @@ SubQ(e, n) == Plans[e][n].quota +
 
 SubQCur(n) == SubQ(myEpoch[n], n)
 
-\* AN OVERSIZED EXCLUSION CARRIES THE AMOUNT IT EXEMPTS.  A node whose count
+\* RULINGS.md N2 (M-04, 2026-12-25) RETIRED ALL OF THIS.  An expected count
+\*  above UINT32_MAX is now illegal under any ordering, so no node's share can
+\*  exceed a u32 quota and exclusion cannot occur.  The implementation's
+\*  exclusion machinery is deleted, and with it this module's 'OvQSum' (the
+\*  owner's anticipated-outside-the-tree term, which appeared in three slack
+\*  tests) and 'OvWithin' (the valve exemption).  'OvQOf' survives ONLY to let
+\*  the invariants below state that no scenario supplies an 'ovq' at all - see
+\*  NoNodeExcluded - because a scenario that did would exercise paths the
+\*  implementation no longer has.
+\*
+\* (HISTORICAL, kept because it explains why the field exists at all.)
+\* AN OVERSIZED EXCLUSION CARRIED THE AMOUNT IT EXEMPTED.  A node whose count
 \*  does not fit a plan quota is left OUT of the tree (barrier_impl.cc, the
 \*  UINT32_MAX arm of build_new_plan_locked), so it reports direct to the
 \*  owner for ever.  Reading every such report as a routing anomaly puts the
@@ -478,44 +489,6 @@ SubQCur(n) == SubQ(myEpoch[n], n)
 \*  existing configs.
 OvQOf(e, n) == IF "ovq" \in DOMAIN Plans[e][n] THEN Plans[e][n].ovq ELSE 0
 
-\* What the owner has anticipated OUTSIDE the tree under plan 'e'.  The owner's
-\*  progress slack must count it: an excluded node's arrivals are in neither
-\*  'subtree_quota' nor 'ts_acc', so a slack test that omits it compares
-\*  against a total that cannot be reached (R7-01 variant S2).
-OvQSum(e) == SumFn(Nodes, [n \in Nodes |-> OvQOf(e, n)])
-
-\* AN EXEMPTION HOLDS ONLY FOR THE PATTERN THE PLAN RECORDED.  'ovq' is what
-\*  this node contributed in the generation the plan was built from, and the
-\*  exemption applies when it contributes EXACTLY that again - the repeated
-\*  pattern the tree exists to make fast.  Anything else is a pattern change:
-\*  more, less, or a node the plan never recorded, all flush.
-\*
-\*  THE TEST IS CONSERVATIVE ON PURPOSE.  A flush that was not needed costs a
-\*  broadcast; a flush that was needed and withheld strands a gated relay for
-\*  ever.  The two are not comparable, so the valve suppresses only on an
-\*  exact match and treats everything else as a deviation.  An earlier
-\*  attempt inverted this - it suppressed unless it could PROVE a surplus,
-\*  using 'expected' minus the tree's prediction minus the live timestamped
-\*  total - and hung: the verdict depended on whether the owner's own
-\*  bypassed arrival had been counted when another node's report arrived.
-\*  An allowance built from live accumulators is order-dependent, and the
-\*  valve runs once per report and is never revisited.
-\*
-\*  For the recorded amount to track a repeated pattern at all, a change in it
-\*  must force a plan reinstall - build_new_plan_locked hashes only the IN-TREE
-\*  nodes and their quotas, so an excluded node's count can change with no
-\*  effect on the hash and the amount then never updates.  That is what made
-\*  the steady pattern unlearnable; the hash has to cover these amounts too.
-\*  THE TEST IS '<=', NOT '='.  Reports are CUMULATIVE and a node's arrivals
-\*   are made one at a time, so a node contributing exactly the recorded
-\*   amount still reports 1, then 2, ... on the way there.  Demanding equality
-\*   rejects every intermediate report as a deviation and flushes on the
-\*   repeated pattern - TLC catches it at once as OwnerNeverFlushes on
-\*   MCOvSteady, which is how this comment came to be written.  'At or below
-\*   the recorded amount' is the pattern still unfolding; ABOVE it is the
-\*   pattern having changed.
-OvWithin(n, g, v) == /\ OvQOf(myEpoch[Owner], n) > 0
-                     /\ v <= OvQOf(myEpoch[Owner], n)
 
 \* THE OWNER VALVE.  A gated relay can strand only when counts route AROUND
 \*  it, and every such routing produces exactly one of two owner-visible
@@ -532,8 +505,7 @@ OvWithin(n, g, v) == /\ OvQOf(myEpoch[Owner], n) > 0
 OwnerDeviant(m) == /\ m.to = Owner
                    /\ \/ /\ m.from \in KidsOf(Owner)
                          /\ m.val > SubQ(myEpoch[Owner], m.from)
-                      \/ /\ m.from \notin KidsOf(Owner)
-                         /\ ~OvWithin(m.from, m.gen, m.val)
+                      \/ m.from \notin KidsOf(Owner)
 
 \* R8-07(b) - DOES THE OWNER HOLD A RECORD FOR THIS GENERATION?
 \*
@@ -743,10 +715,11 @@ DropStale ==
 \*  in handle_remote_report.  Before R7-01 the model honoured every outsider
 \*  signal unconditionally, so it described the PRE-R6-02 implementation and
 \*  could not express the regression at all.
-OwnerIgnores(m) == /\ m.to = Owner
-                   /\ "cum" \in DOMAIN m
-                   /\ m.from \notin KidsOf(Owner)
-                   /\ OvWithin(m.from, m.gen, m.cum)
+\* N2 retired the exemption this encoded: with no excluded nodes there is no
+\*  sender whose directness is structural, so the owner ignores nothing and
+\*  every outsider signal is honoured.  Kept as a named definition rather than
+\*  inlined as FALSE so the flush action below reads unchanged.
+OwnerIgnores(m) == FALSE
 
 RecvFlush(m) ==
     /\ m \in msgs /\ m.kind = "flush"
@@ -782,13 +755,11 @@ Trigger(g) ==
                                    /\ (g + 1 \in Gens)
                                    /\ curPlan[Owner].inplan
                                    /\ invalEpoch[Owner] < myEpoch[Owner]
-                                   \* R8-01, the model half: the excluded
-                                   \*  nodes' recorded amounts are part of
-                                   \*  expected() but in neither SubQ nor
-                                   \*  TsTotal, so leaving them out lets this
-                                   \*  test pass by exactly that share.
-                                   /\ SubQ(myEpoch[Owner], Owner)
-                                        + OvQSum(myEpoch[Owner]) > expected[g + 1]
+                                   \* R8-01 added an excluded-share term
+                                   \*  here.  N2 made that case illegal, so
+                                   \*  SubQ accounts for every node and no
+                                   \*  extra term is needed.
+                                   /\ SubQ(myEpoch[Owner], Owner) > expected[g + 1]
                   IN  IF retireNeg
                         THEN /\ msgs' = msgs \cup
                                  { [ kind |-> "invalidate", from |-> Owner,
@@ -808,7 +779,7 @@ Trigger(g) ==
                                         \/ /\ Valve
                                            /\ OwnerRec(h)
                                            /\ (TsTotal(h) + SubQ(k, Owner)
-                                                 + OvQSum(k) > expected[h])
+                                                 > expected[h])
                                         \/ \E s \in Nodes \ {Owner} :
                                              \/ childAcc[Owner][s][h] > SubQ(k, s)
                                              \/ /\ childAcc[Owner][s][h] > 0
@@ -1315,7 +1286,7 @@ RecvTsDirect(m) ==
                         /\ ~retiredAfter
                         /\ ~flushing[Owner][m.gen]
                         /\ (newTsTot + SubQ(myEpoch[Owner], Owner)
-                              + OvQSum(myEpoch[Owner]) > expected[m.gen])
+                              > expected[m.gen])
        IN  /\ tsAcc' = newTsAcc
            /\ tsSeenBypassing' = IF Valve THEN tsSeenBypassing \cup {m.from}
                                              ELSE tsSeenBypassing
@@ -1558,6 +1529,17 @@ NodeCeilingSound ==
 \*  modelling a state the implementation can no longer produce.  Said plainly
 \*  because an invariant over a constant is weaker than it looks.
 OwnerNeverExcluded == \A e \in Epochs : OvQOf(e, Owner) = 0
+\*  ... and since N2 (M-04) there are no excluded nodes AT ALL, so this is now
+\*  implied by NoNodeExcluded below and is kept only for the configs that name
+\*  it.  A scenario that still supplies an 'ovq' is modelling a program the
+\*  contract forbids, which is what NoNodeExcluded says.
+
+\* RULINGS.md N2: an expected count above UINT32_MAX is illegal, so no node can
+\*  ever need a quota that does not fit and exclusion cannot happen.  The
+\*  mechanism is deleted from the implementation; this forbids a scenario from
+\*  reintroducing it to the model, which would otherwise exercise code paths
+\*  that no longer exist.
+NoNodeExcluded == \A e \in Epochs : \A n \in Nodes : OvQOf(e, n) = 0
 
 \* Retained state is bounded: at most one parked plan per node.
 BoundedRetention == \A n \in Nodes : deferEpoch[n] \in 0..NumPlans
