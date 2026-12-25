@@ -33,8 +33,9 @@ that is the finding, not an incidental cost.
 was decided and why, including the decisions whose implementation is still
 outstanding. Where the two disagree, `event.h` is wrong and should be fixed.
 
-Dated 2026-12-21. Rulings are grouped by subject; the IDs are the review
-rounds they came from (R7-* = round 7 tier 3, Q8-* = round 8).
+Dated 2026-12-25. Rulings are grouped by subject; the IDs are the review
+rounds they came from (R7-* = round 7 tier 3, Q8-* = round 8, M-* = the
+maintainer's answers to the merged round-9 question set).
 
 ---
 
@@ -44,17 +45,59 @@ This is the contract the implementation owes a caller. It is the standard a
 performance finding is judged against, in both directions: a finding outside
 it is not a defect, and a finding inside it is, however awkward the fix.
 
-**P1. A repeated arrival pattern must be fast and scalable.** If the pattern
-of arrivals repeats from one generation to the next, triggering must be
-scalable — O(log N) messages, not O(N).
+**P1. A repeated arrival pattern must be fast and scalable, and "scalable"
+means LATENCY.** (M-21, 2026-12-25.) If the pattern of arrivals repeats from
+one generation to the next, the critical path from the last arrival to the
+trigger must be **strictly sublinear in N** — o(N). No particular bound is
+required: O(log N) is what a radix tree gives, but O(sqrt(N)) or anything else
+sublinear satisfies the contract.
+
+**What counts toward that path: a process that must handle k messages
+contributes k serialized steps.** This is the whole point of the rule. N
+processes unicasting to the owner is O(N) latency even though every send
+happens in parallel, because the owner handles them one after another. A
+radix-r tree is O(log_r N) because no process handles more than r. So
+"no process may handle Omega(N) messages per generation" is not a second rule
+to check; it is the thing that MAKES latency linear.
+
+**Total messages machine-wide is NOT the metric and is not bounded.** It can
+never be sublinear — every process sends at least one arrival, so the total is
+Theta(N) by necessity. A finding that counts total messages has not found
+anything.
+
+**The bound is LAYER-AGNOSTIC.** If the owner serially handles N messages per
+generation it is O(N) latency whether they are barrier messages, event-layer
+messages, or anything else. Moving a fan-in from one subsystem to another does
+not satisfy P1; it hides the violation from a barrier-only count.
 
 **P2. THE PATTERN IS DEFINED PURELY BY WHICH ARRIVALS OCCUR IN WHICH
 PROCESSES, AND BY NOTHING ELSE.** (Q8-05.) Not the handle an arrival was made
 on, not whether it was deferred, not which process hosted the precondition,
-not whether the count was reached by an alteration, not whether the barrier
-carries a reduction operator. If the per-process counts repeat, the fast path
+not whether the count was reached by an EARLIER alteration (but see the
+carve-out below), not whether the barrier carries a reduction operator. If the
+per-process counts repeat, the fast path
 is owed. This is the only definition that makes sense to a user, and it is
 deliberately stronger than any routing detail.
+
+**CARVE-OUT: calling `alter_arrival_count` IS a potential change of pattern.**
+(M-02, 2026-12-25.) A generation in which some process calls
+`alter_arrival_count` is not owed the fast path, even if the per-process
+arrival counts in that generation are identical to the one before. A client
+that alters every generation therefore gets no fast path at all, and that is
+not a defect.
+
+This is narrower than it sounds, and it does not weaken P5. The distinction:
+
+  - **An alteration in the PAST may not disqualify a settled pattern.** Stop
+    altering, let the counts repeat, and the fast path is owed again within N
+    repetitions. That is P5's first bullet and it still holds in full.
+  - **A generation containing an alteration is a pattern change** for the
+    purposes of P1/P4. Nothing is owed for it.
+
+The maintainer's reasoning: a client written to alter every generation — as
+Regent's codegen was — is evidence that the OLD barrier semantics were broken
+and that the client needs updating, not that the implementation owes that
+shape a fast path. Such clients are expected to change.
 
 **P3. A changed pattern must be CORRECT at any cost in latency.** It must
 never trigger before every arrival is in, and it must never hang. How long it
@@ -133,22 +176,51 @@ plan and switch between them **without an invalidate-and-reinstall round
 trip** — plan caching keyed by epoch at the nodes — not merely more frequent
 gatherings. Until then `cycleN` records the curve and guards it.
 
+**A SECOND, SEPARATE P4/P5 DEFECT, found in round 9 and still open.** The
+backoff above never decays on quiet generations: it doubles when a gathering
+reproduces a known plan, and only a gathering that finds a NEW plan clears it.
+After a permanent change, that gathering is precisely the one the backoff
+delays. So a handful of one-off deviations, however long ago, leave the
+counter armed and inflate the NEXT genuine permanent change from N <= 4 to
+N = 33 or 34. Two reviewers measured this independently; 200 and even 1000
+quiet generations in between do not help.
+
+**This directly violates P5's closing sentence — "the history is not allowed
+to make N larger."** It is a defect, not a carve-out, and the fix is to let a
+long enough run of conforming generations forget the backoff. Note the fix
+must be the QUIET-GENERATION one: gating the advance on a current-slot match
+was tried and makes the cycle curve worse, as recorded above.
+
 **P5. NO EVENT MAY PERMANENTLY REMOVE A PROCESS FROM THE FAST PATH.**
 (Q8-06.) In particular, none of the following may do so once the pattern has
 settled:
 
   - the process issued an `alter_arrival_count`, at any earlier generation;
-  - the barrier carries a reduction operator;
   - the process's arrival is deferred on an event hosted by another process,
     including the owner;
-  - the process makes more arrivals in one generation than a plan quota can
-    hold.
+  - **the process only ever ARRIVES and never waits, or has departed.**
+    (M-05, 2026-12-25.) Producers that arrive plus one consumer that waits is
+    an ordinary use of a barrier. A process that never waits is never told the
+    watermark, and anything that waits on being told is a P5 violation for it.
 
   A process that altered at generation 1 and then repeats a steady pattern is
   entitled to the fast path on the same terms as one that never altered: after
   N repetitions, for whatever N the implementation currently achieves (P4).
   The history is not allowed to make N larger for it, and is certainly not
   allowed to make it infinite.
+
+**WITHDRAWN: the reduction-operator bullet.** (M-03, 2026-12-25.) P5 used to
+name "the barrier carries a reduction operator" here. That is withdrawn. The
+maintainer's instruction is explicit: **do not, under any circumstances, do
+anything to make reduction barriers faster.** They stay on the O(N) legacy
+path, the feature is being removed, and L4 already exempts their slots from
+recycling. A finding that reduction barriers are O(N) is NOT a defect and must
+not be fixed.
+
+**WITHDRAWN: the oversized bullet.** P5 used to name "the process makes more
+arrivals in one generation than a plan quota can hold". That case is now
+illegal rather than slow — see N2 — so there is nothing left for P5 to
+promise about it.
 
 **What follows, and is NOT a defect:** a pattern that NEVER REPEATS - A,B,A,B
 with runs of one - may be slow for ever, because there is nothing for the
@@ -161,12 +233,74 @@ per-process counts repeat, whatever the mechanism. If you find yourself
 explaining why a repeating pattern is legitimately slow because of how it was
 established, you have found a defect — see P2.
 
-## 2. Lifetime, destruction and reuse
+## 2. The expected arrival count
+
+**N1. THE EXPECTED ARRIVAL COUNT IS NEVER ZERO, FOR ANY GENERATION OF THE
+BARRIER.** (M-01, 2026-12-25.) It must be positive at creation and must stay
+positive for every generation, under every ordering of alterations. A barrier
+that expects no arrivals has no defined meaning: there is nothing for a
+generation to wait for, and zero is also the value Realm uses internally for
+"not yet known".
+
+This rule was already in `event.h` (the `create_barrier` doc) but had never
+been copied here, which is why a round-9 reviewer could treat it as an open
+question. The maintainer's position: *"I don't see how you can define the
+semantics of a barrier generation if that is not a rule."*
+
+**It follows that a program which drives any generation's count to zero is
+ILLEGAL**, including the case where every process lowers the count of the
+generation after its last one until the final process takes it to zero. The
+abort that catches this is correct behaviour, not a defect, even though
+nobody would have arrived at that generation.
+
+**N2. THE EXPECTED ARRIVAL COUNT MAY NEVER EXCEED `UINT32_MAX`, UNDER ANY
+POSSIBLE ORDERING OF MESSAGES.** (M-04, 2026-12-25.) Not merely in the steady
+state: because alterations are persistent and arrive asynchronously, the
+positive deltas applying to a generation must keep it under the limit no
+matter when the negative ones land.
+
+**This is a LEGALITY rule, replacing a performance mechanism.** Earlier rounds
+treated a process whose own arrivals exceeded what a plan quota could carry as
+a process to be EXCLUDED from the plan and reported directly, which is where
+R7-01, R8-01 and R9-01 all came from — each was one more test that had not
+been told about the excluded share. Since a per-generation total at or below
+`UINT32_MAX` means no single process's share can exceed it either (over-arrival
+being illegal already), no process can ever be oversized, and the entire
+exclusion mechanism is unreachable and should be deleted rather than repaired.
+
+The limit must be documented in `event.h` and `realm_c.h`, not only here. Per
+M-16 the implementation checks what it can at the call and may abort at the
+owner for what it discovers later.
+
+## 3. Lifetime, destruction and reuse
 
 **L1. `destroy_barrier` is called EXACTLY ONCE, anywhere in the machine, on a
-handle naming the last generation you ARRIVED AT and intend to use.**
-(Q8-01.) It is not collective. Advancing past your last used generation and
-destroying that handle is wrong: nobody arrives there.
+handle naming THE LAST GENERATION OF THE BARRIER ANYWHERE IN THE MACHINE.**
+(Q8-01; clarified M-07, 2026-12-25.) It is not collective, but it is a GLOBAL
+primitive: the generation it names is the last one any process arrived at, not
+the last one the calling process arrived at. If process A arrives at
+generations 1-3 while process B arrives at 1-5, a call made by A must still
+name generation 5. Advancing past the last used generation and destroying that
+handle is wrong: nobody arrives there.
+
+  - **It may be called before the named generation has triggered.** (M-06.)
+    There is no requirement to wait. The system reclaims the `BarrierImpl`
+    once that generation has triggered, which is the implementation's problem
+    and not the caller's. `realm_c.h` still carries the deleted deadline text
+    and is wrong — see L3.
+  - **A barrier must complete at least one generation before destruction.**
+    (M-08.) There is no legal way to destroy a barrier that was created and
+    never used: *"Why did it allocate the barrier otherwise?"* A client with
+    an error path that may create a barrier and skip it must still run one
+    generation.
+  - **`NO_BARRIER.destroy_barrier()` is ILLEGAL**, in C++ as well as in C.
+    (M-08.) It fails the lookup of the barrier data structure. Note this does
+    NOT conflict with Z1: a zero-delta `arrive`/`alter` on `NO_BARRIER` is a
+    no-op, but destruction is not a zero call.
+  - **Destroying on a handle whose timestamp is non-zero is legal.** (M-09.)
+    The timestamp is how the system passes Lamport clocks around; it carries
+    no meaning for the caller, and the implementation may not even use it on a
+    single node.
 
 **L2. A `BarrierImpl` is a generational event data structure like any other.**
 (Q8-02, Q8-03.) Destruction does not invalidate handles. It makes the slot
@@ -174,6 +308,25 @@ eligible to be handed out again; a reused slot starts at the first generation
 past the last one used, so old handles continue to name generations in the
 past and remain queryable for ever. `has_triggered()` and `wait()` on a
 destroyed barrier's generations are legal and always will be.
+
+What a recycled slot promises (M-10 … M-13, 2026-12-25):
+
+  - **Generations are tracked PER ALLOCATION, and a client may not look back
+    past its own.** (M-10.) `get_previous_phase()` on the first generation of
+    a reused slot returns `NO_BARRIER`, not the previous allocation's last
+    phase. Reaching backwards into a destroyed barrier's generations from a
+    new allocation of the same slot is not something a client may do.
+  - **A recycled slot does inherit the old poison, but nothing can observe
+    it.** (M-11.) Given M-10 there is no handle from the new allocation that
+    names a poisoned old generation, so the only thing that matters is the
+    poisoned-generation budget the new allocation has left.
+  - **`create_barrier` may return a barrier with FEWER than `MAX_PHASES`
+    phases remaining.** (M-12.) Not implemented today, and deliberately not
+    precluded: a client may not assume a fresh barrier has the full range.
+  - **An alteration naming a generation beyond the destroyed one is UNDEFINED
+    BEHAVIOUR.** (M-13.) So is any other in-flight operation that reaches past
+    the end of the allocation. This is a use-after-free; the implementation may
+    make a best effort to detect it but guarantees nothing.
 
 **L3. There is no "destruction deadline" for readers.** An earlier draft of
 `event.h` told clients to order every `get_result()` before the event
@@ -186,7 +339,7 @@ This is simpler than making reduction values outlive a slot's reuse, and it
 confines the cost to a feature that is being removed over time. Non-reduction
 barriers recycle freely.
 
-## 3. Zero-count and zero-delta calls
+## 4. Zero-count and zero-delta calls
 
 **Z1. `arrive(0)` and `alter_arrival_count(0)` do nothing, ALWAYS.** (Q8-04.)
 Including on a generation that has already triggered, on a destroyed barrier,
@@ -195,7 +348,14 @@ A zero call touches no state, so it cannot be a use-after-free, and a process
 that computes a share of zero and calls `arrive(0)` late is a correct
 program. The dead-handle check belongs BELOW the zero test, not above it.
 
-## 4. Alterations
+**No warning is logged.** (M-17, 2026-12-25.) `arrive(0)` used to log a
+`warning()`. Remove it: Z1 makes this a correct program, and an allocator does
+not warn you for `free(nullptr)`. The C API must behave exactly as the C++ API
+does here, including returning success rather than an error for
+`arrive(..., REALM_NO_BARRIER, 0)` and the same for `alter_arrival_count`;
+`c_barrier.cc` currently asserts the opposite and is wrong.
+
+## 5. Alterations
 
 **A1. Alterations are PERSISTENT.** A delta applies to the generation it names
 and to every generation after it.
@@ -217,7 +377,21 @@ describes something that cannot happen and must be deleted. (Q8-09.)
 **A5. Who may raise:** you may raise a generation's count only while you still
 owe it an arrival, your own or one handed to you on a handle.
 
-## 5. The C API
+**A6. "Positive after the previous generation has triggered" is BY THE OWNER'S
+CLOCK.** (M-14, 2026-12-25.) The owner is what decides when the previous
+generation triggered, and it buffers alterations until that happens. A client
+issuing `h = b.alter(-1); h.alter(+1)` on a count of 1 does not need to know
+whether its raise is seen before or after the trigger, and must not try to
+reason about it: the ordering question is the owner's to answer, not the
+caller's.
+
+**A7. A chained raise of `+k` followed by `-j` needs `k+1-j` arrivals on the
+handle.** (M-15, 2026-12-25.) Partial cancellation composes exactly as the
+arithmetic suggests. `event.h` documents only the full `-(k+1)` cancellation,
+which is one case of this rule rather than the rule itself; it should state
+the general form.
+
+## 6. The C API
 
 **C1. THE C API RETURNS A STATUS WHERE C++ ABORTS.** (Q8-10.) A C caller has
 no stack to unwind, and a status-returning API that aborts is a poor
@@ -227,6 +401,43 @@ Where C++ calls `abort()` on misuse, the C binding returns an error code.
 **C2. The C binding must not contradict C++ on semantics**, only on how
 failure is reported. An alteration is persistent in both. A null initial
 value is substituted with the reduction operator's identity in both.
+
+**C1 COVERS ONLY WHAT IS CHECKABLE AT THE CALL.** (M-16, 2026-12-25.) A C
+caller gets a status for misuse the implementation can detect locally and
+synchronously. Misuse that is only discovered later and elsewhere — a remote
+over-arrival, a remote reduction-size mismatch — cannot be returned from the
+call that caused it, and the implementation may abort there. The maintainer's
+position: *"Some things are going to explode inside the runtime due to the
+asynchronous nature of Realm, so that is unavoidable."* Do not contort the API
+to report asynchronous errors synchronously.
+
+**C3. `advance_barrier()` on `NO_BARRIER` is an ERROR**, exactly like
+destroying `NO_BARRIER`. (M-19, 2026-12-25.) It currently returns a corrupt
+handle with `id = 0x1` that fails `is_barrier()` and crashes downstream.
+
+**C4. The PRealm binding must match.** (M-18, 2026-12-25.)
+`PRealm::Barrier::arrive(0)` must skip profiling — Z1 says it does nothing, so
+there is nothing to profile — and `PRealm::Barrier::destroy_barrier()` must
+return the `Event` that the Realm call returns, rather than `void`.
+
+**C5. A reduction identity is validated by SIZE ALONE.** (M-20,
+2026-12-25.) Checking `sizeof(LHS) == sizeof(RHS)` is sufficient to accept a
+value as an identity; the implementation does not need to prove the types
+correspond. When a client must split more than `INT_MAX` reduction arrivals
+across several calls, the calls that do not carry the real value pass the
+operator's identity, **and are treated as separate reductions.** This is
+deliberately loose because the reduction path is being removed.
+
+## 7. Subscription and polling
+
+**S1. A client may subscribe once and then poll, for the generation it
+subscribed to or any earlier one.** (M-22, 2026-12-25.) It may NOT poll a
+later generation: nothing guarantees it will be told about one it never asked
+for. This is already what the implementation enforces — an outstanding
+subscription above the watermark counts as a waiter and prevents the process
+from departing, and a process dropped while it still needs to be in
+re-subscribes — so this ruling documents existing behaviour rather than asking
+for a change.
 
 ---
 
