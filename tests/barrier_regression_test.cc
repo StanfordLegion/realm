@@ -325,6 +325,11 @@ struct CounterSnap {
 struct GatherSnap {
   unsigned long long retires, reactivations, skipped, rebuilds, declined, overpred;
   unsigned long long readmissions;
+  // RULINGS.md P5: reclaim pulls caused by a STALE ARRIVAL FLOOR rather than by
+  //  the record-count threshold.  Separate because a rate recovers eventually
+  //  in a long enough run for the wrong reason, so only this counter can tell
+  //  the fix from the threshold - see run_arronly.
+  unsigned long long floor_pulls;
   unsigned long long declared_for;
   unsigned backoff;
 };
@@ -351,9 +356,55 @@ static GatherSnap gsnap(Barrier b)
   g.declined = c.plan_rebuilds_declined;
   g.overpred = c.over_predict_declines;
   g.readmissions = c.bypass_readmissions;
+  g.floor_pulls = c.floor_pulls;
   g.declared_for = impl->gather_declared_for;
   g.backoff = impl->gather_backoff;
   return g;
+}
+
+// THE PLAN RADIX, because a probe whose oracle is a REPORT RATE depends on it.
+//
+//  At radix 2 the owner has at most two children, so a healthy 8-rank tree
+//  gives about 2 reports per generation.  At the DEFAULT radix of 8 the same
+//  8-rank run is a FLAT owner-to-all tree whose owner has seven children, and
+//  a perfectly healthy tree gives 7 - the exact number those oracles treat as
+//  a collapsed tree.
+//
+//  Round 9 found 'allalter' and 'relocall' passing only at radix 2 and never
+//  saying so: both are run from jobs that pass '-ll:barrier_plan_radix 2' on
+//  the command line, and at the default radix both FAIL for a reason that is
+//  not a defect.  An oracle resting on an unstated precondition is the same
+//  mistake as an oracle that cannot fail, so the precondition is now checked.
+static size_t plan_radix(void)
+{
+  int configured = 0;
+  RuntimeImpl *runtime = get_runtime();
+  if(runtime != nullptr) {
+    ModuleConfig *core = runtime->get_module_config("core");
+    if((core != nullptr) &&
+       (core->get_property("barrier_plan_radix", configured) == REALM_SUCCESS) &&
+       (configured >= 2)) {
+      return static_cast<size_t>(configured);
+    }
+  }
+  return 8; // barrier_impl.cc's default
+}
+
+//  REFUSES rather than skips.  A probe that cannot reach what it measures is
+//  not a pass - that is the whole lesson of this round - so it exits non-zero
+//  with the reason, exactly as the jobs' DID-NOT-RUN guard does.
+static void require_radix(size_t want, const char *mode)
+{
+  const size_t have = plan_radix();
+  if(have != want) {
+    printf("%s: DID NOT RUN - this probe's oracle is a report rate and assumes"
+           " radix %zu, but the run has radix %zu, at which a HEALTHY tree gives"
+           " a different rate and the verdict would be meaningless.  Re-run with"
+           " -ll:barrier_plan_radix %zu\n",
+           mode, want, have, want);
+    fflush(stdout);
+    exit(4);
+  }
 }
 
 static CounterSnap snap(Barrier b)
@@ -3004,11 +3055,114 @@ static void run_farfut(void)
 // the tree it is bounded by the radix; without it, it is N-1.  The probe also
 // requires bypass_readmissions != 0, so "the pattern settled" cannot be
 // reported by a run that never re-admitted anybody.
+// arronly (RULINGS.md P5, M-05) - A RANK THAT ONLY ARRIVES MUST GET THE TREE
+// BACK TOO.
+//
+// This is 'allalter' with the workaround removed, and the workaround is
+// documented in allalter itself: "EVERY RANK WAITS AS WELL AS ARRIVES, and
+// that is load-bearing rather than incidental ... An earlier version of this
+// probe had arrival-only ranks and measured 0 reports, 0 ts and 0
+// re-admissions in BOTH arms".  Round 9 pointed out what that note was really
+// recording - not an awkward probe, but a DEFECT the probe had been shaped
+// around.  The maintainer has since ruled that P5 covers arrival-only and
+// departed processes (M-05), so the shape allalter avoids is the one that
+// matters.
+//
+// A rank that only arrives never subscribes, so it is never told a watermark,
+// so prune_alter_state_locked never runs for it and its arrival floor never
+// expires.  Every later arrival then carries a timestamp and bypasses the
+// tree, 'local_total' never grows, and no plan can give it a reachable quota.
+// Measured at ~63 generations before the record-count reclaim pull rescued it,
+// and FOR EVER on a barrier shorter than RECLAIM_PULL_THRESHOLD.  Producers
+// that arrive with a single consumer that waits is an ordinary use of a
+// barrier.
+//
+// THE ORACLE IS 'floor_pulls', NOT THE RATE ALONE.  A rate recovers eventually
+// in a long enough run for the wrong reason - the record-count threshold - so a
+// rate-only oracle cannot tell the fix from the threshold.  'floor_pulls'
+// counts ONLY the pulls the stale floor caused, below that threshold, which is
+// the branch under test.  The run is deliberately shorter than the threshold
+// so the old path cannot reach it at all.
+static void run_arronly(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 40; // < RECLAIM_PULL_THRESHOLD (64)
+  const int S = (2 * G) / 3;
+  require_radix(2, "arronly"); // the oracle below is a report rate
+  Barrier b = Barrier::create_barrier(N);
+
+  // generation 1: every rank raises by one and makes its reserved arrival on
+  //  the handle the call returned, then its own base arrival.  Identical to
+  //  allalter - only the WAITING differs afterwards.
+  for(int r = 0; r < N; r++) {
+    arrive_on(r, at_gen(b, 1), 1, /*use_ts=*/1, /*alter=*/1);
+    arrive_on(r, at_gen(b, 1), 1);
+  }
+  if(!watch(at_gen(b, 1), "arronly", 60)) {
+    printf("arronly: FAIL - stalled at generation 1\n");
+    fflush(stdout);
+    exit(3);
+  }
+
+  CounterSnap at_s{};
+  for(int g = 2; g <= G; g++) {
+    // the owner arrives inline and IS the only process that waits; every other
+    //  rank arrives twice and never consults the barrier at all.
+    at_gen(b, g).arrive(2);
+    for(int r = 1; r < N; r++) {
+      arrive_on(r, at_gen(b, g), 2);
+    }
+    if(!watch(at_gen(b, g), "arronly", 60)) {
+      printf("arronly: FAIL - stalled at generation %d\n", g);
+      fflush(stdout);
+      exit(3);
+    }
+    if(g == S) {
+      at_s = snap(b);
+    }
+  }
+  const CounterSnap end = snap(b);
+  const GatherSnap gs = gsnap(b);
+  const double rpg = double(end.reports - at_s.reports) / double(G - S);
+  const double tpg = double(end.ts - at_s.ts) / double(G - S);
+  printf("arronly: N=%d gens=%d reports/gen=%.2f ts/gen=%.2f floor_pulls=%llu"
+         " readmissions=%llu over gens %d-%d\n",
+         N, G, rpg, tpg, gs.floor_pulls, gs.readmissions, S, G);
+  fflush(stdout);
+
+  if(gs.floor_pulls == 0) {
+    printf("arronly: FAIL - no floor pull in %d generations.  An arrival-only"
+           " rank cannot expire its own arrival floor, so it never re-enters the"
+           " tree: %.2f reports/gen against %.2f bypassed arrivals/gen is the"
+           " tree collapsed, and RULINGS.md P5 forbids an alteration costing a"
+           " process the fast path permanently (M-05 covers arrival-only"
+           " processes explicitly)\n",
+           G, rpg, tpg);
+    fflush(stdout);
+    exit(5);
+  }
+  // and the tree must actually come back, not merely be asked for
+  const double radix_cap = 3.0; // radix 2 plus slack for a straggling generation
+  if((rpg < 1.0) || (rpg > radix_cap)) {
+    printf("arronly: FAIL - %llu floor pull(s) happened but the rate is still"
+           " %.2f reports/gen with %.2f bypassed/gen: the pull was made and the"
+           " tree did not recover, so the floor is expiring late or not at all\n",
+           gs.floor_pulls, rpg, tpg);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("arronly: PASS - %.2f reports/gen, %.2f ts/gen, %llu floor pull(s):"
+         " an arrival-only rank is back in the tree\n",
+         rpg, tpg, gs.floor_pulls);
+  fflush(stdout);
+}
+
 static void run_allalter(void)
 {
   const int N = num_ranks();
   const int G = (opt_gens > 0) ? opt_gens : 40;
   const int S = (2 * G) / 3;
+  require_radix(2, "allalter"); // the oracle below is a report rate
   Barrier b = Barrier::create_barrier(N);
 
   // generation 1: EVERY rank raises by one and makes its reserved arrival on
@@ -3943,6 +4097,7 @@ static const ModeInfo MODES[] = {
      "R8-03 a far-future raise must not flush every generation until it lands"},
     {"allalter", 4, false,
      "P5 an alteration must not cost a rank the fast path for ever"},
+    {"arronly", 4, false, "P5/M-05 an ARRIVAL-ONLY rank must get the tree back too"},
     {"relocflush", 4, false,
      "R8-02 a relocated arrival on an altering owner must still settle"},
     {"relocswitch", 4, false,
@@ -4026,6 +4181,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_farfut();
   } else if(mode == "allalter") {
     run_allalter();
+  } else if(mode == "arronly") {
+    run_arronly();
   } else if(mode == "relocflush") {
     run_relocflush();
   } else if(mode == "relocswitch") {

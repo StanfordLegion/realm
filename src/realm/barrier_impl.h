@@ -1407,6 +1407,13 @@ namespace Realm {
       //     retained generation records can be reclaimed.  Zero on a node that
       //     waits on the barrier; non-zero only on an arrival-only participant.
       uint64_t reclaim_pulls = 0;
+      // RULINGS.md P5: reclaim pulls made because this node's ARRIVAL FLOOR
+      //  was stale rather than because it was holding too many records.  Kept
+      //  separate so a probe can show that path ran: the two causes are
+      //  indistinguishable in 'reclaim_pulls', and an arrival-only node hits
+      //  the record-count threshold eventually anyway, so a shared counter
+      //  cannot tell a fixed run from an unfixed one.
+      uint64_t floor_pulls = 0;
 
       // --- STALE OR LATE BYPASSED ARRIVALS DROPPED AT THE OWNER.  A ts
       //     arrival carries a CUMULATIVE count applied replace-if-higher, so a

@@ -1075,7 +1075,15 @@ namespace Realm {
             gap_pulls | reports_received | notifies_received | reports_gated |
             ts_arrivals_received | owner_valve_flushes | reclaim_pulls |
             late_arrivals_dropped | gathering_failed_retirements | slack_valve_flushes |
-            slack_install_flushes) != 0;
+            slack_install_flushes |
+            // round 9 found five counters that never reached this expression,
+            //  so a barrier whose ONLY activity they recorded reported itself
+            //  as untouched and dump_counters stayed silent about it.  Every
+            //  counter added from here on belongs in both this list and
+            //  dump_counters below; there is no counter worth keeping that is
+            //  not worth reporting.
+            bypass_readmissions | over_predict_declines | reloc_arrivals_received |
+            transient_nonpositive | unheld_raises_reported | floor_pulls) != 0;
   }
 
   // IMPLEMENTATION_PLAN section 5 - the counters' way out.  Everything in
@@ -1124,6 +1132,12 @@ namespace Realm {
                        << " ts_arrivals_received=" << counters.ts_arrivals_received
                        << " owner_valve_flushes=" << counters.owner_valve_flushes
                        << " reclaim_pulls=" << counters.reclaim_pulls
+                       << " floor_pulls=" << counters.floor_pulls
+                       << " bypass_readmissions=" << counters.bypass_readmissions
+                       << " over_predict_declines=" << counters.over_predict_declines
+                       << " reloc_arrivals_received=" << counters.reloc_arrivals_received
+                       << " transient_nonpositive=" << counters.transient_nonpositive
+                       << " unheld_raises_reported=" << counters.unheld_raises_reported
                        << " late_arrivals_dropped=" << counters.late_arrivals_dropped
                        << " gathering_failed_retirements="
                        << counters.gathering_failed_retirements
@@ -2310,9 +2324,38 @@ namespace Realm {
     if(owner == Network::my_node_id) {
       return;
     }
-    if((generations.size() >= RECLAIM_PULL_THRESHOLD) && (member == MEMBER_NO) &&
-       !pull_outstanding) {
+    // RULINGS.md P5 - AN ARRIVAL-ONLY NODE CANNOT EXPIRE ITS OWN FLOOR.
+    //  prune_alter_state_locked drops a 'ts_floor' entry once the watermark
+    //  has passed the generation it gates, but it runs only when this node
+    //  LEARNS a watermark, and a node that only ever arrives is never told
+    //  one.  The floor therefore survives: every later arrival carries a
+    //  timestamp and bypasses the tree, 'local_total' never grows, no plan can
+    //  give this node a reachable quota, and the node is off the tree for
+    //  good.  That is precisely the permanent loss of the fast path P5
+    //  forbids, and P5 names arrival-only and departed processes explicitly
+    //  (M-05).  Measured at ~63 generations before the record-count threshold
+    //  below rescued it, and FOR EVER on a barrier shorter than that -
+    //  producers that arrive with one consumer that waits is an ordinary shape.
+    //
+    //  So the record count is not the only reason to pull.  Once this node is
+    //  arriving ABOVE the generation its floor gates, that generation has very
+    //  likely triggered and only the owner can say so - ask.  The floor is a
+    //  step function keyed by generation, so 'ts_floor.begin()' is the oldest
+    //  gate and the one whose expiry would let arrivals back into the tree.
+    //
+    //  'pull_outstanding' bounds this to one request per membership, exactly
+    //  as the record-count case does, so a node that keeps arriving does not
+    //  keep asking.
+    const bool floor_may_have_expired =
+        !ts_floor.empty() && !generations.empty() &&
+        (generations.rbegin()->first > ts_floor.begin()->first);
+    if(((generations.size() >= RECLAIM_PULL_THRESHOLD) || floor_may_have_expired) &&
+       (member == MEMBER_NO) && !pull_outstanding) {
       counters.reclaim_pulls++;
+      if(floor_may_have_expired && (generations.size() < RECLAIM_PULL_THRESHOLD)) {
+        // attributable: this pull happened ONLY because of the stale floor
+        counters.floor_pulls++;
+      }
       // R4-04: subscribe WITHOUT recording a consultation or a rejoin.  The
       //  application did not ask for anything - this is bookkeeping - so it is
       //  neither evidence that the node still cares about the barrier nor a
