@@ -70,7 +70,7 @@ TEST(BarrierPlanTest, PeakExpectedCountIsTheRunningMaximumNotTheFinalTotal)
   barrier.alter_steps[5] = over;
   barrier.alter_steps[9] = -over;
 
-  gen_t at = 0;
+  BarrierImpl::gen_t at = 0;
   int64_t peak = 0;
   {
     AutoLock<> al(barrier.mutex);
@@ -99,7 +99,7 @@ TEST(BarrierPlanTest, PeakExpectedCountTracksCancellationsBetweenRaises)
   barrier.alter_steps[5] = -90;
   barrier.alter_steps[7] = 100;
 
-  gen_t at = 0;
+  BarrierImpl::gen_t at = 0;
   int64_t peak = 0;
   {
     AutoLock<> al(barrier.mutex);
@@ -115,7 +115,7 @@ TEST(BarrierPlanTest, PeakExpectedCountIsTheBaseWhenNothingWasAltered)
   BarrierImpl barrier;
   seed(barrier, owner, 7);
 
-  gen_t at = 123; // must be overwritten
+  BarrierImpl::gen_t at = 123; // must be overwritten
   int64_t peak = 0;
   {
     AutoLock<> al(barrier.mutex);
