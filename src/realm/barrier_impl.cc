@@ -828,14 +828,48 @@ namespace Realm {
           // does show up
           impl->value_capacity = new_capacity;
         }
-        assert(args.trigger_gen <= trigger_gen);
-        // trigger_gen might have changed so make sure you use args.trigger_gen here
-        assert(datalen ==
-               (impl->redop->sizeof_lhs * (args.trigger_gen - args.previous_gen)));
-        assert(args.previous_gen >= impl->first_generation);
-        memcpy(impl->final_values.data() + ((args.previous_gen - impl->first_generation) *
-                                            impl->redop->sizeof_lhs),
-               data, datalen);
+        // THESE GUARD AN OUT-OF-BOUNDS WRITE FROM A REMOTE MESSAGE, so they
+        //  cannot be asserts.  Everything below is computed from fields that
+        //  arrived on the wire, and all three checks compiled out in Release:
+        //
+        //   - 'previous_gen' below 'first_generation' makes the destination
+        //     offset NEGATIVE, so the memcpy writes before the buffer.
+        //   - 'trigger_gen' below 'previous_gen' makes the expected length
+        //     negative, which wraps when it is computed unsigned.
+        //   - a 'datalen' that does not match the generation span writes a
+        //     different number of bytes than the span reserves.
+        //
+        //  A debug build stopped on each; a release build corrupted the heap
+        //  and carried on.  RULINGS.md M-16 accepts that misuse discovered
+        //  asynchronously aborts inside the runtime instead of returning a
+        //  status - it does not accept the same misuse PROCEEDING.
+        //
+        //  trigger_gen may have changed above, so args.trigger_gen is the one
+        //  that describes this payload.
+        const bool span_ok = (args.trigger_gen <= trigger_gen) &&
+                             (args.previous_gen >= impl->first_generation) &&
+                             (args.trigger_gen >= args.previous_gen);
+        const size_t want =
+            span_ok ? (impl->redop->sizeof_lhs *
+                       static_cast<size_t>(args.trigger_gen - args.previous_gen))
+                    : 0;
+        const size_t off =
+            span_ok ? (static_cast<size_t>(args.previous_gen - impl->first_generation) *
+                       impl->redop->sizeof_lhs)
+                    : 0;
+        if(!span_ok || (datalen != want) ||
+           ((off + datalen) > impl->final_values.size())) {
+          log_barrier.fatal()
+              << "malformed barrier trigger payload: " << impl->me
+              << " previous_gen=" << args.previous_gen
+              << " trigger_gen=" << args.trigger_gen
+              << " first_generation=" << impl->first_generation << " datalen=" << datalen
+              << " expected=" << want << " offset=" << off
+              << " capacity=" << impl->final_values.size()
+              << " - writing it would fall outside the reduction value buffer";
+          abort();
+        }
+        memcpy(impl->final_values.data() + off, data, datalen);
       }
 
       // THE LEGACY PATH'S SUBSCRIBE REPLY.  This message is what the owner
@@ -5343,8 +5377,37 @@ namespace Realm {
                               << " that contributes nothing.  See arrive() in event.h";
           abort();
         }
-        assert(redop != 0);
-        assert(redop->sizeof_rhs == reduce_value_size);
+        // RULINGS.md C1/M-16 - THESE TWO GUARD MEMORY SAFETY ON REMOTE INPUT,
+        //  so they cannot be asserts.  Both compile out in Release, and both
+        //  are reachable from a message another node sent: a null 'redop'
+        //  dereferences immediately below at redop->sizeof_lhs, and a wrong
+        //  'sizeof_rhs' hands the reduction operator a buffer of the wrong
+        //  length to read.  Either is memory corruption in a release build,
+        //  silently, where a debug build would have stopped.
+        //
+        //  M-16 accepts that asynchronously discovered misuse aborts inside
+        //  the runtime rather than returning a status - what it does not
+        //  accept is the same misuse proceeding.  The null-value check above
+        //  was converted for exactly this reason; these are its neighbours.
+        if(redop == 0) {
+          log_barrier.fatal() << "barrier reduction arrival for an unregistered"
+                              << " reduction operator: " << me << "/" << barrier_gen
+                              << " redop_id=" << redop_id
+                              << " - the sender has a reduction operator this node"
+                              << " does not, so there is nothing here to apply it"
+                              << " with";
+          abort();
+        }
+        if(redop->sizeof_rhs != reduce_value_size) {
+          log_barrier.fatal() << "barrier reduction arrival with the wrong value size: "
+                              << me << "/" << barrier_gen << " got " << reduce_value_size
+                              << " bytes, reduction operator " << redop_id << " expects "
+                              << redop->sizeof_rhs
+                              << " - applying it would read past the value.  Every"
+                              << " arrival on a reduction barrier carries exactly one"
+                              << " RHS; see arrive() in event.h";
+          abort();
+        }
 
         // do we have space for this reduction result yet?
         int rel_gen = barrier_gen - first_generation;
