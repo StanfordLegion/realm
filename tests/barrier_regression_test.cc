@@ -327,7 +327,6 @@ struct CounterSnap {
 //  still armed, and the backoff the identical-plan skip has reached.
 struct GatherSnap {
   unsigned long long retires, reactivations, skipped, rebuilds, declined, overpred;
-  unsigned long long readmissions;
   // RULINGS.md P5: reclaim pulls caused by a STALE ARRIVAL FLOOR rather than by
   //  the record-count threshold.  Separate because a rate recovers eventually
   //  in a long enough run for the wrong reason, so only this counter can tell
@@ -358,7 +357,6 @@ static GatherSnap gsnap(Barrier b)
   g.rebuilds = c.plan_rebuilds;
   g.declined = c.plan_rebuilds_declined;
   g.overpred = c.over_predict_declines;
-  g.readmissions = c.bypass_readmissions;
   g.floor_pulls = c.floor_pulls;
   g.declared_for = impl->gather_declared_for;
   g.backoff = impl->gather_backoff;
@@ -1510,22 +1508,31 @@ static void arr_judge(const void *data, size_t, const void *, size_t, Processor)
     pulls = impl->counters.floor_pulls;
     floors = impl->ts_floor.size();
   }
-  printf("arronly: rank %d floor_pulls=%llu ts_floor_entries=%zu\n", Network::my_node_id,
+  // 'red' selects what this rank must show:
+  //   1 - it had to PULL the watermark, because nothing else would tell it one
+  //       (an arrival-only rank).  The strong case.
+  //   0 - it only has to have ENDED UP with no floor, however it learned the
+  //       watermark.  A rank that also waits is told one for free, so demanding
+  //       a pull of it would fail a perfectly healthy run.
+  const bool need_pull = (a.red != 0);
+  printf("p5floor: rank %d floor_pulls=%llu ts_floor_entries=%zu\n", Network::my_node_id,
          (unsigned long long)pulls, floors);
   fflush(stdout);
-  if(pulls == 0) {
-    printf("arronly: FAIL - rank %d made no floor pull, so it never asked for the"
+  if(need_pull && (pulls == 0)) {
+    printf("p5floor: FAIL - rank %d made no floor pull, so it never asked for the"
            " watermark that would expire its arrival floor.  An arrival-only rank"
-           " is never told a watermark, so without that pull the floor survives,"
-           " every arrival bypasses the tree and the rank is off it for good -"
-           " which RULINGS.md P5 forbids (M-05 names arrival-only processes)\n",
+           " is never told one, so without that pull the floor survives, every"
+           " arrival bypasses the tree and the rank is off it for good - which"
+           " RULINGS.md P5 forbids (M-05 names arrival-only processes)\n",
            Network::my_node_id);
     fflush(stdout);
     exit(5);
   }
   if(floors != 0) {
-    printf("arronly: FAIL - rank %d still holds %zu arrival-floor entr(ies) after"
-           " the run: the pull was made but the floor never expired\n",
+    printf("p5floor: FAIL - rank %d still holds %zu arrival-floor entr(ies) after"
+           " the run, so its arrivals are still bypassing the tree.  RULINGS.md"
+           " P5: an alteration may not cost a process the fast path permanently,"
+           " and the floor expiring is the mechanism that gives it back\n",
            Network::my_node_id, floors);
     fflush(stdout);
     exit(5);
@@ -3189,11 +3196,9 @@ static void run_farfut(void)
   }
   Event::merge_events(prev).wait();
   const CounterSnap end = snap(b);
-  const GatherSnap gs = gsnap(b);
   const double fpg = double(end.flush - at_s.flush) / double(G - S);
-  printf("farfut: N=%d gens=%d raise_names=%d flush/gen=%.2f readmissions=%llu"
-         " over gens %d-%d\n",
-         N, G, far_gen, fpg, gs.readmissions, S, G);
+  printf("farfut: N=%d gens=%d raise_names=%d flush/gen=%.2f over gens %d-%d\n", N, G,
+         far_gen, fpg, S, G);
   fflush(stdout);
   if(fpg > 0.5) {
     printf("farfut: FAIL - the owner flushes every generation while a far-future"
@@ -3202,9 +3207,9 @@ static void run_farfut(void)
     fflush(stdout);
     exit(5);
   }
-  printf("farfut: PASS - %.2f flush/gen with a raise outstanding for generation %d"
-         " (%llu re-admission(s))\n",
-         fpg, far_gen, gs.readmissions);
+  printf("farfut: PASS - %.2f flush/gen with a raise outstanding for generation"
+         " %d\n",
+         fpg, far_gen);
   fflush(stdout);
 }
 
@@ -3223,10 +3228,12 @@ static void run_farfut(void)
 // messages per generation instead of O(log N), on a pattern that never
 // changes.
 //
-// ORACLE: reports the owner receives per generation in a settled window.  With
-// the tree it is bounded by the radix; without it, it is N-1.  The probe also
-// requires bypass_readmissions != 0, so "the pattern settled" cannot be
-// reported by a run that never re-admitted anybody.
+// ORACLE: the owner's flush rate per generation in a settled window.  It used
+// to PRINT 'bypass_readmissions' beside that rate, but never asserted on it,
+// and the counter is gone with rule 8.1's membership set.  No floor check is
+// added in its place, and deliberately: this rank raises for a FAR-FUTURE
+// generation, so it holds no floor below the generation it altered and floor
+// expiry is irrelevant to it.  The rate is the whole oracle here.
 // arronly (RULINGS.md P5, M-05) - A RANK THAT ONLY ARRIVES MUST GET THE TREE
 // BACK TOO.
 //
@@ -3301,16 +3308,14 @@ static void run_arronly(void)
     }
   }
   const CounterSnap end = snap(b);
-  const GatherSnap gs = gsnap(b);
   const double rpg = double(end.reports - at_s.reports) / double(G - S);
   const double tpg = double(end.ts - at_s.ts) / double(G - S);
   // NOTE: no floor_pulls here.  It is always zero on the owner - the pull
   //  function returns immediately there - so printing the owner's copy beside
   //  these rates invites exactly the misreading that cost this probe a run.
   //  arr_judge prints the real one, from the rank that makes the pull.
-  printf("arronly: N=%d gens=%d reports/gen=%.2f ts/gen=%.2f readmissions=%llu"
-         " over gens %d-%d\n",
-         N, G, rpg, tpg, gs.readmissions, S, G);
+  printf("arronly: N=%d gens=%d reports/gen=%.2f ts/gen=%.2f over gens %d-%d\n", N, G,
+         rpg, tpg, S, G);
   fflush(stdout);
 
   // THE TREE MUST BE BACK.  A collapsed tree does not flood the owner with
@@ -3332,7 +3337,7 @@ static void run_arronly(void)
   }
   // ... AND IT MUST BE BACK FOR THE RIGHT REASON.  Judged on rank 1, which owns
   //  the counter: see arr_judge.  Exits non-zero there on failure.
-  RlArgs ja{b, 0, 0};
+  RlArgs ja{b, 0, /*red=*/1}; // an arrival-only rank MUST pull
   cpu(1).spawn(ARR_JUDGE, &ja, sizeof(ja)).wait();
 
   printf("arronly: PASS - %.2f reports/gen, %.2f ts/gen: an arrival-only rank is"
@@ -3397,7 +3402,6 @@ static void run_allalter(void)
   }
   Event::merge_events(prev).wait();
   const CounterSnap end = snap(b);
-  const GatherSnap gs = gsnap(b);
   const double rpg = double(end.reports - at_s.reports) / double(G - S);
   const double tpg = double(end.ts - at_s.ts) / double(G - S);
   // THE ORACLE RUNS THE OTHER WAY from the first draft of this probe.  A
@@ -3406,9 +3410,8 @@ static void run_allalter(void)
   //  to ZERO.  Reports are what a working tree produces.  The first version
   //  failed a healthy run and passed a collapsed one; both arms read 0.00 and
   //  it took the ts counter beside it to see why.
-  printf("allalter: N=%d gens=%d reports/gen=%.2f ts/gen=%.2f readmissions=%llu"
-         " over gens %d-%d\n",
-         N, G, rpg, tpg, gs.readmissions, S, G);
+  printf("allalter: N=%d gens=%d reports/gen=%.2f ts/gen=%.2f over gens %d-%d\n", N, G,
+         rpg, tpg, S, G);
   fflush(stdout);
 
   // THE RATE IS THE DEFECT; the counter is only coverage, so the rate is
@@ -3423,10 +3426,10 @@ static void run_allalter(void)
   //  present as no reports at all (every rank on the ts path), or as TOO MANY
   //  reports - every rank reporting DIRECT to the owner rather than
   //  aggregating.  A direct report is still a BarrierReportMessage, so
-  //  'reports_received' reads about N-1 and sails past a "too few" test.  The
-  //  noreadmit arm did exactly that: the rate looked healthy at ~7.00 and only
-  //  the re-admission counter caught it.  A healthy tree gives about the
-  //  radix, so cap it.
+  //  'reports_received' reads about N-1 and sails past a "too few" test.  A
+  //  mutation arm did exactly that - the rate looked healthy at ~7.00 and only
+  //  a counter caught it - which is why the cap is here: a healthy tree gives
+  //  about the radix.
   const double radix_cap = 3.0; // radix 2 plus slack for a straggling generation
   if((rpg < 1.0) || (rpg > radix_cap) || (tpg > double(N - 2))) {
     printf("allalter: FAIL - %.2f reports/gen and %.2f ts/gen at %d ranks: the tree"
@@ -3436,16 +3439,21 @@ static void run_allalter(void)
     fflush(stdout);
     exit(5);
   }
-  // ... and only then the coverage guard: a run that never re-admitted anybody
-  //  has not exercised the mechanism, whatever the rate says.
-  if(gs.readmissions == 0) {
-    printf("allalter: INCOMPLETE - the message rates are healthy but no node was ever"
-           " re-admitted, so this run did not exercise P5\n");
-    fflush(stdout);
-    exit(7);
-  }
-  printf("allalter: PASS - %.2f reports/gen, %.2f ts/gen, %llu re-admission(s)\n", rpg,
-         tpg, gs.readmissions);
+  // ... and only then the coverage guard, which now asks the right question.
+  //  It used to require a non-zero 'bypass_readmissions': a run that never
+  //  re-admitted anybody had not exercised P5, whatever the rate said.  Rule
+  //  8.1's membership set is gone - its exclusion arm was unreachable and its
+  //  stated invariant false - so re-admission is no longer the mechanism.  What
+  //  implements P5 now is the ARRIVAL FLOOR EXPIRING, so that is what is
+  //  checked, on a rank that altered.  Judged there rather than here: the
+  //  floor is that rank's state, and reading the owner's copy is how arronly's
+  //  first oracle came to be blind.
+  RlArgs ja{b, 0, /*red=*/0}; // every rank waits here, so no pull is required
+  cpu(1).spawn(ARR_JUDGE, &ja, sizeof(ja)).wait();
+
+  printf("allalter: PASS - %.2f reports/gen, %.2f ts/gen, and rank 1's arrival"
+         " floor expired\n",
+         rpg, tpg);
   fflush(stdout);
 }
 

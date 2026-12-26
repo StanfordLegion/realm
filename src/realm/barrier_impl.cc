@@ -112,9 +112,11 @@ namespace Realm {
     //  arrival at ITS OWN generation, and generations trigger in watermark
     //  order, so every later generation is already held behind that one - rule
     //  8.1 says exactly this where it releases the gate above the first-use
-    //  window.  Carrying the timestamp forward instead put every node that
-    //  touched a derived handle into 'ts_bypass_nodes', which is permanent: one
-    //  arrival cost that node its place in the plan for the barrier's life.
+    //  window.  Carrying the timestamp forward instead marked every node that
+    //  touched a derived handle as permanently bypassing: one arrival cost that
+    //  node its place in the plan for the barrier's life.  (The membership set
+    //  that recorded it is gone - see build_new_plan_locked - but the reason
+    //  for clearing the timestamp is unchanged.)
     //  A handle that never gets that reserved arrival is an illegal program
     //  now, where preservation used to make it accidentally safe.
     nextgen.timestamp = 0;
@@ -1082,9 +1084,8 @@ namespace Realm {
             //  counter added from here on belongs in both this list and
             //  dump_counters below; there is no counter worth keeping that is
             //  not worth reporting.
-            bypass_readmissions | over_predict_declines | reloc_arrivals_received |
-            transient_nonpositive | unheld_raises_reported | floor_pulls |
-            backoff_forgotten) != 0;
+            over_predict_declines | reloc_arrivals_received | transient_nonpositive |
+            unheld_raises_reported | floor_pulls | backoff_forgotten) != 0;
   }
 
   // IMPLEMENTATION_PLAN section 5 - the counters' way out.  Everything in
@@ -1135,7 +1136,6 @@ namespace Realm {
                        << " reclaim_pulls=" << counters.reclaim_pulls
                        << " floor_pulls=" << counters.floor_pulls
                        << " backoff_forgotten=" << counters.backoff_forgotten
-                       << " bypass_readmissions=" << counters.bypass_readmissions
                        << " over_predict_declines=" << counters.over_predict_declines
                        << " reloc_arrivals_received=" << counters.reloc_arrivals_received
                        << " transient_nonpositive=" << counters.transient_nonpositive
@@ -1281,7 +1281,6 @@ namespace Realm {
     //  for this one, so it is a legitimate plan member again
     gather_declared_for = 0; // per-lifetime: a stale value retires a plan the
                              //  NEXT barrier on this slot just built
-    ts_bypass_nodes.clear();
     ts_seen_bypassing.clear();
     handle_first_gen.clear();
     generation.store_release(0);
@@ -1464,10 +1463,11 @@ namespace Realm {
         //  aborted the owner on the first eager report carrying such a count.
         // Bounded so that SUMMING one entry per node cannot overflow int64:
         //  build_new_plan_locked adds every entry into 'gathered' BEFORE the
-        //  per-entry overflow test, and skips that test entirely for a node in
-        //  ts_bypass_nodes - so an unbounded entry there is an int64 overflow
+        //  per-entry overflow test, so an unbounded entry is an int64 overflow
         //  inside the function this decoder exists to protect (adversarial
-        //  review).
+        //  review).  This used to matter doubly, because the per-entry test was
+        //  skipped for a node in the membership set; that set is gone, but the
+        //  ordering argument stands on its own.
         // R5-03: the bound is DERIVED, not chosen.  A job has at most
         //  2^NODE_FIELD_WIDTH nodes, so reserving that many bits of the int64
         //  leaves this much per node and the sum still fits.  Widening
@@ -3030,33 +3030,33 @@ namespace Realm {
       //  arrival read as an over-arrival and the owner flushed EVERY
       //  GENERATION for the life of the barrier - a repeated pattern that
       //  never settles, which RULINGS.md P1/P2 makes a defect.
-      // RULINGS.md P5 - RE-ADMISSION, and the evidence that makes it safe.
+      // RULE 8.1 / MEMBERSHIP IS GONE, and RULINGS.md P5 is why.
       //
-      //  A node is kept out of the tree because its arrivals bypass, so a
-      //  quota would be unreachable and its parent would strand.  THAT STOPS
-      //  BEING TRUE once its floor has expired: its arrivals go back through
-      //  the tree and grow 'local_total' again.  Leaving it out for ever is
-      //  what P5 forbids.
+      //  'ts_bypass_nodes' recorded "this node has altered, so its arrivals
+      //  bypass the tree and it must never be given a quota in a plan again" -
+      //  a quota it could not meet would strand its parent on rule 1's
+      //  child-wait for ever.  P5 then reversed the premise: a node that
+      //  altered is ENTITLED to come back once its floor has expired, because
+      //  its arrivals go through the tree again and grow 'local_total'.
       //
-      //  The owner cannot see another node's floor, so it does not guess - it
-      //  waits for PROOF.  A node that is still bypassing contributes nothing
-      //  to 'local_total' and so never appears in the gathering map at all;
-      //  appearing here with a non-zero count IS the evidence that its
-      //  arrivals are back in the tree.  Re-admitting on anything weaker
-      //  would hand a quota to a node that cannot meet it, which is the
-      //  stranding this set exists to prevent.
-      if((it->first != me_node) && (ts_bypass_nodes.count(it->first) != 0)) {
-        if(it->second > 0) {
-          log_barrier.info() << "re-admitting a node whose alteration has landed: " << me
-                             << " node=" << it->first << " count=" << it->second;
-          counters.bypass_readmissions++;
-          ts_bypass_nodes.erase(it->first);
-        } else {
-          log_barrier.info() << "excluding altered node from barrier plan: " << me
-                             << " node=" << it->first;
-          continue;
-        }
-      }
+      //  The re-admission test that implemented P5 made the exclusion arm
+      //  UNREACHABLE: the loop above already skips any node whose count is at
+      //  or below zero, so the 'is the count positive' test that guarded
+      //  re-admission was always true and the exclude-and-continue arm could
+      //  never run.  The set's stated invariant - "a node in here gets no
+      //  quota" - was therefore false in shipped code, which is the kind of
+      //  state this file should not carry.  Round 9 found it independently,
+      //  twice.
+      //
+      //  WHAT PREVENTS THE STRANDING NOW IS THE SLACK VALVE, not membership.
+      //  A bypassed arrival takes a share of expected() the tree never sees,
+      //  so once those exceed the plan's slack the tree cannot reach its
+      //  predicted total and check_bypass_slack_locked flushes.  That covers a
+      //  node whose raise names a later generation - the case the exclusion was
+      //  written for - and it covers it without having to know which nodes are
+      //  bypassing.  Round 9 confirmed it from both directions: 60 raise/arrive
+      //  combinations all pass with the valve on and 10 of the 20 with a leaf
+      //  as the raiser hang with it off.
       // S4: THE OWNER IS NOT SUBJECT TO THE UINT32 LIMIT, because its own
       //  quota never goes on the wire.  'quota' is the vector the plan
       //  encoder reads, but encode_plan_subtree is only ever entered at index
@@ -5168,9 +5168,6 @@ namespace Realm {
           // rule 8.1, as in handle_remote_alter: an altering node never belongs
           //  in a plan again.  Leaving a node out is always safe, so this errs
           //  towards excluding one that might not have needed it.
-          if(redop_id == 0) {
-            ts_bypass_nodes.insert(sender);
-          }
           // the HANDLE's timestamp is used as this alteration's own identity, which only
           // works while a handle can carry nothing else.  advance_barrier now preserves
           // the branch, so a derived handle would be discarded as a duplicate.  Nothing
@@ -5183,13 +5180,13 @@ namespace Realm {
           //  the "message" is applied inline rather than sent to ourselves.
           //  Action A step 4 and action TS, fused into one section (S1).
           //
-          // NOT recorded in 'ts_bypass_nodes': that set stops a node being
-          //  given an unreachable quota, and THE OWNER CANNOT STRAND ANYBODY -
-          //  it has no parent and should_report_locked() returns false for it
-          //  (should_report_locked).  Adding it would pin its quota at 0 for ever, so a
+          // There is no membership set to record it in any more, and there
+          //  never needed to be one here: THE OWNER CANNOT STRAND ANYBODY - it
+          //  has no parent and should_report_locked() returns false for it.
+          //  Recording it would have pinned its quota at 0 for ever, so a
           //  later untimestamped arrival of its own would re-enter flush every
-          //  generation.  alter_arrival_count does add the owner, correctly:
-          //  an alteration is a persistent FLOOR, so there every later arrival
+          //  generation.  (Historically alter_arrival_count DID record the
+          //  owner, and correctly: an alteration is a persistent FLOOR, so
           //  really does bypass.
           int64_t &issued = g->ts_issued[gate];
           issued += -static_cast<int64_t>(delta);
@@ -6060,11 +6057,6 @@ namespace Realm {
       //  (action RA fused into this section, which S1 permits: a sequence of
       //  whole actions, never a fraction of one)
       if(owner == Network::my_node_id) {
-        // rule 8.1 - from here on this node's arrivals bypass the tree, so it
-        //  must never be given a quota in a plan again (build_new_plan_locked)
-        if(redop_id == 0) {
-          ts_bypass_nodes.insert(Network::my_node_id);
-        }
         apply_alter_locked(barrier_gen, delta, ts, prev_ts, anc_ts, sends);
         trigger_gen = check_triggers_locked(local_notifications, poisoned_notifications,
                                             remote_notifications, oldest_previous, sends);
@@ -6144,10 +6136,6 @@ namespace Realm {
       //  "which nodes" - hence the set.  (Not modelled: MCAlter deliberately
       //  makes its altering node a relay whose parent is the Owner, which has
       //  no child-wait.)
-      if(redop_id == 0) {
-        ts_bypass_nodes.insert(from);
-      }
-
       apply_alter_locked(alter_gen, delta, ts, prev_ts, anc_ts, sends);
 
       // applying it may have raised the count this generation waits for, or
@@ -6214,12 +6202,6 @@ namespace Realm {
       //  owner's only evidence.  THE LIVE PLAN HAS TO GO TOO: the sender's
       //  quota sits in its parent's, so the parent child-waits for ever.
       if(redop_id == 0) {
-        // WHICH KIND OF BYPASS?  Non-zero 'local_ts' means the sender ALTERED:
-        //  a persistent floor, so it stays out of every future plan.  Zero means
-        //  a handle only, released by handle_gate_locked after one generation.
-        if(local_ts != 0) {
-          ts_bypass_nodes.insert(from);
-        }
 
         // THE RETIREMENT IS STILL NEEDED FOR EITHER KIND: even one generation off the
         // tree is one where this node's quota cannot be met.  Kept in its own set -

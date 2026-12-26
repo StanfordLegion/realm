@@ -1079,25 +1079,16 @@ namespace Realm {
     //  value is the generation the alteration applies from, kept for pruning.
     std::map<Barrier::timestamp_t, gen_t> applied_ts;
 
-    // OWNER ONLY - the nodes whose arrivals BYPASS THE TREE (rule 8.1), and so
-    //  the nodes that must never appear in a plan.
-    //
-    // An alteration is PERSISTENT: once a node has altered, myTs[n][g] is
-    //  non-zero for that generation and EVERY later one, so from then on every
-    //  arrival it issues is a 'tsdirect' and its 'local_total' stays at zero
-    //  forever.  Giving such a node a quota hands it a completion condition it
-    //  can never reach: as a relay it goes silent, and as a LEAF its parent
-    //  waits on rule 1's child-wait for a report that will never come
-    //  (ARRIVAL_PROTOCOL section 11.2 - "only nodes with a non-zero count
-    //  appear ... it is what stops a relay ever waiting on a child that will
-    //  never speak").  The plan is built from 'agg', which is one PAST
-    //  generation's local totals, so a node that altered for a LATER generation
-    //  is still in that evidence and would be re-admitted on every rebuild.
-    //
-    // Bounded by the number of distinct nodes that ever alter this barrier, and
-    //  strictly smaller than 'applied_ts', which already retains one entry per
-    //  alteration.
-    std::set<NodeID> ts_bypass_nodes;
+    // RULE 8.1's MEMBERSHIP SET IS GONE.  It recorded "this node has altered,
+    //  so its arrivals bypass the tree and a quota would hand it a completion
+    //  condition it can never reach".  RULINGS.md P5 reversed that premise - a
+    //  node that altered is entitled back once its floor expires - and the
+    //  re-admission test implementing P5 made the exclusion arm unreachable,
+    //  because the gathering loop already skips any node whose count is at or
+    //  below zero.  The set's stated invariant was therefore false in shipped
+    //  code.  What prevents the stranding now is the SLACK VALVE, which does
+    //  not need to know which nodes are bypassing; see build_new_plan_locked
+    //  and check_bypass_slack_locked.
     // R6-03: has the APPLICATION consulted this barrier since this node last
     //  became a member?  'last_consult_wm != 0' answers a weaker question -
     //  "ever" - and a reclaim pull rejoins a node that consulted long ago in
@@ -1107,8 +1098,8 @@ namespace Realm {
     bool consulted_since_join = false;
 
     // OWNER ONLY - nodes already seen bypassing the tree, so the plan is
-    //  retired at most once each.  "Have I already reacted", versus
-    //  'ts_bypass_nodes' = "must this node stay out of every future plan".
+    //  retired at most once each.  Purely "have I already reacted"; the set it
+    //  used to be contrasted with (rule 8.1's membership) is gone.
     std::set<NodeID> ts_seen_bypassing;
 
     // RULE 8.1 - how long a handle's timestamp keeps an arrival off the tree:
@@ -1364,10 +1355,6 @@ namespace Realm {
       //  is incremented by the retire path as well, so it cannot show that
       //  THIS test ran - and a fix whose path never executes is not a fix.
       uint64_t over_predict_declines = 0;
-      // RULINGS.md P5: how many times a node whose alteration had landed was
-      //  put back in the tree.  Zero on a barrier nobody alters; a probe that
-      //  expects re-admission and reads zero has not exercised it.
-      uint64_t bypass_readmissions = 0;
       //  gate said no.  A high ratio of
       //  declined:done under a PERSISTENT
       //  pattern shift means the owner
