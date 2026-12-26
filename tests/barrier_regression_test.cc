@@ -2848,6 +2848,15 @@ static void run_amsg(void)
   std::vector<Event> prev(N, Event::NO_EVENT);
 
   if(v == 5) {
+    // MEASURED OVER THE WHOLE RUN, NOT A WINDOW, and that is not a detail.
+    //  AM_LOOP arrives for every generation as fast as it can - it never waits
+    //  - so all the traffic happens in a burst at the start.  Snapshotting at
+    //  generation S like the other variants measured a window the work had
+    //  already left, and reported 0.00 messages per generation at every scale,
+    //  which is not a cheap barrier but an empty window.  A plain 16-rank
+    //  barrier must at least deliver tree reports to the owner, so zero was
+    //  the tell.
+    at_s = am_read();
     // ONE SPAWN PER RANK FOR THE WHOLE RUN.  The owner arrives inline in the
     //  loop below; every other rank is launched once, here.
     for(int r = 1; r < N; r++) {
@@ -2867,9 +2876,6 @@ static void run_amsg(void)
         printf("amsg: FAIL - stalled at generation %d\n", g);
         fflush(stdout);
         exit(3);
-      }
-      if(g == S) {
-        at_s = am_read();
       }
       continue;
     }
@@ -2919,7 +2925,11 @@ static void run_amsg(void)
       at_s = am_read();
     }
   }
-  am_print("amsg:", at_s, am_read(), double(G - S));
+  if(v == 5) {
+    // every arrival of the run is inside this span, burst and all
+    Event::merge_events(prev).wait();
+  }
+  am_print("amsg:", at_s, am_read(), (v == 5) ? double(G) : double(G - S));
 }
 
 // valveleaf - THE SLACK VALVE IS LOAD-BEARING, AND NOTHING IN-TREE NEEDED IT.
