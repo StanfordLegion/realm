@@ -325,11 +325,11 @@ int main(int argc, char **argv)
     //  reclaimed at shutdown.
     //  get_previous_phase() returns NO_BARRIER for a first generation, which
     //  is the public way to ask this - no internal headers needed.
-    const Barrier hookup_last = hookup_barrier.get_previous_phase();
+    Barrier hookup_last = hookup_barrier.get_previous_phase();
     if(hookup_last != Barrier::NO_BARRIER) {
       hookup_last.destroy_barrier();
     }
-    const Barrier execution_last = execution_barrier.get_previous_phase();
+    Barrier execution_last = execution_barrier.get_previous_phase();
     if(execution_last != Barrier::NO_BARRIER) {
       execution_last.destroy_barrier();
     }
