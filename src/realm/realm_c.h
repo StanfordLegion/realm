@@ -872,7 +872,21 @@ realm_status_t REALM_EXPORT realm_user_event_trigger(realm_runtime_t runtime,
 /**
  * @brief Creates a new barrier expecting \p expected_arrivals arrivals per generation.
  *
- * \p expected_arrivals must be positive.
+ * \p expected_arrivals must be POSITIVE, and the count must stay positive for
+ * every generation of the barrier's life (see
+ * realm_barrier_alter_arrival_count). A barrier that expects no arrivals has no
+ * defined meaning: there is nothing for a generation to wait for, and zero is
+ * also the value Realm uses internally for "not yet known". A program that
+ * drives any generation's count to zero is ILLEGAL - including the case where
+ * every process lowers the count of the generation after its last one until the
+ * final process takes it to zero.
+ *
+ * IT MUST ALSO NEVER EXCEED \c UINT32_MAX, under any possible ordering of
+ * alterations. Because alterations are persistent and arrive asynchronously,
+ * the positive deltas applying to a generation must keep it under the limit no
+ * matter when the negative ones land - it is not enough for the steady-state
+ * count to fit. The limit exists because a plan quota travels the wire as a
+ * 32-bit value; exceeding it is refused rather than accommodated.
  *
  * A barrier handle's \c id field is a \c realm_event_t and may be passed directly to
  * event operations such as realm_event_wait, realm_event_has_triggered,
@@ -882,10 +896,13 @@ realm_status_t REALM_EXPORT realm_user_event_trigger(realm_runtime_t runtime,
  * @param expected_arrivals Number of arrivals expected per generation (must be > 0).
  * @param redop_id Reduction operator ID, or 0 for a plain (non-reduction) barrier.
  * @param initial_value Pointer to the initial reduction value when \p redop_id != 0,
- *                      or NULL when \p redop_id == 0.
- * @param initial_value_size Size in bytes of \p initial_value (must match the reduction
- *                           operator's LHS size when \p redop_id != 0, or 0 when
- *                           \p redop_id == 0).
+ *                      or NULL. NULL with \p redop_id != 0 means "use the
+ *                      reduction operator's identity", exactly as in C++; it is
+ *                      not an error. Must be NULL when \p redop_id == 0.
+ * @param initial_value_size Size in bytes of \p initial_value: the reduction
+ *                           operator's LHS size when a value is supplied, and 0
+ *                           when \p initial_value is NULL. A size without a
+ *                           pointer, or a pointer without a size, is an error.
  * @param[out] barrier The newly created barrier handle.
  * @return Realm status indicating success or failure.
  *
@@ -899,17 +916,38 @@ realm_status_t REALM_EXPORT realm_barrier_create(
  * @brief Releases a barrier, allowing the runtime to recycle it.
  *
  * CALL IT EXACTLY ONCE, ANYWHERE IN THE MACHINE, on a handle naming the LAST
- * generation you will use. It is NOT collective: one call from one node ends
- * the barrier's life for everybody. Destruction waits for that generation,
- * and since generations trigger in order, waiting for the last one you name
- * waits for all of them.
+ * GENERATION OF THE BARRIER ANYWHERE IN THE MACHINE. It is NOT collective -
+ * one call from one node ends the barrier's life for everybody - but it IS a
+ * global primitive: the generation you name is the last one any process
+ * arrived at, not the last one you arrived at yourself. If this process
+ * arrives at generations 1-3 while another arrives at 1-5, a call made here
+ * must still name generation 5.
  *
- * Using the barrier afterwards - arriving, altering, or reading a result from
- * a later generation - is UNDEFINED. The slot may already belong to a
- * different barrier, so Realm cannot reliably detect it and does not try.
- * That includes realm_barrier_get_result(): a read is not an arrival and
- * nothing holds the slot open for it, so order every read before \p event
- * triggers.
+ * It may be called BEFORE that generation triggers; there is nothing to wait
+ * for. The runtime reclaims the barrier once the generation has triggered,
+ * which is its concern and not the caller's.
+ *
+ * THE BARRIER MUST HAVE COMPLETED AT LEAST ONE GENERATION. There is no legal
+ * way to destroy a barrier that was created and never used, so a caller with
+ * an error path that may skip a barrier entirely must still run one
+ * generation of it. Note that realm_barrier_get_previous_phase() on a first
+ * generation yields REALM_NO_BARRIER, and destroying that is an error - the
+ * lookup finds nothing to destroy.
+ *
+ * DESTRUCTION DOES NOT INVALIDATE HANDLES, and there is NO DEADLINE for
+ * readers. A barrier is a generational event structure like any other:
+ * destruction makes the slot eligible to be handed out again, and a reused
+ * slot starts at the first generation past the last one used, so handles
+ * already held keep naming generations in the past. Querying them -
+ * realm_event_has_triggered(), waiting, or realm_barrier_get_result() - stays
+ * legal for ever. An earlier version of this comment told callers to order
+ * every read before \p event triggers; that is not a rule a caller can follow,
+ * since the event is Realm's, and it is not needed.
+ *
+ * What a caller may NOT do is reach backwards past its own allocation: after a
+ * slot has been destroyed and handed out again,
+ * realm_barrier_get_previous_phase() on the new barrier's first generation
+ * yields REALM_NO_BARRIER rather than the previous occupant's last phase.
  *
  * @param runtime The runtime instance to use.
  * @param barrier The barrier to destroy.

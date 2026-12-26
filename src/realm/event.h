@@ -284,6 +284,21 @@ namespace Realm {
      * barrier that expects no arrivals has no defined meaning: there is nothing
      * for a generation to wait for, and zero is also the value Realm uses
      * internally for "not yet known".
+     *
+     * A program that drives any generation's count to zero is ILLEGAL,
+     * including the case where every process lowers the count of the
+     * generation after its last one until the final process takes it to zero.
+     * Nobody arrives at that generation, but it still has no defined meaning.
+     *
+     * IT MUST ALSO NEVER EXCEED `UINT32_MAX`, UNDER ANY POSSIBLE ORDERING OF
+     * ALTERATIONS. Alterations are persistent and arrive asynchronously, so it
+     * is not enough for the steady-state count to fit: the positive deltas
+     * applying to a generation must keep it under the limit no matter when the
+     * negative ones land. The limit is where it is because a plan quota travels
+     * the wire as a 32-bit value. Exceeding it is refused rather than
+     * accommodated - earlier versions left such a process out of the
+     * aggregation tree instead, and every round of that produced another bug in
+     * the bookkeeping that excluded it.
      */
     static Barrier create_barrier(unsigned expected_arrivals, ReductionOpID redop_id = 0,
                                   const void *initial_value = 0,
