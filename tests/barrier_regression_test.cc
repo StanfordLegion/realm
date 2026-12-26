@@ -2772,6 +2772,20 @@ static void run_zerohang(void)
 // So the figure to read is variant1 - variant0 and variant3 - variant2, per
 // rank count.  An absolute count here means nothing on its own.
 //
+//   -variant 4  THE BASELINE ITSELF, driven WITHOUT a per-generation round
+//               trip.  Variants 0-3 all leave the owner handling O(N) messages
+//               even with nothing deferred, and that is either the driver or
+//               the barrier - very different claims, so it has to be settled
+//               rather than assumed.  Rank 0 issues roughly 3N remote
+//               spawn().wait() pairs per generation in those variants; here the
+//               arrivals are driven by tasks CHAINED per rank, as cycleN and
+//               hist do, so the driver touches each rank once for the whole run
+//               instead of once per generation.  If the owner's count collapses
+//               to O(1), variants 0-3's baseline was the harness.  If it stays
+//               at N-1, a plain barrier costs the owner O(N) event-layer
+//               messages per generation, which is a far larger finding than
+//               R9-11 and would be a P1 violation on the steady state itself.
+//
 // IT REPORTS AND DOES NOT JUDGE.  P1 fixes no constant, and the question here
 // is which layer carries what - a verdict would have to encode a radix, a rank
 // count and an opinion about the event layer's own fan-out strategy.  The
@@ -2790,11 +2804,32 @@ static void run_amsg(void)
          (v == 1)   ? "deferred ON THE OWNER"
          : (v == 2) ? "control for 3: neighbour events minted, nobody waits"
          : (v == 3) ? "halo: deferred on a NEIGHBOUR"
+         : (v == 4) ? "BASELINE: chained drivers, no per-generation round trip"
                     : "control for 1: owner event minted, nobody waits");
   fflush(stdout);
 
+  // variant 4 drives the whole run from chained per-rank tasks, so the driver
+  //  does not touch a remote rank once per generation at all.
+  std::vector<Event> prev(N, Event::NO_EVENT);
+
   for(int g = 1; g <= G; g++) {
     Barrier bg = at_gen(b, g);
+    if(v == 4) {
+      bg.arrive(1); // the owner inline
+      for(int r = 1; r < N; r++) {
+        GcArgs a{bg, 1, 0}; // arrive, do NOT wait: waiting is what subscribes
+        prev[r] = cpu(r).spawn(GC_WAITARR, &a, sizeof(a), prev[r]);
+      }
+      if(!watch(bg, "amsg", 60)) {
+        printf("amsg: FAIL - stalled at generation %d\n", g);
+        fflush(stdout);
+        exit(3);
+      }
+      if(g == S) {
+        at_s = am_read();
+      }
+      continue;
+    }
     // THE HARNESS IS THE SAME IN EVERY VARIANT: the events are minted and
     //  fired identically, and only whether the arrivals WAIT on them differs.
     const bool owner_hosted = (v == 0) || (v == 1);
