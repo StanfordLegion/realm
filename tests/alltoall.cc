@@ -306,10 +306,33 @@ int main(int argc, char **argv)
                      remote_procs);
 
   if(rank == 0) {
-    // RULINGS.md L1: both handles were advanced past the last generation
-    //  used, so destroy the one before.
-    hookup_barrier.get_previous_phase().destroy_barrier();
-    execution_barrier.get_previous_phase().destroy_barrier();
+    // RULINGS.md L1: both handles were advanced past the last generation used,
+    //  so the one to destroy is the generation before.
+    //
+    //  BUT A BARRIER THAT COMPLETED NO GENERATIONS CANNOT BE DESTROYED, and
+    //  'execution_barrier' is one whenever this machine has none of the three
+    //  memory kinds measure_all_to_all looks for: every loop is skipped, the
+    //  barrier is never arrived at, it is never advanced, and
+    //  get_previous_phase() on its first generation yields NO_BARRIER.
+    //  Destroying that is illegal (L1, M-08) - the lookup finds nothing - and
+    //  it is caught now that destroy_barrier() says so instead of silently
+    //  doing nothing.  This test aborted on exactly that path in a
+    //  single-memory configuration, which is how the idiom's gap was found.
+    //
+    //  Guarding on is_barrier() is the whole fix.  A barrier that ran zero
+    //  generations has no legal destruction - the maintainer's position is
+    //  that allocating one at all was the mistake - so its slot is simply
+    //  reclaimed at shutdown.
+    //  get_previous_phase() returns NO_BARRIER for a first generation, which
+    //  is the public way to ask this - no internal headers needed.
+    const Barrier hookup_last = hookup_barrier.get_previous_phase();
+    if(hookup_last != Barrier::NO_BARRIER) {
+      hookup_last.destroy_barrier();
+    }
+    const Barrier execution_last = execution_barrier.get_previous_phase();
+    if(execution_last != Barrier::NO_BARRIER) {
+      execution_last.destroy_barrier();
+    }
   }
 
   // request shutdown once the last task is complete
