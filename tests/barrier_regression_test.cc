@@ -2763,12 +2763,24 @@ static void run_zerohang(void)
 // delivers the trigger.  A barrier-only count cannot see the difference, so it
 // would report a fan-in as fixed when it had only moved.
 //
-// WHAT IT COUNTS.  Realm keeps a per-handler message count when
-// Config::profile_activemsg_handlers is on, so this reports every active
-// message HANDLED at the owner per generation, BY NAME.  By name because the
-// total alone cannot say which layer carries it, and that is the whole
-// question: two handlers summing to the same figure mean different things if
-// one of them is an event notification and the other is a barrier report.
+// WHAT IT COUNTS, AND WHY IT TAKES TWO INSTRUMENTS.
+//
+//  Realm keeps a per-handler active-message count when
+//  Config::profile_activemsg_handlers is on, and that is where this probe
+//  started.  IT DOES NOT SEE BARRIER MESSAGES.  Across every variant and every
+//  scale it reported exactly two handlers - EventSubscribeMessage and
+//  SpawnTaskMessage - and never a BarrierAdjust, BarrierReport or
+//  BarrierTrigger, which cannot be right for a 16-rank barrier whose arrivals
+//  must reach the owner somehow.  The barrier's handlers are delivered by a
+//  path the handler-table stats do not record.
+//
+//  That mattered because it is silent: the instrument reported 0.00 for a
+//  steady barrier and the number looked like an answer.  A layer comparison
+//  built on it would have been a comparison of one layer with nothing.
+//
+//  So both layers are read from their own instrument: the active-message table
+//  for the EVENT layer, and BarrierCounters - which the barrier maintains for
+//  itself - for the BARRIER layer.  Each is labelled with which it is.
 //
 // EACH VARIANT IS PAIRED WITH A CONTROL THAT HAS IDENTICAL HARNESS TRAFFIC,
 // and that pairing is the whole measurement.  The driver mints and fires the
@@ -2832,6 +2844,7 @@ static void run_amsg(void)
   Barrier b = Barrier::create_barrier(N);
   std::vector<Event> ev(N);
   AmCounts at_s;
+  CounterSnap bar_s{};
 
   printf("amsg: N=%d gens=%d variant=%d (%s)\n", N, G, v,
          (v == 1)   ? "deferred ON THE OWNER"
@@ -2857,6 +2870,7 @@ static void run_amsg(void)
     //  barrier must at least deliver tree reports to the owner, so zero was
     //  the tell.
     at_s = am_read();
+    bar_s = snap(b);
     // ONE SPAWN PER RANK FOR THE WHOLE RUN.  The owner arrives inline in the
     //  loop below; every other rank is launched once, here.
     for(int r = 1; r < N; r++) {
@@ -2923,13 +2937,26 @@ static void run_amsg(void)
     }
     if(g == S) {
       at_s = am_read();
+      bar_s = snap(b);
     }
   }
   if(v == 5) {
     // every arrival of the run is inside this span, burst and all
     Event::merge_events(prev).wait();
   }
-  am_print("amsg:", at_s, am_read(), (v == 5) ? double(G) : double(G - S));
+  const double span = (v == 5) ? double(G) : double(G - S);
+  am_print("amsg: EVENT layer,", at_s, am_read(), span);
+  // THE BARRIER LAYER, from the barrier's own counters.  'reports' is what
+  //  children send their parent, 'ts' what a bypassing node sends the owner,
+  //  and 'notifies' what a subscriber receives - so at the OWNER the first two
+  //  are its inbound fan-in and the third should be absent.
+  const CounterSnap bc = snap(b);
+  printf("amsg: BARRIER layer, rank %d per generation: reports=%.2f ts=%.2f"
+         " flush=%.2f | total=%.2f\n",
+         Network::my_node_id, double(bc.reports - bar_s.reports) / span,
+         double(bc.ts - bar_s.ts) / span, double(bc.flush - bar_s.flush) / span,
+         double((bc.reports - bar_s.reports) + (bc.ts - bar_s.ts)) / span);
+  fflush(stdout);
 }
 
 // valveleaf - THE SLACK VALVE IS LOAD-BEARING, AND NOTHING IN-TREE NEEDED IT.
