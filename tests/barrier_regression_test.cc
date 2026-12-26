@@ -121,6 +121,7 @@ enum
   GC_WAITARR,
   RL_ARR,
   RL_COUNTERS,
+  ARR_JUDGE,
   PCH_ARR,
   PCH_REPORT,
   SD_ARR,
@@ -1486,6 +1487,47 @@ static void rl_counters(const void *data, size_t, const void *, size_t, Processo
          (unsigned long long)c.leave_rejoin_cycles, (unsigned long long)c.churn_backoffs,
          (unsigned long long)c.notifies_received, int(impl->redop_id));
   fflush(stdout);
+}
+
+// RULINGS.md P5/M-05 - JUDGED ON THE NODE THAT OWNS THE COUNTER.
+//
+//  'floor_pulls' is incremented in maybe_reclaim_pull_locked, which returns
+//  immediately on the OWNER - so the owner's copy is structurally always zero
+//  and reading it from the driver says nothing at all.  The first version of
+//  run_arronly did exactly that and reported floor_pulls=0 in both arms while
+//  the rates discriminated perfectly: the fix worked and the oracle was blind.
+//  Same shape as rl_counters below it, and the same reason.
+static void arr_judge(const void *data, size_t, const void *, size_t, Processor)
+{
+  const RlArgs &a = *static_cast<const RlArgs *>(data);
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(a.b);
+  uint64_t pulls = 0;
+  size_t floors = 0;
+  {
+    AutoLock<> lock(impl->mutex);
+    pulls = impl->counters.floor_pulls;
+    floors = impl->ts_floor.size();
+  }
+  printf("arronly: rank %d floor_pulls=%llu ts_floor_entries=%zu\n", Network::my_node_id,
+         (unsigned long long)pulls, floors);
+  fflush(stdout);
+  if(pulls == 0) {
+    printf("arronly: FAIL - rank %d made no floor pull, so it never asked for the"
+           " watermark that would expire its arrival floor.  An arrival-only rank"
+           " is never told a watermark, so without that pull the floor survives,"
+           " every arrival bypasses the tree and the rank is off it for good -"
+           " which RULINGS.md P5 forbids (M-05 names arrival-only processes)\n",
+           Network::my_node_id);
+    fflush(stdout);
+    exit(5);
+  }
+  if(floors != 0) {
+    printf("arronly: FAIL - rank %d still holds %zu arrival-floor entr(ies) after"
+           " the run: the pull was made but the floor never expired\n",
+           Network::my_node_id, floors);
+    fflush(stdout);
+    exit(5);
+  }
 }
 
 // R5-08 - A FIRST CONSULTATION IS NOT A REJOIN.  Judged on rank 1, which is the
@@ -3078,12 +3120,19 @@ static void run_farfut(void)
 // that arrive with a single consumer that waits is an ordinary use of a
 // barrier.
 //
-// THE ORACLE IS 'floor_pulls', NOT THE RATE ALONE.  A rate recovers eventually
-// in a long enough run for the wrong reason - the record-count threshold - so a
-// rate-only oracle cannot tell the fix from the threshold.  'floor_pulls'
-// counts ONLY the pulls the stale floor caused, below that threshold, which is
-// the branch under test.  The run is deliberately shorter than the threshold
-// so the old path cannot reach it at all.
+// THE ORACLE IS BOTH THE RATE AND 'floor_pulls', AND THE COUNTER IS READ ON
+// THE ARRIVING RANK, NOT HERE.  Two things had to be got right:
+//
+//   - The run is shorter than RECLAIM_PULL_THRESHOLD on purpose.  A rate
+//     recovers eventually in a longer run for the WRONG reason - the
+//     record-count pull - and a rate measured past that point cannot tell this
+//     fix from the threshold.  Below it, the rate is sound and attributable.
+//   - 'floor_pulls' is incremented in maybe_reclaim_pull_locked, which returns
+//     immediately on the OWNER.  The owner's copy is therefore structurally
+//     always zero, and the first version of this probe read it from the driver:
+//     it reported floor_pulls=0 in BOTH arms while the rates discriminated
+//     perfectly, so the fix worked and the oracle was blind to it.  The counter
+//     is now judged by arr_judge, on the rank that owns it.
 static void run_arronly(void)
 {
   const int N = num_ranks();
@@ -3126,35 +3175,40 @@ static void run_arronly(void)
   const GatherSnap gs = gsnap(b);
   const double rpg = double(end.reports - at_s.reports) / double(G - S);
   const double tpg = double(end.ts - at_s.ts) / double(G - S);
-  printf("arronly: N=%d gens=%d reports/gen=%.2f ts/gen=%.2f floor_pulls=%llu"
-         " readmissions=%llu over gens %d-%d\n",
-         N, G, rpg, tpg, gs.floor_pulls, gs.readmissions, S, G);
+  // NOTE: no floor_pulls here.  It is always zero on the owner - the pull
+  //  function returns immediately there - so printing the owner's copy beside
+  //  these rates invites exactly the misreading that cost this probe a run.
+  //  arr_judge prints the real one, from the rank that makes the pull.
+  printf("arronly: N=%d gens=%d reports/gen=%.2f ts/gen=%.2f readmissions=%llu"
+         " over gens %d-%d\n",
+         N, G, rpg, tpg, gs.readmissions, S, G);
   fflush(stdout);
 
-  if(gs.floor_pulls == 0) {
-    printf("arronly: FAIL - no floor pull in %d generations.  An arrival-only"
-           " rank cannot expire its own arrival floor, so it never re-enters the"
-           " tree: %.2f reports/gen against %.2f bypassed arrivals/gen is the"
-           " tree collapsed, and RULINGS.md P5 forbids an alteration costing a"
-           " process the fast path permanently (M-05 covers arrival-only"
-           " processes explicitly)\n",
-           G, rpg, tpg);
-    fflush(stdout);
-    exit(5);
-  }
-  // and the tree must actually come back, not merely be asked for
+  // THE TREE MUST BE BACK.  A collapsed tree does not flood the owner with
+  //  reports - every rank bypasses, so 'reports_received' goes to ZERO and the
+  //  ts counter carries the traffic instead.  Reports are what a working tree
+  //  produces, which is why both numbers are judged; see run_allalter, where
+  //  the first draft of that oracle ran the wrong way round.
   const double radix_cap = 3.0; // radix 2 plus slack for a straggling generation
-  if((rpg < 1.0) || (rpg > radix_cap)) {
-    printf("arronly: FAIL - %llu floor pull(s) happened but the rate is still"
-           " %.2f reports/gen with %.2f bypassed/gen: the pull was made and the"
-           " tree did not recover, so the floor is expiring late or not at all\n",
-           gs.floor_pulls, rpg, tpg);
+  if((rpg < 1.0) || (rpg > radix_cap) || (tpg > double(N - 2))) {
+    printf("arronly: FAIL - %.2f reports/gen and %.2f bypassed arrivals/gen at %d"
+           " ranks over %d generations: the tree is collapsed.  An arrival-only"
+           " rank is never told a watermark, so its arrival floor never expires"
+           " and every arrival bypasses the tree for good - RULINGS.md P5 forbids"
+           " an alteration costing a process the fast path permanently, and M-05"
+           " names arrival-only processes explicitly\n",
+           rpg, tpg, N, G);
     fflush(stdout);
     exit(5);
   }
-  printf("arronly: PASS - %.2f reports/gen, %.2f ts/gen, %llu floor pull(s):"
-         " an arrival-only rank is back in the tree\n",
-         rpg, tpg, gs.floor_pulls);
+  // ... AND IT MUST BE BACK FOR THE RIGHT REASON.  Judged on rank 1, which owns
+  //  the counter: see arr_judge.  Exits non-zero there on failure.
+  RlArgs ja{b, 0, 0};
+  cpu(1).spawn(ARR_JUDGE, &ja, sizeof(ja)).wait();
+
+  printf("arronly: PASS - %.2f reports/gen, %.2f ts/gen: an arrival-only rank is"
+         " back in the tree, and rank 1 pulled the watermark to get there\n",
+         rpg, tpg);
   fflush(stdout);
 }
 
@@ -4254,6 +4308,7 @@ int main(int argc, char **argv)
                {GC_WAITARR, gc_waitarr},
                {RL_ARR, rl_arr},
                {RL_COUNTERS, rl_counters},
+               {ARR_JUDGE, arr_judge},
                {HY_ARRIVE, hy_arrive},
                {HY_WAIT, hy_wait},
                {HY_JUDGE, hy_judge},
