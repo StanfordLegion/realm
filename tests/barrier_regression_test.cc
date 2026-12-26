@@ -123,6 +123,7 @@ enum
   RL_ARR,
   RL_COUNTERS,
   ARR_JUDGE,
+  AM_LOOP,
   PCH_ARR,
   PCH_REPORT,
   SD_ARR,
@@ -1542,6 +1543,26 @@ static void rl_counters(const void *data, size_t, const void *, size_t, Processo
   fflush(stdout);
 }
 
+// THE ONLY TASK THAT DRIVES A WHOLE RUN FROM ONE SPAWN, and amsg variant 5
+//  needs exactly that.  It arrives once per generation, with NO precondition
+//  and NO wait, so the driver touches each rank once for the entire run.
+//
+//  Neither existing looping task can serve: 'sc_issue' defers every arrival on
+//  get_previous_phase(), which is an event the OWNER hosts - precisely the
+//  traffic variant 5 exists to exclude - and 'gc_waitarr' handles a single
+//  generation, so driving G of them costs G spawns per rank.
+static void am_loop(const void *data, size_t, const void *, size_t, Processor)
+{
+  const ScArgs &a = *static_cast<const ScArgs *>(data);
+  Barrier bg = at_gen(a.b, a.from);
+  for(int g = a.from; g <= a.to; g++) {
+    for(int i = 0; i < a.count; i++) {
+      bg.arrive(1);
+    }
+    bg = bg.advance_barrier();
+  }
+}
+
 // RULINGS.md P5/M-05 - JUDGED ON THE NODE THAT OWNS THE COUNTER.
 //
 //  'floor_pulls' is incremented in maybe_reclaim_pull_locked, which returns
@@ -2786,6 +2807,18 @@ static void run_zerohang(void)
 //               messages per generation, which is a far larger finding than
 //               R9-11 and would be a P1 violation on the steady state itself.
 //
+//               VARIANT 4 DID NOT SETTLE IT.  Chaining removes the driver's
+//               per-generation BLOCKING, not its per-generation TRAFFIC: rank 0
+//               still spawns N-1 tasks every generation.  It measured 2.40,
+//               6.20 and 14.60 at N = 4, 8, 16 - still linear - which is
+//               consistent with either answer, so it decided nothing.
+//   -variant 5  THE ACTUAL CONTROL.  One spawn per rank for the WHOLE run
+//               (AM_LOOP), arriving once per generation with no precondition
+//               and no wait, so the driver's traffic is O(N) ONCE rather than
+//               O(N) per generation.  Divided over the measured window that is
+//               under 0.1 messages per generation, so anything left at the
+//               owner is the barrier's own.
+//
 // IT REPORTS AND DOES NOT JUDGE.  P1 fixes no constant, and the question here
 // is which layer carries what - a verdict would have to encode a radix, a rank
 // count and an opinion about the event layer's own fan-out strategy.  The
@@ -2804,16 +2837,42 @@ static void run_amsg(void)
          (v == 1)   ? "deferred ON THE OWNER"
          : (v == 2) ? "control for 3: neighbour events minted, nobody waits"
          : (v == 3) ? "halo: deferred on a NEIGHBOUR"
-         : (v == 4) ? "BASELINE: chained drivers, no per-generation round trip"
+         : (v == 4) ? "chained drivers (still N-1 spawns/gen - decides nothing)"
+         : (v == 5) ? "BASELINE: ONE spawn per rank for the whole run"
                     : "control for 1: owner event minted, nobody waits");
   fflush(stdout);
 
   // variant 4 drives the whole run from chained per-rank tasks, so the driver
-  //  does not touch a remote rank once per generation at all.
+  //  does not BLOCK on a remote rank per generation - though it still spawns
+  //  one per rank per generation, which is why variant 5 exists.
   std::vector<Event> prev(N, Event::NO_EVENT);
+
+  if(v == 5) {
+    // ONE SPAWN PER RANK FOR THE WHOLE RUN.  The owner arrives inline in the
+    //  loop below; every other rank is launched once, here.
+    for(int r = 1; r < N; r++) {
+      ScArgs a{b, 1, G, 1, 0};
+      prev[r] = cpu(r).spawn(AM_LOOP, &a, sizeof(a));
+    }
+  }
 
   for(int g = 1; g <= G; g++) {
     Barrier bg = at_gen(b, g);
+    if(v == 5) {
+      // the owner still arrives inline each generation - it is the one rank
+      //  that needs no spawn.  Everyone else was launched once before the loop
+      //  and is arriving on its own.
+      bg.arrive(1);
+      if(!watch(bg, "amsg", 60)) {
+        printf("amsg: FAIL - stalled at generation %d\n", g);
+        fflush(stdout);
+        exit(3);
+      }
+      if(g == S) {
+        at_s = am_read();
+      }
+      continue;
+    }
     if(v == 4) {
       bg.arrive(1); // the owner inline
       for(int r = 1; r < N; r++) {
@@ -4711,6 +4770,7 @@ int main(int argc, char **argv)
                {RL_ARR, rl_arr},
                {RL_COUNTERS, rl_counters},
                {ARR_JUDGE, arr_judge},
+               {AM_LOOP, am_loop},
                {HY_ARRIVE, hy_arrive},
                {HY_WAIT, hy_wait},
                {HY_JUDGE, hy_judge},
