@@ -2740,9 +2740,13 @@ static HistResult hist_run(int N, int hiccups, const char *tag)
       fflush(stdout);
       exit(3);
     }
-    flush_at[g] = snap(b).flush;
+    // one generation late, exactly as run_recovery explains
+    if(g >= 2) {
+      flush_at[g - 1] = snap(b).flush;
+    }
   }
   Event::merge_events(prev).wait();
+  flush_at[G] = snap(b).flush;
 
   int last_flush = 0;
   for(int g = change; g <= G; g++) {
@@ -3015,9 +3019,24 @@ static void run_recovery(void)
       fflush(stdout);
       exit(3);
     }
-    flush_at[g] = snap(b).flush;
+    // SAMPLED ONE GENERATION LATE, AND THAT IS THE FIX FOR AN OFF-BY-ONE.
+    //  Taking the count the instant watch(g) returns is racy: the owner's flush
+    //  for generation g is not ordered against the waiter's wakeup, so g's flush
+    //  could land in the sample for g+1 and the reported figure drifted by one
+    //  between runs on the same code (round 9 saw it print 1 and 2 alternately;
+    //  so did this branch's own jobs).
+    //
+    //  Generations trigger in WATERMARK ORDER and a flush for g is entered while
+    //  g is being processed, so once g+1 has triggered, g's flush is certainly
+    //  counted.  Sampling with a one-generation lag is therefore exact rather
+    //  than merely likelier to be right - it rests on the ordering the protocol
+    //  guarantees, not on a delay.
+    if(g >= 2) {
+      flush_at[g - 1] = snap(b).flush;
+    }
   }
   Event::merge_events(prev).wait();
+  flush_at[G] = snap(b).flush;
 
   // the last generation at or after the switch that still flushed
   int last_flush = 0;

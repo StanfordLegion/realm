@@ -19,6 +19,23 @@
 # three hashes with a single consecutive-match counter, and the simulation
 # showed that BOTH readings of that proposal are worse than what is there -
 # see STATE_AUDIT.md.  Run it before changing this logic.
+#
+# ROUND 9 FOUND IT WAS NOT FAITHFUL (E9-08).  'declines_until_gather' was
+# written and never read, so the driver gathered on EVERY generation and the
+# model had no backoff in it at all - the opposite of the mechanism it exists
+# to evaluate.  The withdrawal of Finding A rested on that, so the conclusion
+# was RE-DERIVED against the corrected model rather than assumed to survive -
+# and it does survive, for the same reason as before: on A,B,A,B the proposed
+# single-counter replacement installs on EVERY generation (16 installs in 16)
+# where the current state machine installs 3.  That is the plan churn the three
+# hashes exist to avoid, and it is the same objection round 8 measured in C++
+# when it tried to admit those gatherings (0.67 flush/gen at R=2 against 0.50).
+#
+# Two things are modelled now that were not: the decline countdown that gates a
+# gathering, and the quiet-run decay that clears the backoff (RULINGS.md
+# P4/P5).  A conforming generation does not call the gathering logic at all -
+# the deviation path is its only caller - which is what lets a quiet run
+# forget.
 
 # build_new_plan_locked (barrier_impl.cc:3053-3116), to test what it actually
 # does under a steady pattern and under an A,B,A,B alternation.
@@ -29,10 +46,26 @@ class Owner:
         self.my_epoch = 0
         self.last = 0; self.prev = 0; self.repeat = 0
         self.backoff = 0; self.declines_until_gather = 0
+        self.run_quiet = 0; self.forgotten = 0; self.declined = 0
         self.installs = 0; self.skips = 0; self.defers = 0
         self.held = None          # what the nodes actually hold
 
+    # RULINGS.md P4/P5: a long enough run of CONFORMING generations forgets the
+    #  backoff.  Without it a few one-off deviations leave it armed for the
+    #  barrier's life and delay the next genuine change by up to 32 generations.
+    FORGET = 32
+
+    def conforming(self):
+        self.run_quiet += 1
+        if self.run_quiet >= self.FORGET:
+            self.run_quiet = 0
+            if self.backoff:
+                self.forgotten += 1
+            self.backoff = 0
+            self.declines_until_gather = 0
+
     def gather(self, h, answered_declaration=True, plan_retired=False):
+        self.run_quiet = 0
         plan_is_new = (self.my_epoch == 0) or ((h != self.last) and (h != self.prev))
         if not plan_is_new:
             if answered_declaration:
@@ -57,12 +90,33 @@ class Owner:
 def run(name, seq):
     o = Owner(); acts = []; mismatched = 0
     for h in seq:
+        if o.held == h:
+            # A CONFORMING GENERATION DOES NOT GATHER AT ALL.  The deviation
+            #  path is the only caller of the gathering logic, so a generation
+            #  whose pattern the nodes already hold simply passes - and it is
+            #  what lets a quiet run forget the backoff.
+            o.conforming(); acts.append('-')
+            continue
+        # THE DECLINE COUNTDOWN GATES THE GATHERING, and this is the infidelity
+        #  round 9 found (E9-08): 'declines_until_gather' was WRITTEN here and
+        #  never READ, so every deviation gathered and the simulator described
+        #  a world with no backoff at all - the opposite of the mechanism it
+        #  exists to evaluate.  Any conclusion drawn from it about the backoff,
+        #  including the withdrawal of audit Finding A, rested on that.
+        if o.declines_until_gather > 0:
+            o.declines_until_gather -= 1
+            o.declined += 1
+            acts.append('.')
+            mismatched += 1        # still holding the wrong plan, and not asking
+            continue
         a = o.gather(h); acts.append(a[0])
         if o.held != h:            # nodes hold a plan that is not the current pattern
             mismatched += 1
     print("%-14s %s" % (name, "".join(acts)))
-    print("%-14s installs=%d skips=%d defers=%d backoff=%d  generations-with-wrong-plan=%d/%d"
-          % ("", o.installs, o.skips, o.defers, o.backoff, mismatched, len(seq)))
+    print("%-14s installs=%d skips=%d defers=%d declined=%d forgotten=%d backoff=%d"
+          "  generations-with-wrong-plan=%d/%d"
+          % ("", o.installs, o.skips, o.defers, o.declined, o.forgotten, o.backoff,
+             mismatched, len(seq)))
 
 run("steady A",      ["A"]*16)
 run("A,B,A,B",       ["A","B"]*8)
