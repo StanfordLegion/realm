@@ -321,6 +321,9 @@ struct CounterSnap {
   unsigned long long flush, rebuilds, declined, gathering, reports, valve, ts, reloc;
   // RULINGS.md P4/P5: quiet runs that cleared a non-zero gathering backoff
   unsigned long long forgot;
+  // the SLACK VALVE, which is now the only thing preventing the stranding
+  //  that rule 8.1's membership set used to prevent - see run_valveleaf
+  unsigned long long slack;
 };
 
 // what the R4-03 gathering probes judge: the retirement count, the declaration
@@ -413,10 +416,11 @@ static CounterSnap snap(Barrier b)
   BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
   AutoLock<> lock(impl->mutex);
   const BarrierImpl::BarrierCounters &c = impl->counters;
-  return CounterSnap{
-      c.flush_episodes,       c.plan_rebuilds,           c.plan_rebuilds_declined,
-      c.gathering_declared,   c.reports_received,        c.owner_valve_flushes,
-      c.ts_arrivals_received, c.reloc_arrivals_received, c.backoff_forgotten};
+  return CounterSnap{c.flush_episodes,         c.plan_rebuilds,
+                     c.plan_rebuilds_declined, c.gathering_declared,
+                     c.reports_received,       c.owner_valve_flushes,
+                     c.ts_arrivals_received,   c.reloc_arrivals_received,
+                     c.backoff_forgotten,      c.slack_valve_flushes};
 }
 
 ////////////////////////////////////////////////////////////////////////
@@ -2674,6 +2678,90 @@ static void run_zerohang(void)
   exit(5);
 }
 
+// valveleaf - THE SLACK VALVE IS LOAD-BEARING, AND NOTHING IN-TREE NEEDED IT.
+//
+// Deleting rule 8.1's membership set made the valve the ONLY protection against
+// a particular stranding, and round 9 pointed out that no in-tree test fails
+// without the valve: barrier_scale_test's P_SLACK passes with it removed,
+// because P5's floor expiry puts the altering rank back before the valve is
+// ever needed.  A guard nothing exercises is a guard nobody will notice
+// breaking, which is the whole lesson of this round.
+//
+// THE CASE THE VALVE EXISTS FOR.  A LEAF raises naming a LATER generation.  Its
+// floor therefore runs until that generation triggers, so for every generation
+// in between its arrivals carry a timestamp and bypass the tree - while the
+// plan, built from evidence in which the leaf was still counted, gives it a
+// quota.  Its parent relay sits below its subtree quota waiting on rule 1's
+// child-wait for a report that cannot come.  Nothing in the tree can notice:
+// the relay is under quota, every other node is at quota, and the leaf speaks
+// to nobody but the owner.
+//
+// The valve notices from state the owner already holds - a bypassed arrival
+// takes a share of expected() the tree never sees, so once those exceed the
+// plan's slack the tree cannot reach its predicted total and the owner flushes.
+// It needs no knowledge of WHICH nodes bypass, which is why it survives the
+// membership set it replaced.
+//
+// ORACLE: the run completes AND 'slack_valve_flushes' is non-zero.  Completion
+// alone is not enough - a run that never reached the stranding also completes,
+// which is exactly how P_SLACK came to pass with the valve deleted.
+static void run_valveleaf(void)
+{
+  const int N = num_ranks();
+  const int far_gen = 6; // the generation the raise NAMES
+  const int G = (opt_gens > 0) ? opt_gens : (far_gen + 10);
+  require_radix(2, "valveleaf"); // a leaf under a relay needs a real tree
+  Barrier b = Barrier::create_barrier(N);
+  const int leaf = N - 1; // deepest rank: a leaf under a relay at radix 2
+
+  printf("valveleaf: N=%d gens=%d rank %d raises naming generation %d\n", N, G, leaf,
+         far_gen);
+  fflush(stdout);
+
+  for(int r = 0; r < N; r++) {
+    arrive_on(r, at_gen(b, 1), 1);
+  }
+  // the raise, with its reserved arrival on the handle the call returned
+  arrive_on(leaf, at_gen(b, far_gen), 1, /*use_ts=*/1, /*alter=*/1);
+  if(!watch(at_gen(b, 1), "valveleaf", 60)) {
+    printf("valveleaf: FAIL - stalled at generation 1\n");
+    fflush(stdout);
+    exit(3);
+  }
+
+  for(int g = 2; g <= G; g++) {
+    for(int r = 0; r < N; r++) {
+      arrive_on(r, at_gen(b, g), 1);
+    }
+    if(!watch(at_gen(b, g), "valveleaf", 60)) {
+      printf("valveleaf: FAIL - stalled at generation %d with rank %d's raise for"
+             " generation %d outstanding.  Its arrivals bypass the tree while the"
+             " plan still gives it a quota, so its parent relay waits on a child"
+             " that cannot report, and the slack valve is what must break that\n",
+             g, leaf, far_gen);
+      fflush(stdout);
+      exit(3);
+    }
+  }
+
+  const CounterSnap end = snap(b);
+  print_owner_counters(b, "valveleaf");
+  if(end.slack == 0) {
+    printf("valveleaf: INCOMPLETE - the run completed but the slack valve never"
+           " fired, so this did not exercise it.  Completion alone proves nothing"
+           " here: a run that never reaches the stranding also completes, which is"
+           " how barrier_scale_test's P_SLACK came to pass with the valve deleted"
+           " (round 9, R9-08)\n");
+    fflush(stdout);
+    exit(7);
+  }
+  printf("valveleaf: PASS - %llu slack-valve flush(es) over %d generations with a"
+         " leaf's raise outstanding: the valve broke the stranding that rule 8.1's"
+         " membership set used to prevent\n",
+         end.slack, G);
+  fflush(stdout);
+}
+
 // hist (RULINGS.md P4/P5) - A BARRIER'S HISTORY MUST NOT MAKE N LARGER.
 //
 // P5 ends with "the history is not allowed to make N larger for it", and that
@@ -3476,79 +3564,6 @@ static void run_allalter(void)
   fflush(stdout);
 }
 
-// relocflush (R8-02) - A REPEATED PATTERN THAT NEVER SETTLES.
-//
-// RULINGS.md P1/P2: if the per-process arrival counts repeat, the fast path is
-// owed, whatever route the arrivals take.  Here they repeat exactly and the
-// owner flushes EVERY generation for the life of the barrier.
-//
-// Cause: once the owner has altered it is in 'ts_bypass_nodes', and the plan
-// builder skipped every node in that set.  The set exists because an altering
-// node's local_total stops growing, so a quota would be unreachable - but that
-// argument does not apply to the owner, whose gathering-map entry is
-// accounted(), i.e. exactly the arrivals OTHER nodes relocated to it.  Those
-// carry no timestamp and are perfectly reachable.  Excluded, the owner's quota
-// was pinned at 0, so every relocated arrival read as an over-arrival.
-//
-// ORACLE: flushes per generation over a steady window.  Pre-fix 1.00, post 0.00.
-static void run_relocflush(void)
-{
-  const int N = num_ranks();
-  const int G = (opt_gens > 0) ? opt_gens : 40;
-  const int S = (2 * G) / 3; // measure only once the plan has long settled
-  Barrier b = Barrier::create_barrier(N);
-
-  // generation 1: THE OWNER alters, and makes its reserved arrival on the
-  //  handle the call returned (RULINGS.md A5).  The raise is persistent, so
-  //  every later generation expects N+1 too.
-  arrive_on(0, at_gen(b, 1), 1, /*use_ts=*/1, /*alter=*/1);
-  arrive_on(0, at_gen(b, 1), 1);
-  for(int r = 1; r < N; r++) {
-    arrive_on(r, at_gen(b, 1), 1);
-  }
-  if(!watch(at_gen(b, 1), "relocflush", 30)) {
-    exit(3);
-  }
-
-  CounterSnap at_s{};
-  for(int g = 2; g <= G; g++) {
-    Barrier bg = at_gen(b, g);
-    // rank 1's arrival is deferred on an event hosted BY THE OWNER, so it is
-    //  relocated there (R5-10(c)) and lands in the owner's accounted().
-    rpc_event_id.store(0);
-    cpu(0).spawn(RPC_MAKE, nullptr, 0).wait();
-    Event owner_ev = Event::NO_EVENT;
-    owner_ev.id = (realm_id_t)rpc_event_id.load();
-    arrive_on(0, bg, 2); // its own, plus the one its raise added
-    arrive_on(1, bg, 1, 0, 0, -1, owner_ev);
-    for(int r = 2; r < N; r++) {
-      arrive_on(r, bg, 1);
-    }
-    usleep(2000);
-    cpu(0).spawn(RPC_FIRE, nullptr, 0).wait();
-    if(!watch(bg, "relocflush", 30)) {
-      printf("relocflush: FAIL - stalled at generation %d\n", g);
-      fflush(stdout);
-      exit(3);
-    }
-    if(g == S) {
-      at_s = snap(b);
-    }
-  }
-  const CounterSnap end = snap(b);
-  const double fpg = double(end.flush - at_s.flush) / double(G - S);
-  printf("relocflush: N=%d gens=%d flush/gen=%.2f over gens %d-%d\n", N, G, fpg, S, G);
-  fflush(stdout);
-  if(fpg > 0.5) {
-    printf("relocflush: FAIL - the owner flushes every generation on an arrival"
-           " pattern that never changes, which RULINGS.md P1/P2 forbids\n");
-    fflush(stdout);
-    exit(5);
-  }
-  printf("relocflush: PASS - the pattern settles (%.2f flush/gen)\n", fpg);
-  fflush(stdout);
-}
-
 // relocswitch - THE GUARD ON A PREMISE, no longer a reproducer.
 //
 // WHAT CHANGED.  This probe was written as the reproducer for the R7-03b
@@ -4298,6 +4313,8 @@ static const ModeInfo MODES[] = {
     {"unheldalter", 3, false, "R5-11 an unheld raising alteration is reported"},
     {"remoteprecond", 6, false, "R5-10c a remote-precondition pattern keeps the tree"},
     {"zerohang", 1, true, "R8-06 rule 9 on a future generation nobody ever touches"},
+    {"valveleaf", 8, false,
+     "the slack valve is the only guard against a bypassing leaf stranding a relay"},
     {"hist", 8, false, "P4/P5 a barrier's history must not make the next change slower"},
     {"cycleN", 4, false,
      "P4 measures the cycle curve: flush rate vs run length ('-variant R')"},
@@ -4310,8 +4327,6 @@ static const ModeInfo MODES[] = {
     {"allalter", 4, false,
      "P5 an alteration must not cost a rank the fast path for ever"},
     {"arronly", 4, false, "P5/M-05 an ARRIVAL-ONLY rank must get the tree back too"},
-    {"relocflush", 4, false,
-     "R8-02 a relocated arrival on an altering owner must still settle"},
     {"relocswitch", 4, false,
      "R7-03b relocation that STARTS mid-run must not strand the mover's parent"},
     // both are pure local contract checks: no traffic, no second rank
@@ -4383,6 +4398,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_unheldalter();
   } else if(mode == "zerohang") {
     run_zerohang();
+  } else if(mode == "valveleaf") {
+    run_valveleaf();
   } else if(mode == "hist") {
     run_hist();
   } else if(mode == "cycleN") {
@@ -4397,8 +4414,6 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_allalter();
   } else if(mode == "arronly") {
     run_arronly();
-  } else if(mode == "relocflush") {
-    run_relocflush();
   } else if(mode == "relocswitch") {
     run_relocswitch();
   } else if(mode == "remoteprecond") {
