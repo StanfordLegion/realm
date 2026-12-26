@@ -2749,13 +2749,28 @@ static void run_zerohang(void)
 // question: two handlers summing to the same figure mean different things if
 // one of them is an event notification and the other is a barrier report.
 //
-//   -variant 0  steady plain barrier.  The control: the owner should handle
-//               about the radix per generation and nothing should scale.
-//   -variant 1  every rank's arrival deferred on an event THE OWNER HOSTS.
-//               This is R9-11's case - the one relocation used to forward.
-//   -variant 2  a true halo: every rank waits on its neighbour's event, so no
-//               precondition is the owner's.  Separates "deferred arrivals are
-//               expensive" from "deferred arrivals ON THE OWNER are expensive".
+// EACH VARIANT IS PAIRED WITH A CONTROL THAT HAS IDENTICAL HARNESS TRAFFIC,
+// and that pairing is the whole measurement.  The driver mints and fires the
+// precondition events with remote task spawns, and those spawns induce event
+// traffic of their own AT THE OWNER - the first version of this probe compared
+// a deferred-arrival run against a control with no spawns at all, and its
+// "control" showed 15 messages per generation at 16 ranks, which was almost
+// entirely the harness.  A control must differ from its variant in ONE thing.
+//
+//   -variant 0  control for 1: the owner-hosted event is minted and fired
+//               exactly as in variant 1, and NOBODY WAITS ON IT.  Arrivals are
+//               unconditioned.
+//   -variant 1  every rank's arrival deferred on that owner-hosted event.
+//               R9-11's case - the one relocation used to forward.
+//   -variant 2  control for 3: N neighbour-hosted events minted and fired as in
+//               variant 3, nobody waiting on them.
+//   -variant 3  a true halo: every rank waits on its NEIGHBOUR's event, so no
+//               precondition is the owner's.  Against variant 2 this separates
+//               "deferred arrivals cost" from "deferred arrivals AT THE OWNER
+//               cost".
+//
+// So the figure to read is variant1 - variant0 and variant3 - variant2, per
+// rank count.  An absolute count here means nothing on its own.
 //
 // IT REPORTS AND DOES NOT JUDGE.  P1 fixes no constant, and the question here
 // is which layer carries what - a verdict would have to encode a radix, a rank
@@ -2772,32 +2787,34 @@ static void run_amsg(void)
   AmCounts at_s;
 
   printf("amsg: N=%d gens=%d variant=%d (%s)\n", N, G, v,
-         (v == 1)   ? "every precondition hosted ON THE OWNER"
-         : (v == 2) ? "halo: every precondition on a NEIGHBOUR"
-                    : "control: no preconditions");
+         (v == 1)   ? "deferred ON THE OWNER"
+         : (v == 2) ? "control for 3: neighbour events minted, nobody waits"
+         : (v == 3) ? "halo: deferred on a NEIGHBOUR"
+                    : "control for 1: owner event minted, nobody waits");
   fflush(stdout);
 
   for(int g = 1; g <= G; g++) {
     Barrier bg = at_gen(b, g);
-    if(v == 0) {
-      for(int r = 0; r < N; r++) {
+    // THE HARNESS IS THE SAME IN EVERY VARIANT: the events are minted and
+    //  fired identically, and only whether the arrivals WAIT on them differs.
+    const bool owner_hosted = (v == 0) || (v == 1);
+    const bool deferred = (v == 1) || (v == 3);
+    const int hosts = owner_hosted ? 1 : N;
+    for(int h = 0; h < hosts; h++) {
+      rpc_event_id.store(0);
+      cpu(owner_hosted ? 0 : h).spawn(RPC_MAKE, nullptr, 0).wait();
+      ev[h].id = (realm_id_t)rpc_event_id.load();
+    }
+    for(int r = 0; r < N; r++) {
+      if(deferred) {
+        arrive_on(r, bg, 1, 0, 0, -1, owner_hosted ? ev[0] : ev[(r + 1) % N]);
+      } else {
         arrive_on(r, bg, 1);
       }
-    } else {
-      // mint the events this generation will wait on
-      const int hosts = (v == 1) ? 1 : N;
-      for(int h = 0; h < hosts; h++) {
-        rpc_event_id.store(0);
-        cpu((v == 1) ? 0 : h).spawn(RPC_MAKE, nullptr, 0).wait();
-        ev[h].id = (realm_id_t)rpc_event_id.load();
-      }
-      for(int r = 0; r < N; r++) {
-        arrive_on(r, bg, 1, 0, 0, -1, (v == 1) ? ev[0] : ev[(r + 1) % N]);
-      }
-      usleep(2000);
-      for(int h = 0; h < hosts; h++) {
-        cpu((v == 1) ? 0 : h).spawn(RPC_FIRE, nullptr, 0).wait();
-      }
+    }
+    usleep(2000);
+    for(int h = 0; h < hosts; h++) {
+      cpu(owner_hosted ? 0 : h).spawn(RPC_FIRE, nullptr, 0).wait();
     }
     if(!watch(bg, "amsg", 60)) {
       printf("amsg: FAIL - stalled at generation %d\n", g);
