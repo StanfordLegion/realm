@@ -2892,6 +2892,7 @@ static void run_relocall(void)
   const int N = num_ranks();
   const int G = (opt_gens > 0) ? opt_gens : 30;
   const int S = (2 * G) / 3;
+  require_radix(2, "relocall"); // the oracle below is a report rate
   Barrier b = Barrier::create_barrier(N);
 
   CounterSnap at_s{};
