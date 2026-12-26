@@ -213,7 +213,8 @@ namespace PRealm {
     static Barrier create_barrier(unsigned expected_arrivals, ReductionOpID redop_id = 0,
                                   const void *initial_value = 0,
                                   size_t initial_value_size = 0);
-    void destroy_barrier(void);
+    // RULINGS.md C4: returns the Event the Realm call returns, not void
+    Event destroy_barrier(void);
 
     static const ::realm_event_gen_t MAX_PHASES;
 

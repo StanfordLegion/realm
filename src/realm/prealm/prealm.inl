@@ -668,10 +668,15 @@ namespace PRealm {
                                           initial_value_size);
   }
 
-  inline void Barrier::destroy_barrier(void)
+  inline Event Barrier::destroy_barrier(void)
   {
+    // RULINGS.md C4 (M-18): RETURN THE EVENT.  Realm::Barrier::destroy_barrier
+    //  returns an Event that triggers when the barrier has been released
+    //  everywhere and the slot is safe to reuse; this wrapper discarded it, so
+    //  a PRealm caller could not order anything after destruction and had no
+    //  way to recover it.  A binding may add profiling, never remove contract.
     Realm::Barrier barrier = *this;
-    barrier.destroy_barrier();
+    return barrier.destroy_barrier();
   }
 
   inline Barrier Barrier::advance_barrier(void) const
@@ -695,6 +700,14 @@ namespace PRealm {
   inline void Barrier::arrive(unsigned count, Event wait_on, const void *value,
                               size_t size) const
   {
+    // RULINGS.md Z1/C4 (M-18): arrive(0) DOES NOTHING, so there is nothing to
+    //  profile.  Recording it put a barrier arrival in the profile that never
+    //  happened - it satisfies no arrival, carries no value and is not even
+    //  gated on its precondition - which is a measurement of the caller's
+    //  arithmetic rather than of the program.
+    if(count == 0) {
+      return;
+    }
     ThreadProfiler::get_thread_profiler().record_barrier_arrival(*this, wait_on);
     Realm::Barrier copy;
     copy.id = id;
