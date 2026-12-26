@@ -317,8 +317,8 @@ ALTER = [
 """)],
   {"TriggerCorrect", "NoEarlyTrigger", "NoOverCount"}),
  ("timestamped arrivals aggregate through the TREE (ts erased)", "Alter.cfg", "MCAlter", "CATCH",
-  [("          /\\ myTs[n][g] > 0\n", "          /\\ FALSE\n"),
-   ("       \\/ /\\ myTs[n][g] = 0\n", "       \\/ /\\ TRUE\n")]),
+  [("          /\\ TsGated(n, g)\n", "          /\\ FALSE\n"),
+   ("       \\/ /\\ ~TsGated(n, g)\n", "       \\/ /\\ TRUE\n")]),
  ("altering node does NOT enter eager flush (stops relaying)", "Alter.cfg", "MCAlter", "CATCH",
   [("""       IN  /\\ flushing' = [flushing EXCEPT ![a.node] =
                              [g \\in Gens |-> IF g \\in aff THEN TRUE
@@ -356,6 +356,20 @@ ALTER = [
  #  spec as written this invariant is vacuous, so what establishes SAFETY is
  #  MCReadmit running exhaustively clean with deadlock detection on - not
  #  this row.  This row establishes that the OLD behaviour was unsafe.
+ # RULINGS.md P5, AND THE ROW THAT MAKES THAT PROOF A PROOF.  Round 9 found
+ #  'Bypassing' - the definition carrying the floor's expiry - was referenced by
+ #  nothing but MCReadmitAlter's invariant, while 'Arrive' routed on a bare
+ #  'myTs[n][g] > 0' that never expires.  The invariant was therefore true by
+ #  definition, the arm meant to fail failed by definition, and exhaustive
+ #  checking showed the altered node never once got back into the tree.  The
+ #  expiry now lives in 'TsGated', which Arrive uses, so removing it has to be
+ #  visible - and this row is what says so.
+ ("the arrival floor never expires, so an alteration is permanent (P5)",
+  "ReadmitAlter.cfg", "MCReadmitAlter", "CATCH",
+  [(r"""TsGated(m, g) == /\ myTs[m][g] # 0
+                 /\ myTsGen[m] > watermark""",
+    r"""TsGated(m, g) == myTs[m][g] # 0""")],
+  {"ReadmittedAfterRaise"}),
  ("a received handle gates for ever (the recipient never rejoins)", "Readmit.cfg", "MCReadmit", "CATCH",
   [("HandleGateWindow(a, g) == g = a.gen", "HandleGateWindow(a, g) == g >= a.gen")],
   {"NoLingeringBypasser", "deadlock"}),

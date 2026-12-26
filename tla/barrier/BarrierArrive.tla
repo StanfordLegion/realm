@@ -321,9 +321,21 @@ HandleGateWindow(a, g) == g = a.gen
 \*  a program in which every node alters once has no tree at all: O(N)
 \*  messages per generation for ever, on an arrival pattern that never
 \*  changes.  That is what P5 forbids.
+\* THE NODE'S OWN FLOOR, with the expiry.  Split out of 'Bypassing' because
+\*  'Arrive' needs exactly this half - the handle half below belongs to
+\*  ArriveOnGivenHandle - and because ARRIVE HAS TO USE IT.  Round 9 found that
+\*  it did not: Arrive routed on a bare 'myTs[n][g] > 0', which never expires,
+\*  so the expiry lived in a definition no action consulted and 'Bypassing'
+\*  itself was referenced only by MCReadmitAlter's invariant.  That made the
+\*  invariant TRUE BY DEFINITION and the arm meant to fail fail by definition
+\*  too: exhaustive checking showed the altered node never once got back into
+\*  the tree, in any state, and nothing complained.  A proof about P5 that no
+\*  transition can reach is not a proof.
+TsGated(m, g) == /\ myTs[m][g] # 0
+                 /\ myTsGen[m] > watermark
+
 Bypassing(m, g) ==
-    \/ /\ myTs[m][g] # 0
-       /\ myTsGen[m] > watermark
+    \/ TsGated(m, g)
     \/ \E a \in AlterOps : /\ a.givento = m
                           /\ a \notin unaltered
                           /\ HandleGateWindow(a, g)
@@ -581,13 +593,13 @@ Arrive(n, g) ==
           \*  a causal timestamp.  Tree aggregation collapses arrivals into a
           \*  single integer and would ERASE that timestamp, so a timestamped
           \*  arrival BYPASSES THE TREE and is reported to the owner on its own.
-          /\ myTs[n][g] > 0
+          /\ TsGated(n, g)
           /\ tsSent' = [tsSent EXCEPT ![n][g] = @ + 1]
           /\ msgs' = msgs \cup
                {[ kind |-> "tsdirect", from |-> n, to |-> Owner, gen |-> g,
                   ts |-> 0, local_ts |-> myTs[n][g], val |-> tsSent[n][g] + 1 ]}
           /\ UNCHANGED << localTotal, reportedUp, flushing >>
-       \/ /\ myTs[n][g] = 0
+       \/ /\ ~TsGated(n, g)
           /\ UNCHANGED tsSent
           /\ localTotal' = [localTotal EXCEPT ![n][g] = @ + 1]
           /\ LET lt  == localTotal[n][g] + 1
@@ -1540,6 +1552,24 @@ OwnerNeverExcluded == \A e \in Epochs : OvQOf(e, Owner) = 0
 \*  reintroducing it to the model, which would otherwise exercise code paths
 \*  that no longer exist.
 NoNodeExcluded == \A e \in Epochs : \A n \in Nodes : OvQOf(e, n) = 0
+
+\* RELOCATION IS RETIRED ON THE PLAN PATH, and this says so in the model.
+\*  R5-10(c) forwarded a deferred arrival to the owner when its precondition
+\*  lived there; that forward was removed in round 8 after measurement, so no
+\*  plan-path arrival is credited to anyone but the node that issued it.
+\*  'relocTotal' and 'ArriveRelocated' therefore model a path the implementation
+\*  no longer has, and every scenario sets RelocNodes = {} - which is what this
+\*  invariant pins.
+\*
+\*  It is the model's counterpart of in-tree 'relocswitch', which builds the
+\*  scenario that WOULD relocate if a forward came back and asserts nothing
+\*  reaches 'reloc_total'.  Both exist so the day a forward to the owner is
+\*  reintroduced, the quota tests and the D7 pool bound are re-examined rather
+\*  than a hang being rediscovered by review for a third time.
+\*
+\*  ('reloc_total' still exists in barrier_impl.cc, credited by the LEGACY
+\*   forward, which this module does not model at all.)
+NoRelocation == \A n \in Nodes : \A g \in Gens : relocTotal[n][g] = 0
 
 \* Retained state is bounded: at most one parked plan per node.
 BoundedRetention == \A n \in Nodes : deferEpoch[n] \in 0..NumPlans

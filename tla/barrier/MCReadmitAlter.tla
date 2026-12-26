@@ -92,4 +92,20 @@ ReadmittedAfterRaise ==
     (RaiseIssued /\ (watermark >= 1) /\ (watermark < MCMaxGen))
         => ~Bypassing(2, watermark + 1)
 
+\* NON-VACUITY WITNESS, AND IT IS MEANT TO BE VIOLATED.
+\*
+\*  The property above is a safety property, so it is satisfied just as well by
+\*  a run that never reaches the interesting state at all.  Round 9 showed that
+\*  is not hypothetical here: 'Bypassing' was referenced by nothing except that
+\*  property, while 'Arrive' routed on a bare 'myTs[n][g] > 0' which never
+\*  expires, so node 2 never once got back into the tree in ANY of 433,387
+\*  states and the property held for the wrong reason entirely.
+\*
+\*  Checking THIS invariant must FAIL, and the counterexample is the proof that
+\*  the state is reachable: node 2 making an arrival at generation 2 that is
+\*  counted in the tree rather than sent around it.  A run in which it passes
+\*  means the expiry is no longer wired into the transition relation and
+\*  ReadmittedAfterRaise has gone back to being true by definition.
+NeverBackInTree == localTotal[2][2] = 0
+
 =============================================================================
