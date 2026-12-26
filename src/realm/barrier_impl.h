@@ -995,6 +995,22 @@ namespace Realm {
     uint64_t repeat_plan_hash = 0;
     uint32_t gather_backoff = 0;        // doubles on identical outcomes, cap 32
     uint32_t declines_until_gather = 0; // countdown while backing off
+    // RULINGS.md P4/P5 - OWNER ONLY.  Conforming generations in a row, and how
+    //  many of them forget the backoff entirely.  The backoff is a statement
+    //  about a pattern that KEEPS deviating; a long enough quiet run says it
+    //  stopped, and without this the counter stays armed for the life of the
+    //  barrier and delays the next genuine change by up to 32 generations
+    //  however long ago the deviations were - which is P5's 'the history is not
+    //  allowed to make N larger', violated.
+    //
+    //  32 is chosen against the cycle curve, not for roundness.  Forgetting
+    //  after only 2 quiet generations also fixes the history case but makes a
+    //  cycle with runs of 8 noticeably worse (0.72 flush/gen against 0.51), and
+    //  a cycle with runs shorter than this threshold never reaches it at all -
+    //  which is what keeps the fix from buying plan churn on exactly the
+    //  patterns the backoff exists for.
+    static const uint32_t GATHER_BACKOFF_FORGET = 32;
+    uint32_t conforming_run = 0;
     // R4-03 - the generation a gathering declaration was last made for, 0 if
     //  none is outstanding.  A declaration only works if it reaches a node
     //  BEFORE that node arrives at the declared generation.  That holds for a
@@ -1414,6 +1430,11 @@ namespace Realm {
       //  the record-count threshold eventually anyway, so a shared counter
       //  cannot tell a fixed run from an unfixed one.
       uint64_t floor_pulls = 0;
+      // RULINGS.md P4/P5: times a quiet run forgot a NON-ZERO gathering
+      //  backoff.  Attributable on purpose - it is the branch 'hist' tests,
+      //  and a rate alone cannot tell this fix from a run that simply never
+      //  built up a backoff to forget.
+      uint64_t backoff_forgotten = 0;
 
       // --- STALE OR LATE BYPASSED ARRIVALS DROPPED AT THE OWNER.  A ts
       //     arrival carries a CUMULATIVE count applied replace-if-higher, so a

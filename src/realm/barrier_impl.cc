@@ -1083,7 +1083,8 @@ namespace Realm {
             //  dump_counters below; there is no counter worth keeping that is
             //  not worth reporting.
             bypass_readmissions | over_predict_declines | reloc_arrivals_received |
-            transient_nonpositive | unheld_raises_reported | floor_pulls) != 0;
+            transient_nonpositive | unheld_raises_reported | floor_pulls |
+            backoff_forgotten) != 0;
   }
 
   // IMPLEMENTATION_PLAN section 5 - the counters' way out.  Everything in
@@ -1133,6 +1134,7 @@ namespace Realm {
                        << " owner_valve_flushes=" << counters.owner_valve_flushes
                        << " reclaim_pulls=" << counters.reclaim_pulls
                        << " floor_pulls=" << counters.floor_pulls
+                       << " backoff_forgotten=" << counters.backoff_forgotten
                        << " bypass_readmissions=" << counters.bypass_readmissions
                        << " over_predict_declines=" << counters.over_predict_declines
                        << " reloc_arrivals_received=" << counters.reloc_arrivals_received
@@ -1264,6 +1266,7 @@ namespace Realm {
     repeat_plan_hash = 0;
     gather_backoff = 0;
     declines_until_gather = 0;
+    conforming_run = 0;
     // the alteration state is per-lifetime too: a stale arrival floor would
     //  make the new barrier's arrivals bypass the tree waiting on an
     //  alteration that belonged to the previous one, and a stale applied-set
@@ -4596,6 +4599,46 @@ namespace Realm {
         // keep the list of local waiters to wake up once we release the lock
         local_notifications.absorb_append(it->second->local_waiters);
       }
+      // RULINGS.md P4/P5 - A LONG QUIET RUN FORGETS THE BACKOFF.
+      //
+      //  'gather_backoff' doubles whenever a gathering reproduces a plan the
+      //  owner already has, and is cleared ONLY by a gathering that finds a new
+      //  one - which, after a permanent pattern change, is exactly the
+      //  gathering the backoff is delaying.  Quiet generations cleared nothing,
+      //  so a handful of one-off deviations left the counter armed at 32 and
+      //  inflated the NEXT genuine change from N <= 4 to N = 33 or 34.  Two
+      //  independent round-9 reviewers measured it; 200 and even 1000 quiet
+      //  generations in between did not help.  P5 says in terms that the
+      //  history may not make N larger, so this was a defect and not a cost.
+      //
+      //  A generation that did not flush is the pattern conforming.  Enough of
+      //  those in a row and the backoff has nothing left to describe.
+      //
+      //  OWNER ONLY: every node reaches this loop when its own watermark
+      //  advances, but the backoff is the owner's state.
+      //
+      //  NOT the other repair.  Gating the backoff's ADVANCE on a current-slot
+      //  hash match - so that a 'prev' match no longer starves the install -
+      //  looks right and makes the cycle curve WORSE (0.67 at R=2, 1.00 at R=4
+      //  against 0.50 each), because an install retires the live plan with an
+      //  invalidation broadcast and the extra gatherings buy churn.  It was
+      //  tried, measured and reverted; see RULINGS.md P4 and mutate_cycle.py.
+      if(owner == Network::my_node_id) {
+        if(it->second->flushing) {
+          conforming_run = 0;
+        } else if(++conforming_run >= GATHER_BACKOFF_FORGET) {
+          conforming_run = 0;
+          if(gather_backoff != 0) {
+            counters.backoff_forgotten++;
+            log_barrier.info() << "forgetting the gathering backoff after a quiet"
+                               << " run: " << me << " gen=" << it->first
+                               << " backoff=" << gather_backoff;
+          }
+          gather_backoff = 0;
+          declines_until_gather = 0;
+        }
+      }
+
       trigger_gen = it->first;
       generation.store_release(it->first);
 

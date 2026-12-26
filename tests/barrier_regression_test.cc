@@ -319,6 +319,8 @@ static void print_owner_counters(Barrier b, const char *tag)
 
 struct CounterSnap {
   unsigned long long flush, rebuilds, declined, gathering, reports, valve, ts, reloc;
+  // RULINGS.md P4/P5: quiet runs that cleared a non-zero gathering backoff
+  unsigned long long forgot;
 };
 
 // what the R4-03 gathering probes judge: the retirement count, the declaration
@@ -413,10 +415,10 @@ static CounterSnap snap(Barrier b)
   BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
   AutoLock<> lock(impl->mutex);
   const BarrierImpl::BarrierCounters &c = impl->counters;
-  return CounterSnap{c.flush_episodes,         c.plan_rebuilds,
-                     c.plan_rebuilds_declined, c.gathering_declared,
-                     c.reports_received,       c.owner_valve_flushes,
-                     c.ts_arrivals_received,   c.reloc_arrivals_received};
+  return CounterSnap{
+      c.flush_episodes,       c.plan_rebuilds,           c.plan_rebuilds_declined,
+      c.gathering_declared,   c.reports_received,        c.owner_valve_flushes,
+      c.ts_arrivals_received, c.reloc_arrivals_received, c.backoff_forgotten};
 }
 
 ////////////////////////////////////////////////////////////////////////
@@ -2665,6 +2667,133 @@ static void run_zerohang(void)
   exit(5);
 }
 
+// hist (RULINGS.md P4/P5) - A BARRIER'S HISTORY MUST NOT MAKE N LARGER.
+//
+// P5 ends with "the history is not allowed to make N larger for it", and that
+// sentence was false.  'gather_backoff' doubles whenever a gathering
+// reproduces a plan the owner already holds, and is cleared ONLY by a
+// gathering that finds a new one - which, after a permanent pattern change, is
+// precisely the gathering it delays.  Quiet generations cleared nothing, so a
+// handful of one-off deviations left it armed at 32 and inflated the NEXT
+// genuine change from N <= 4 to N = 33.  Round 9 measured that independently,
+// twice, and found 200 and even 1000 intervening quiet generations did not
+// help.
+//
+// THE ORACLE IS A COMPARISON, NOT A CONSTANT.  P4 fixes no value of N
+// deliberately, so this cannot assert one - but P5's claim is relative and can
+// be tested exactly as written: run the SAME permanent change twice, once on a
+// barrier with a history of one-off deviations and once on a barrier without,
+// and the first must not take materially longer than the second.  Both runs
+// are in one process so they see the same scheduling.
+//
+// 'backoff_forgotten' is checked too, because the comparison alone would also
+// pass if neither run ever built up a backoff - in which case there was nothing
+// to forget and the probe proved nothing about the fix.
+struct HistResult {
+  int n;                     // generations from the change until it settles
+  unsigned long long forgot; // times a quiet run cleared a non-zero backoff
+};
+
+static HistResult hist_run(int N, int hiccups, const char *tag)
+{
+  const int STRIDE = 5;                  // generations between hiccups
+  const int warm = 1 + hiccups * STRIDE; // where the hiccups end
+  const int quiet = 40;                  // > GATHER_BACKOFF_FORGET (32)
+  const int change = warm + quiet;       // the one permanent change
+  const int G = change + 40;             // room to settle and stay settled
+  Barrier b = Barrier::create_barrier(N);
+  std::vector<unsigned long long> flush_at(G + 1, 0);
+  std::vector<Event> prev(N, Event::NO_EVENT);
+
+  for(int g = 1; g <= G; g++) {
+    // a HICCUP is a one-off deviation that keeps the total constant: rank 1
+    //  takes rank 2's arrival for this generation only.
+    const bool hic = (g < warm) && (hiccups > 0) && (((g - 1) % STRIDE) == 0);
+    // the PERMANENT change moves an arrival between a different pair, for good
+    const bool chg = (g >= change);
+    at_gen(b, g).arrive(1); // the owner inline
+    for(int r = 1; r < N; r++) {
+      int cnt = 1;
+      if(hic && (r == 1)) {
+        cnt = 2;
+      } else if(hic && (r == 2)) {
+        cnt = 0;
+      } else if(chg && (r == 3)) {
+        cnt = 2;
+      } else if(chg && (r == 4)) {
+        cnt = 0;
+      }
+      if(cnt > 0) {
+        GcArgs a{at_gen(b, g), cnt, 1};
+        prev[r] = cpu(r).spawn(GC_WAITARR, &a, sizeof(a), prev[r]);
+      }
+    }
+    if(!watch(at_gen(b, g), tag, 60)) {
+      printf("hist: FAIL - %s stalled at generation %d\n", tag, g);
+      fflush(stdout);
+      exit(3);
+    }
+    flush_at[g] = snap(b).flush;
+  }
+  Event::merge_events(prev).wait();
+
+  int last_flush = 0;
+  for(int g = change; g <= G; g++) {
+    if(flush_at[g] > flush_at[g - 1]) {
+      last_flush = g;
+    }
+  }
+  const CounterSnap end = snap(b);
+  HistResult r;
+  r.n = (last_flush == 0) ? 0 : (last_flush - change + 1);
+  r.forgot = end.forgot;
+  printf("hist: %s hiccups=%d change_at=%d last_flush_at=%d N=%d forgotten=%llu\n", tag,
+         hiccups, change, last_flush, r.n, r.forgot);
+  fflush(stdout);
+  return r;
+}
+
+static void run_hist(void)
+{
+  const int N = num_ranks();
+  require_radix(2, "hist");
+  const int k = (variant > 0) ? variant : 40; // one-off deviations beforehand
+
+  const HistResult clean = hist_run(N, 0, "no-history");
+  const HistResult dirty = hist_run(N, k, "with-history");
+
+  // P5, stated as written: the history may not make N larger.  The allowance
+  //  is deliberately generous - a couple of generations of scheduling noise is
+  //  not what this is about, and the defect it guards multiplied N by eight.
+  const int allowance = clean.n + 4;
+  if(dirty.n > allowance) {
+    printf("hist: FAIL - the same permanent change took N=%d on a barrier with"
+           " %d earlier one-off deviations against N=%d on one with none, after"
+           " %d quiet generations in between.  RULINGS.md P5 says the history is"
+           " not allowed to make N larger: the gathering backoff is still armed"
+           " from deviations that are long over, and it delays exactly the"
+           " gathering that would learn the new pattern\n",
+           dirty.n, k, clean.n, 40);
+    fflush(stdout);
+    exit(5);
+  }
+  // ... and the run must actually have had a backoff to forget, or the
+  //  comparison above is vacuous.
+  if(dirty.forgot == 0) {
+    printf("hist: FAIL - N=%d against %d is within the allowance, but no quiet"
+           " run ever cleared a non-zero backoff, so this run never built one"
+           " up and says nothing about whether history is forgotten.  Raise the"
+           " deviation count (-variant k) or check that the hiccups deviate\n",
+           dirty.n, clean.n);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("hist: PASS - N=%d with %d earlier deviations against N=%d with none"
+         " (allowance %d), and %llu backoff(s) forgotten on quiet runs\n",
+         dirty.n, k, clean.n, allowance, dirty.forgot);
+  fflush(stdout);
+}
+
 // cycleN (RULINGS.md P4) - AT WHAT RUN LENGTH DOES A CYCLE GO FAST?
 //
 // 'recovery' measures the cost of ONE permanent change.  That is the easy
@@ -4142,6 +4271,7 @@ static const ModeInfo MODES[] = {
     {"unheldalter", 3, false, "R5-11 an unheld raising alteration is reported"},
     {"remoteprecond", 6, false, "R5-10c a remote-precondition pattern keeps the tree"},
     {"zerohang", 1, true, "R8-06 rule 9 on a future generation nobody ever touches"},
+    {"hist", 8, false, "P4/P5 a barrier's history must not make the next change slower"},
     {"cycleN", 4, false,
      "P4 measures the cycle curve: flush rate vs run length ('-variant R')"},
     {"recovery", 4, false,
@@ -4226,6 +4356,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_unheldalter();
   } else if(mode == "zerohang") {
     run_zerohang();
+  } else if(mode == "hist") {
+    run_hist();
   } else if(mode == "cycleN") {
     run_cycleN();
   } else if(mode == "recovery") {
