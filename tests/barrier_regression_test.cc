@@ -91,6 +91,7 @@
 #include "realm/barrier_impl.h"
 #include "realm/runtime_impl.h"
 #include "realm/network.h"
+#include "realm/activemsg.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -379,6 +380,54 @@ static GatherSnap gsnap(Barrier b)
 //  the command line, and at the default radix both FAIL for a reason that is
 //  not a defect.  An oracle resting on an unstated precondition is the same
 //  mistake as an oracle that cannot fail, so the precondition is now checked.
+// EVERY ACTIVE MESSAGE THIS RANK HAS HANDLED, BY NAME.  Realm keeps the counts
+//  when Config::profile_activemsg_handlers is on, which run_amsg turns on at
+//  startup.  By NAME rather than as a total, because P1's bound is
+//  layer-agnostic (M-21) and the total alone cannot say which layer carries the
+//  traffic - which is the entire question R9-11 raised.
+struct AmCounts {
+  std::map<std::string, unsigned long long> n;
+};
+
+static AmCounts am_read(void)
+{
+  AmCounts c;
+  for(size_t i = 0; i < activemsg_handler_table.num_handlers(); i++) {
+    ActiveMessageHandlerTable::HandlerEntry *h =
+        activemsg_handler_table.lookup_message_handler(
+            (ActiveMessageHandlerTable::MessageID)i);
+    const unsigned long long k = h->stats.count.load();
+    if(k > 0) {
+      c.n[h->name] += k;
+    }
+  }
+  return c;
+}
+
+static void am_print(const char *tag, const AmCounts &a, const AmCounts &b, double gens)
+{
+  double total = 0;
+  printf("%s messages handled at rank %d per generation:", tag, Network::my_node_id);
+  for(std::map<std::string, unsigned long long>::const_iterator it = b.n.begin();
+      it != b.n.end(); ++it) {
+    std::map<std::string, unsigned long long>::const_iterator p = a.n.find(it->first);
+    const unsigned long long d = it->second - ((p == a.n.end()) ? 0 : p->second);
+    // The driver's own task spawns and their completions are not traffic of the
+    //  program under test.  Listed, so nothing is hidden, but kept out of the
+    //  total - otherwise the harness swamps the measurement.
+    const bool harness = (it->first.find("SpawnTask") != std::string::npos);
+    if(d > 0) {
+      printf(" %s=%.2f%s", it->first.c_str(), double(d) / gens,
+             harness ? "(harness)" : "");
+      if(!harness) {
+        total += double(d) / gens;
+      }
+    }
+  }
+  printf(" | total(excluding harness)=%.2f\n", total);
+  fflush(stdout);
+}
+
 static size_t plan_radix(void)
 {
   int configured = 0;
@@ -2678,6 +2727,90 @@ static void run_zerohang(void)
   exit(5);
 }
 
+// amsg (RULINGS.md P1, M-21) - P1 IS LAYER-AGNOSTIC, SO MEASURE EVERY LAYER.
+//
+// M-21 settled what "scalable" means: the critical path from the last arrival
+// to the trigger must be strictly sublinear, and a process that must HANDLE k
+// messages contributes k serialized steps to that path.  N processes unicasting
+// to the owner is O(N) latency even though every send is parallel, because the
+// owner handles them one after another.
+//
+// That makes the bound LAYER-AGNOSTIC, which is why this probe exists.  Round 9
+// (R9-11) observed that retiring relocation moved the owner's O(N) traffic into
+// the EVENT layer: a deferred arrival used to be forwarded to the owner as a
+// barrier message, and now the arrival waits locally while the event layer
+// delivers the trigger.  A barrier-only count cannot see the difference, so it
+// would report a fan-in as fixed when it had only moved.
+//
+// WHAT IT COUNTS.  Realm keeps a per-handler message count when
+// Config::profile_activemsg_handlers is on, so this reports every active
+// message HANDLED at the owner per generation, BY NAME.  By name because the
+// total alone cannot say which layer carries it, and that is the whole
+// question: two handlers summing to the same figure mean different things if
+// one of them is an event notification and the other is a barrier report.
+//
+//   -variant 0  steady plain barrier.  The control: the owner should handle
+//               about the radix per generation and nothing should scale.
+//   -variant 1  every rank's arrival deferred on an event THE OWNER HOSTS.
+//               This is R9-11's case - the one relocation used to forward.
+//   -variant 2  a true halo: every rank waits on its neighbour's event, so no
+//               precondition is the owner's.  Separates "deferred arrivals are
+//               expensive" from "deferred arrivals ON THE OWNER are expensive".
+//
+// IT REPORTS AND DOES NOT JUDGE.  P1 fixes no constant, and the question here
+// is which layer carries what - a verdict would have to encode a radix, a rank
+// count and an opinion about the event layer's own fan-out strategy.  The
+// numbers and the handler names are what the contract is argued from.
+static void run_amsg(void)
+{
+  const int N = num_ranks();
+  const int G = (opt_gens > 0) ? opt_gens : 30;
+  const int S = (2 * G) / 3; // measure once the plan has long since settled
+  const int v = variant;
+  Barrier b = Barrier::create_barrier(N);
+  std::vector<Event> ev(N);
+  AmCounts at_s;
+
+  printf("amsg: N=%d gens=%d variant=%d (%s)\n", N, G, v,
+         (v == 1)   ? "every precondition hosted ON THE OWNER"
+         : (v == 2) ? "halo: every precondition on a NEIGHBOUR"
+                    : "control: no preconditions");
+  fflush(stdout);
+
+  for(int g = 1; g <= G; g++) {
+    Barrier bg = at_gen(b, g);
+    if(v == 0) {
+      for(int r = 0; r < N; r++) {
+        arrive_on(r, bg, 1);
+      }
+    } else {
+      // mint the events this generation will wait on
+      const int hosts = (v == 1) ? 1 : N;
+      for(int h = 0; h < hosts; h++) {
+        rpc_event_id.store(0);
+        cpu((v == 1) ? 0 : h).spawn(RPC_MAKE, nullptr, 0).wait();
+        ev[h].id = (realm_id_t)rpc_event_id.load();
+      }
+      for(int r = 0; r < N; r++) {
+        arrive_on(r, bg, 1, 0, 0, -1, (v == 1) ? ev[0] : ev[(r + 1) % N]);
+      }
+      usleep(2000);
+      for(int h = 0; h < hosts; h++) {
+        cpu((v == 1) ? 0 : h).spawn(RPC_FIRE, nullptr, 0).wait();
+      }
+    }
+    if(!watch(bg, "amsg", 60)) {
+      printf("amsg: FAIL - stalled at generation %d\n", g);
+      fflush(stdout);
+      exit(3);
+    }
+    if(g == S) {
+      at_s = am_read();
+    }
+  }
+  am_print("amsg:", at_s, am_read(), double(G - S));
+}
+
 // valveleaf - THE SLACK VALVE IS LOAD-BEARING, AND NOTHING IN-TREE NEEDED IT.
 //
 // Deleting rule 8.1's membership set made the valve the ONLY protection against
@@ -4345,6 +4478,8 @@ static const ModeInfo MODES[] = {
     {"unheldalter", 3, false, "R5-11 an unheld raising alteration is reported"},
     {"remoteprecond", 6, false, "R5-10c a remote-precondition pattern keeps the tree"},
     {"zerohang", 1, true, "R8-06 rule 9 on a future generation nobody ever touches"},
+    {"amsg", 4, false,
+     "P1/M-21 messages the OWNER handles per generation, by handler name"},
     {"valveleaf", 8, false,
      "the slack valve is the only guard against a bypassing leaf stranding a relay"},
     {"hist", 8, false, "P4/P5 a barrier's history must not make the next change slower"},
@@ -4430,6 +4565,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_unheldalter();
   } else if(mode == "zerohang") {
     run_zerohang();
+  } else if(mode == "amsg") {
+    run_amsg();
   } else if(mode == "valveleaf") {
     run_valveleaf();
   } else if(mode == "hist") {
@@ -4495,6 +4632,13 @@ int main(int argc, char **argv)
     } else if(!strcmp(argv[i], "-seed")) {
       opt_seed = atoi(argv[++i]);
     }
+  }
+  // 'amsg' counts messages by handler, which Realm only records when this is
+  //  on, and it has to be set BEFORE init.  Set only for that mode: profiling
+  //  every handler costs time on every message, and a probe measuring a flush
+  //  RATE must not pay it.
+  if(mode == "amsg") {
+    Config::profile_activemsg_handlers = true;
   }
   Runtime rt;
   rt.init(&argc, &argv);
