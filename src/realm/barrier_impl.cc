@@ -72,6 +72,25 @@ namespace Realm {
 
   Event Barrier::destroy_barrier(void)
   {
+    // RULINGS.md L1 (M-08) - DESTROYING A NON-BARRIER IS ILLEGAL.  The
+    //  maintainer's reasoning: it fails in the lookup of the barrier data
+    //  structure, so there is nothing to destroy and nothing to return.  This
+    //  is NOT in tension with Z1 - a zero-delta arrive or alter on NO_BARRIER
+    //  is a no-op because a zero call touches no state, whereas destruction is
+    //  not a zero call.  The C binding returns a status for the same case (C1,
+    //  already enforced by check_barrier_validity).
+    //
+    //  The related rule is stated in event.h rather than checked here: a
+    //  barrier must complete at least one generation before it is destroyed,
+    //  because there is no legal way to destroy one that was created and never
+    //  used.  Nothing local can see whether that happened.
+    if(!ID(id).is_barrier()) {
+      log_barrier.fatal() << "destroy_barrier() called on a handle that is not a"
+                          << " barrier: " << std::hex << id << std::dec
+                          << " - there is no barrier to destroy.  See"
+                          << " Barrier::destroy_barrier in event.h";
+      abort();
+    }
     log_barrier.info() << "barrier destruction request: " << *this;
     // WHEN RECYCLING IS IMPLEMENTED, two rules from tla/barrier/RULINGS.md
     //  constrain it, and both are easy to lose:
@@ -96,6 +115,21 @@ namespace Realm {
 
   Barrier Barrier::advance_barrier(void) const
   {
+    // RULINGS.md C3 (M-19) - ADVANCING A NON-BARRIER IS AN ERROR, not a handle.
+    //  On NO_BARRIER the arithmetic below produced id = 0x1: a generation of 1
+    //  written into an otherwise-zero id, which fails is_barrier() and crashed
+    //  whatever used it.  The maintainer's ruling is that this is an error
+    //  "just like trying to destroy a NO_BARRIER" - so say so here, where the
+    //  caller is still on the stack, rather than hand back something that
+    //  cannot be a barrier.  The C binding returns a status for the same case
+    //  (C1); this is the C++ side, which aborts on misuse by design.
+    if(!ID(id).is_barrier()) {
+      log_barrier.fatal() << "advance_barrier() called on a handle that is not a"
+                          << " barrier: " << std::hex << id << std::dec
+                          << " - NO_BARRIER has no next phase.  See"
+                          << " Barrier::advance_barrier in event.h";
+      abort();
+    }
     ID nextid(id);
     EventImpl::gen_t gen = ID(id).barrier_generation() + 1;
 #ifdef DEBUG_REALM
@@ -231,14 +265,13 @@ namespace Realm {
     //  A deferred zero-count arrival can therefore never land after its
     //  generation has triggered, because it is never sent.
     if(count == 0) {
-      // Nothing in Realm asks for a zero-count arrival, so one is far more
-      //  likely to be a miscomputed count than a deliberate no-op.  Say so:
-      //  silently doing nothing is how such a bug stays hidden.
-      if(log_barrier.want_warning()) {
-        log_barrier.warning() << "ignoring barrier arrive() with a count of zero: "
-                              << *this << " (it satisfies no arrival; any precondition"
-                              << " and reduction value are discarded)";
-      }
+      // NO WARNING.  (RULINGS.md Z1, M-17.)  This used to log one, on the
+      //  reasoning that nothing in Realm asks for a zero-count arrival so one
+      //  is more likely a miscomputed count than a deliberate no-op.  The
+      //  maintainer's ruling is the other way: a process that computes a share
+      //  of zero and calls arrive(0) is a CORRECT program, and the model is
+      //  free(nullptr) - an allocator does not warn you for that.  Warning
+      //  about a correct program trains callers to silence the log.
       return;
     }
 

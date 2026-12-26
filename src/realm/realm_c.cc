@@ -1084,8 +1084,23 @@ realm_status_t realm_barrier_create(realm_runtime_t runtime, unsigned expected_a
   } else {
     const Realm::ReductionOpUntyped *redop =
         runtime_impl->reduce_op_table.get(redop_id, nullptr);
-    if(redop == nullptr || initial_value == nullptr ||
-       initial_value_size != redop->sizeof_lhs) {
+    if(redop == nullptr) {
+      return REALM_BARRIER_ERROR_INVALID_REDUCTION;
+    }
+    // RULINGS.md C2 (M-17) - A NULL INITIAL VALUE IS LEGAL, and means "use the
+    //  reduction operator's identity".  This used to reject it outright, which
+    //  contradicted C2 directly: the C binding may differ from C++ on how
+    //  failure is REPORTED, never on what is legal, and C++ substitutes the
+    //  identity for a caller that supplies no value (see create_barrier in
+    //  barrier_impl.cc).  A C caller had no way to ask for the identity at all.
+    //
+    //  A value that IS supplied must still be the reduction's LHS size, and a
+    //  size without a pointer - or a pointer without a size - is a caller
+    //  error rather than a request for the identity.
+    if((initial_value == nullptr) != (initial_value_size == 0)) {
+      return REALM_BARRIER_ERROR_INVALID_REDUCTION;
+    }
+    if((initial_value != nullptr) && (initial_value_size != redop->sizeof_lhs)) {
       return REALM_BARRIER_ERROR_INVALID_REDUCTION;
     }
   }
@@ -1191,16 +1206,23 @@ realm_status_t realm_barrier_alter_arrival_count(realm_runtime_t runtime,
   if(new_barrier == nullptr) {
     return REALM_BARRIER_ERROR_INVALID_BARRIER;
   }
+
+  // RULINGS.md Z1 (M-17) - a zero delta changes nothing and preserves the
+  //  input handle, on ANY handle including REALM_NO_BARRIER.  Tested before
+  //  get_barrier_impl_checked for the reason given in realm_barrier_arrive:
+  //  a zero call touches no state, so there is no handle for it to be invalid
+  //  against.  The null out-pointer above is still an error - the caller asked
+  //  for a handle back and gave nowhere to put it, which is a C-level mistake
+  //  rather than a barrier one.
+  if(delta == 0) {
+    *new_barrier = barrier;
+    return REALM_SUCCESS;
+  }
+
   Realm::BarrierImpl *impl = nullptr;
   status = get_barrier_impl_checked(runtime_impl, barrier, impl);
   if(status != REALM_SUCCESS) {
     return status;
-  }
-
-  // a no-op alteration changes nothing and preserves the input handle
-  if(delta == 0) {
-    *new_barrier = barrier;
-    return REALM_SUCCESS;
   }
 
   Realm::EventImpl::gen_t gen = Realm::ID(barrier.id).barrier_generation();
@@ -1258,6 +1280,22 @@ realm_status_t realm_barrier_arrive(realm_runtime_t runtime, realm_barrier_t bar
   if(status != REALM_SUCCESS) {
     return status;
   }
+  // RULINGS.md Z1 (M-17) - A ZERO COUNT DOES NOTHING, ALWAYS, AND THAT MEANS
+  //  BEFORE EVERY HANDLE CHECK.  It used to be tested down below, past
+  //  get_barrier_impl_checked and the generation test, so
+  //  realm_barrier_arrive(rt, REALM_NO_BARRIER, 0, ...) returned
+  //  REALM_BARRIER_ERROR_INVALID_BARRIER where the C++ API does nothing and
+  //  succeeds.  Z1's model is free(nullptr): a zero call touches no state, so
+  //  it cannot be a use-after-free and there is no handle for it to be invalid
+  //  against.  No warning either, for the same reason - see C++ arrive().
+  //
+  //  The RUNTIME check above still stands.  An invalid runtime is not a
+  //  barrier-semantics question: there is no C++ counterpart to it, and
+  //  without a runtime the call cannot be dispatched at all.
+  if(count == 0) {
+    return REALM_SUCCESS;
+  }
+
   Realm::BarrierImpl *impl = nullptr;
   status = get_barrier_impl_checked(runtime_impl, barrier, impl);
   if(status != REALM_SUCCESS) {
@@ -1274,17 +1312,6 @@ realm_status_t realm_barrier_arrive(realm_runtime_t runtime, realm_barrier_t bar
   Realm::EventImpl::gen_t gen = Realm::ID(barrier.id).barrier_generation();
   if(gen == 0) {
     return REALM_BARRIER_ERROR_INVALID_BARRIER;
-  }
-
-  if(count == 0) {
-    if(log_realm_c.want_warning()) {
-      log_realm_c.warning()
-          << "ignoring barrier arrive with a count of zero: " << std::hex << barrier.id
-          << std::dec
-          << " (it satisfies no arrival; any precondition and reduction value are"
-          << " discarded)";
-    }
-    return REALM_SUCCESS;
   }
 
   // RULINGS.md C1 - a status, not an abort, on a dead handle; and asked AFTER

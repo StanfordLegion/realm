@@ -404,10 +404,16 @@ TEST_F(CBarrierTest, AlterArrivalCountValidation)
   ASSERT_REALM(realm_barrier_get_previous_phase(runtime, b, &b0));
   EXPECT_EQ(realm_barrier_alter_arrival_count(runtime, b0, 1, &out),
             REALM_BARRIER_ERROR_INVALID_BARRIER);
-  // b0 is NO_BARRIER now, and altering a barrier that does not exist is an
-  //  error whatever the delta - a delta of 0 is still a call naming nothing.
-  EXPECT_EQ(realm_barrier_alter_arrival_count(runtime, b0, 0, &out),
-            REALM_BARRIER_ERROR_INVALID_BARRIER);
+  // ... BUT A ZERO DELTA SUCCEEDS, even here.  RULINGS.md Z1: a zero call does
+  //  nothing, ALWAYS, including on NO_BARRIER and on a destroyed barrier - the
+  //  model is free(nullptr).  This assertion used to require the opposite, on
+  //  the reasoning that "a delta of 0 is still a call naming nothing"; round 9
+  //  flagged it as contradicting the ruling and the maintainer confirmed the
+  //  ruling (M-17).  A zero call touches no state, so there is no handle for it
+  //  to be invalid against, and the handle comes back unchanged.
+  out = REALM_NO_BARRIER;
+  EXPECT_EQ(realm_barrier_alter_arrival_count(runtime, b0, 0, &out), REALM_SUCCESS);
+  EXPECT_EQ(out.id, b0.id);
 }
 
 TEST_F(CBarrierTest, AlterArrivalCountRaiseAndLower)
