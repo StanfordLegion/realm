@@ -70,6 +70,41 @@ generation it is O(N) latency whether they are barrier messages, event-layer
 messages, or anything else. Moving a fan-in from one subsystem to another does
 not satisfy P1; it hides the violation from a barrier-only count.
 
+**MEASURED, 2026-12-26** (`amsg` in the barrier regression test; messages
+handled AT THE OWNER per generation, radix 2, each figure against a control
+with identical harness traffic):
+
+| | N=4 | N=8 | N=16 |
+|---|---|---|---|
+| barrier layer, driver paces each generation | 2.00 | 2.00 | 2.00 |
+| barrier layer, arrivals FREE-RUNNING | **3.00** | **7.00** | **15.00** |
+| event layer, every arrival deferred on an OWNER-hosted event | +3 | +7 | +15 |
+| event layer, deferred on a NEIGHBOUR's event | +1 | +1 | +1 |
+
+Two separate gaps, both open:
+
+  - **A precondition hosted AT THE OWNER costs the owner N-1 event-layer
+    subscribes per generation** (R9-11). Barrier aggregation stays intact -
+    the barrier layer is flat at the radix - so this is purely the event
+    layer, and it is exactly the case R5-10(c)'s relocation used to forward.
+    Retiring that forward moved the fan-in between layers rather than
+    removing it. A precondition on a NEIGHBOUR costs nothing.
+  - **A PRODUCER THAT DOES NOT PACE ITSELF DEFEATS AGGREGATION ENTIRELY.**
+    With one unpaced task per process arriving every generation and nobody
+    waiting, the owner takes N-1 reports per generation and FLUSHES EVERY
+    GENERATION: 450 arrivals producing 450 direct reports at 16 ranks, with
+    no aggregation at all. This is not warm-up - a few unaggregated
+    generations would average about 3.3 over 30, not 15.00 exactly.
+
+The second is the larger one, and it was invisible until the measurement's own
+harness was removed: every probe in the suite paces generation by generation,
+because the driver waits for each generation to trigger before issuing the
+next. Nothing in this contract requires a producer to wait, the per-process
+arrival counts never change, and P2 therefore owes this pattern the fast path.
+The working hypothesis is that with many generations in flight at once the
+gathering evidence for one generation is contaminated by arrivals for later
+ones, so the plan never settles - but that is a hypothesis, not a diagnosis.
+
 **P2. THE PATTERN IS DEFINED PURELY BY WHICH ARRIVALS OCCUR IN WHICH
 PROCESSES, AND BY NOTHING ELSE.** (Q8-05.) Not the handle an arrival was made
 on, not whether it was deferred, not which process hosted the precondition,
