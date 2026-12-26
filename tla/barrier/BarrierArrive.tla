@@ -1540,36 +1540,33 @@ NodeCeilingSound ==
 \*  cannot catch the C++ bug; what it does is forbid any future scenario from
 \*  modelling a state the implementation can no longer produce.  Said plainly
 \*  because an invariant over a constant is weaker than it looks.
+\* THESE THREE ARE ASSUMPTIONS ABOUT THE SCENARIO, NOT INVARIANTS ABOUT THE
+\*  BEHAVIOUR, so they are ASSUMEs and TLC checks them once at startup.
+\*
+\*  All three are predicates over CONSTANTS - 'Plans' and 'RelocNodes' - so
+\*  they cannot change as a run proceeds and are either true for the whole run
+\*  or false before it starts.  Listing them under INVARIANTS made TLC evaluate
+\*  them against EVERY state, which is pure waste: each one walks Epochs x Nodes
+\*  or Nodes x Gens per state, and adding two of them to 35 configs pushed the
+\*  battery past its wall clock.  (OwnerNeverExcluded had been paying that cost
+\*  since it was written.)  An ASSUME says the same thing, once.
+\*
+\*  What they say: no scenario may model an excluded node or a relocating one.
+\*  RULINGS.md N2 made an expected count above UINT32_MAX illegal, so exclusion
+\*  cannot occur and the machinery is deleted; R5-10(c)'s forward to the owner
+\*  was removed in round 8, so no plan-path arrival is credited to anyone but
+\*  its issuer.  A scenario that opts into either is modelling code that is not
+\*  there, and TLC will refuse it before exploring a single state.
+\*  Written as a definition followed by a bare ASSUME of the name, rather than
+\*  the TLA+2 'ASSUME Name == ...' form: the plain form parses everywhere, and a
+\*  parse error here would fail every config in the battery at once.
 OwnerNeverExcluded == \A e \in Epochs : OvQOf(e, Owner) = 0
-\*  ... and since N2 (M-04) there are no excluded nodes AT ALL, so this is now
-\*  implied by NoNodeExcluded below and is kept only for the configs that name
-\*  it.  A scenario that still supplies an 'ovq' is modelling a program the
-\*  contract forbids, which is what NoNodeExcluded says.
+NoNodeExcluded     == \A e \in Epochs : \A n \in Nodes : OvQOf(e, n) = 0
+NoRelocation       == RelocNodes = {}
 
-\* RULINGS.md N2: an expected count above UINT32_MAX is illegal, so no node can
-\*  ever need a quota that does not fit and exclusion cannot happen.  The
-\*  mechanism is deleted from the implementation; this forbids a scenario from
-\*  reintroducing it to the model, which would otherwise exercise code paths
-\*  that no longer exist.
-NoNodeExcluded == \A e \in Epochs : \A n \in Nodes : OvQOf(e, n) = 0
-
-\* RELOCATION IS RETIRED ON THE PLAN PATH, and this says so in the model.
-\*  R5-10(c) forwarded a deferred arrival to the owner when its precondition
-\*  lived there; that forward was removed in round 8 after measurement, so no
-\*  plan-path arrival is credited to anyone but the node that issued it.
-\*  'relocTotal' and 'ArriveRelocated' therefore model a path the implementation
-\*  no longer has, and every scenario sets RelocNodes = {} - which is what this
-\*  invariant pins.
-\*
-\*  It is the model's counterpart of in-tree 'relocswitch', which builds the
-\*  scenario that WOULD relocate if a forward came back and asserts nothing
-\*  reaches 'reloc_total'.  Both exist so the day a forward to the owner is
-\*  reintroduced, the quota tests and the D7 pool bound are re-examined rather
-\*  than a hang being rediscovered by review for a third time.
-\*
-\*  ('reloc_total' still exists in barrier_impl.cc, credited by the LEGACY
-\*   forward, which this module does not model at all.)
-NoRelocation == \A n \in Nodes : \A g \in Gens : relocTotal[n][g] = 0
+ASSUME OwnerNeverExcluded
+ASSUME NoNodeExcluded
+ASSUME NoRelocation
 
 \* Retained state is bounded: at most one parked plan per node.
 BoundedRetention == \A n \in Nodes : deferEpoch[n] \in 0..NumPlans
