@@ -2941,7 +2941,21 @@ static void run_hist(void)
 static void run_cycleN(void)
 {
   const int N = num_ranks();
-  const int G = (opt_gens > 0) ? opt_gens : 48;
+  // 200, not 48.  THE GUARD BELOW IS A RATE, AND A RATE NEEDS SAMPLES.
+  //  Round 9 measured this probe at 0.29-0.83 across 60 runs on a single node
+  //  with shared-memory ranks, against 0.42-0.54 stable across three runs on
+  //  eight nodes over InfiniBand - so on a busy machine the environment noise
+  //  (a factor of about 2.8) was WIDER than the regression the guard has to
+  //  catch (0.50 -> 1.00 at R=4, a factor of 2), and 23 of those 60 runs failed
+  //  on unmodified code.  A guard that fires on correct code is worse than no
+  //  guard: it trains whoever sees it to raise the constant.
+  //
+  //  The window is what fixes that, not the constant.  A 48-generation run
+  //  measures over 24 generations; 200 measures over 100, which cuts the
+  //  standard error by about half, and costs only runtime.  If it is still
+  //  noisy where you are, raise '-gens' further rather than the guard - the
+  //  printed window size says how many generations backed the number.
+  const int G = (opt_gens > 0) ? opt_gens : 200;
   const int R = (variant > 0) ? variant : 1; // run length, '-variant R'
   const int from = 1, to = 2;
   // BASE ARRIVAL COUNT, '-lead B'.  This is the knob that separates the two
@@ -3014,8 +3028,9 @@ static void run_cycleN(void)
   const double reb_gen = (double)(e.rebuilds - rebuilds_warm) / (double)measured_gens;
   const double dec_gen = (double)(e.declined - declined_warm) / (double)measured_gens;
   printf("cycleN: N=%d gens=%d runlen=%d base=%d silent=%s flush/gen=%.2f"
-         " (relearn baseline 1/R=%.2f) over gens %d-%d\n",
-         N, G, R, base, (base == 1) ? "yes" : "no", per_gen, 1.0 / (double)R, warm, G);
+         " (relearn baseline 1/R=%.2f) over gens %d-%d (%d-generation window)\n",
+         N, G, R, base, (base == 1) ? "yes" : "no", per_gen, 1.0 / (double)R, warm, G,
+         measured_gens);
   printf("cycleN: runlen=%d base=%d rebuilds/gen=%.2f declined/gen=%.2f\n", R, base,
          reb_gen, dec_gen);
   printf("cycleN: MEASURED - compare against the baseline above; a rate at or"

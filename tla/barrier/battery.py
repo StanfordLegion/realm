@@ -37,6 +37,8 @@
 #                     false result once)
 #
 # Usage:  python3 battery.py [arrival|gate|alter|notify|valve|liveness|all]
+#         'liveness' also runs the SCENARIOS list - unmutated runs whose
+#         expected outcome is stated, including the ones that MUST be violated.
 # Needs:  java on PATH or at JAVA below; tools/tla2tools.jar (see README.md).
 # Time:   ~15-30 min for 'all', of which the liveness suite is ~2 min.  Rows that catch stop at the violation and are
 #         fast; NOT-CAUGHT rows and negative controls explore the whole state
@@ -514,6 +516,43 @@ SUITES = {
 # NO SYMMETRY in any of these configs - symmetry reduction is unsound for
 #  temporal properties.  The configs say so; this is the note for whoever adds
 #  the next one.
+# SCENARIOS THAT EXPECT A PARTICULAR OUTCOME ON THE UNMUTATED SPEC.
+#
+#  A mutation row asks "does breaking X get caught".  Some claims are not of
+#  that shape: they are about what the SHIPPED spec does on a given scenario,
+#  and two of them matter enough to check every run.
+#
+#    "clean"            the scenario must explore out with no violation
+#    "<InvariantName>"  that invariant must be VIOLATED, and its counterexample
+#                       is the point - it proves the interesting state is
+#                       REACHED.  A safety property is satisfied just as well by
+#                       a run that never gets there, which is exactly how the
+#                       P5 proof came to be vacuous for a whole round: nothing
+#                       in the transition relation consulted the definition the
+#                       invariant was written against, so the altered node never
+#                       once re-entered the tree and the property held anyway.
+#
+#  (name, specfile, cfg, module, expect)
+SCENARIOS = [
+    # Round 8's response claimed MCDip was imported and it never was; round 9
+    #  found the files absent (T9-03).  It is the only scenario covering the
+    #  RELAXED rule-9 guard - round 7 ruled that issue order across generations
+    #  is free, so one node may lower G+1 before another raises G - and nothing
+    #  in-tree exercises that.  Imported from the round-9 review artifacts.
+    ("cross-generation dip: issue order across generations is free",
+     "BarrierArrive.tla", "Dip.cfg", "MCDip", "clean"),
+    # ... and the proof that the row above is not vacuous.  Without this, a
+    #  spec that never reached the dip would pass it in silence.
+    ("cross-generation dip is actually REACHED (must be violated)",
+     "BarrierArrive.tla", "DipReach.cfg", "MCDip", "DipNotReached"),
+    # The ILLEGAL program the relaxed guard also admits: node 2 lowers G+1 and
+    #  node 1 spends its arrival without ever raising, so the generation
+    #  triggers on a count of zero.  RULINGS.md N1 forbids it, and plain
+    #  TriggerCountPositive must say so.
+    ("a generation driven to zero by the relaxed guard (must be violated)",
+     "BarrierArrive.tla", "DipNoRaise.cfg", "MCDip", "TriggerCountPositive"),
+]
+
 LIVENESS = [
     ("arrival progress under alteration", "BarrierArrive.tla", "AlterLive.cfg",
      "MCAlter"),
@@ -726,6 +765,30 @@ def run_liveness(name, specfile, cfg, module):
     return ("XX", v)
 
 
+def run_scenario(name, specfile, cfg, module, expect):
+    """Run the UNMUTATED spec and check it gives the stated outcome.  'clean'
+    means no violation; anything else names an invariant that MUST be violated,
+    whose counterexample is the proof the scenario reaches what it claims."""
+    spec = open(os.path.join(HERE, specfile)).read()
+    v, catcher = run_tlc(specfile, spec, cfg, module, CTRL_TIMEOUT)
+    if catcher == ERRORED:
+        return ("XX", v)
+    if expect == "clean":
+        if v == "not caught":
+            return ("OK", "clean")
+        return ("XX", v + " - expected a clean run")
+    # a REQUIRED violation, by the named invariant and no other
+    if catcher == expect:
+        return ("OK", "violated %s, as it must" % expect)
+    if v == "not caught":
+        return ("XX", "NOT violated - %s held, so the scenario never reached "
+                      "what it claims to reach and anything checked on it is "
+                      "vacuous" % expect)
+    if v.startswith("bounded"):
+        return ("XX", v + " - a required violation needs a COMPLETE run")
+    return ("XX", "violated the WRONG property (%s, wanted %s)" % (catcher, expect))
+
+
 def check_patterns_match():
     """FAIL FAST on a mutation pattern that no longer matches its spec.  Every
     row is already checked when it runs, but a row late in the battery reports
@@ -828,6 +891,16 @@ def main():
             print("  %-8s %-13s %-40s %s" % (tag, module, verdict, name),
                   flush=True)
     if do_live:
+        # Run BEFORE liveness, because a scenario that does not reach what it
+        #  claims makes everything checked on it vacuous, and that is the more
+        #  useful thing to learn first.
+        print("== scenarios (no mutation: what the shipped spec does) ==")
+        for name, specfile, cfg, module, expect in SCENARIOS:
+            tag, verdict = run_scenario(name, specfile, cfg, module, expect)
+            if tag != "OK":
+                failures += 1
+            print("  %-8s %-13s %-40s %s" % (tag, module, verdict, name),
+                  flush=True)
         print("== liveness (no mutation: the canonical specs) ==")
         for name, specfile, cfg, module in LIVENESS:
             tag, verdict = run_liveness(name, specfile, cfg, module)
