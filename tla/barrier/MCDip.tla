@@ -13,8 +13,6 @@
 \* See the License for the specific language governing permissions and
 \* limitations under the License.
 
--------------------------- MODULE MCReadmitAlter --------------------------
-
 -------------------------------- MODULE MCDip --------------------------------
 (***************************************************************************)
 (* PR 467 review, round 8 (F5).  THE CROSS-GENERATION DIP.                 *)
