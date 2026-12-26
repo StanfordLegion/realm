@@ -2687,14 +2687,24 @@ static void run_zerohang(void)
 // ever needed.  A guard nothing exercises is a guard nobody will notice
 // breaking, which is the whole lesson of this round.
 //
-// THE CASE THE VALVE EXISTS FOR.  A LEAF raises naming a LATER generation.  Its
-// floor therefore runs until that generation triggers, so for every generation
-// in between its arrivals carry a timestamp and bypass the tree - while the
-// plan, built from evidence in which the leaf was still counted, gives it a
-// quota.  Its parent relay sits below its subtree quota waiting on rule 1's
-// child-wait for a report that cannot come.  Nothing in the tree can notice:
-// the relay is under quota, every other node is at quota, and the leaf speaks
-// to nobody but the owner.
+// THE CASE THE VALVE EXISTS FOR.  A LEAF raises naming a LATER generation, and
+// the bypassing window is FROM that generation ON, not before it: the floor
+// gates arrivals at or above the generation it names.  So from 'far_gen'
+// onwards the leaf's arrivals carry a timestamp and bypass the tree, while the
+// plan - built from earlier evidence in which the leaf was counted normally -
+// still gives it a quota.  Its parent relay sits below its subtree quota
+// waiting on rule 1's child-wait for a report that cannot come.  Nothing in the
+// tree can notice: the relay is under quota, every other node is at quota, and
+// the leaf speaks to nobody but the owner.
+//
+// THE LEAF ARRIVES TWICE FROM 'far_gen' ON, AND THAT IS WHAT MAKES THIS LEGAL.
+// A raise is PERSISTENT (RULINGS.md A1): +1 naming generation 6 raises the
+// count for generation 6 AND every generation after it.  The first version of
+// this probe gave the leaf one extra arrival at generation 6 only, so from
+// generation 7 the barrier expected N+1 and got N - an illegal program that
+// stalled on correct code.  Both arms failed, one generation apart, which is
+// the signature of a broken probe rather than a finding; it is the same
+// mistake round 9 found in 'ovdec', made again here.
 //
 // The valve notices from state the owner already holds - a bypassed arrival
 // takes a share of expected() the tree never sees, so once those exceed the
@@ -2731,7 +2741,14 @@ static void run_valveleaf(void)
 
   for(int g = 2; g <= G; g++) {
     for(int r = 0; r < N; r++) {
-      arrive_on(r, at_gen(b, g), 1);
+      // the raise is persistent, so from the generation it names the leaf owes
+      //  two arrivals EVERY generation - one of them already issued above for
+      //  'far_gen' itself, on the handle the raise returned.
+      int cnt = 1;
+      if((r == leaf) && (g > far_gen)) {
+        cnt = 2;
+      }
+      arrive_on(r, at_gen(b, g), cnt);
     }
     if(!watch(at_gen(b, g), "valveleaf", 60)) {
       printf("valveleaf: FAIL - stalled at generation %d with rank %d's raise for"
