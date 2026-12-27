@@ -316,8 +316,8 @@ namespace Realm {
         SUBGRAPH_FATAL(me, "task " << i << " runs on " << p << ", a processor of kind "
                                    << p.kind()
                                    << " that has no compiled-subgraph hooks; only "
-                                      "the local CPU and CUDA GPU processors do "
-                                      "(not utility, I/O, OpenMP, Python, HIP or "
+                                      "the local CPU and GPU processors do "
+                                      "(not utility, I/O, OpenMP, Python or "
                                       "NUMA-emulated processors)");
       procs_seen.push_back(p);
       proc_impls[p] = impl;

@@ -16,9 +16,13 @@
  */
 
 #include "stencil_subgraph.h"
+#ifdef REALM_USE_CUDA
 #include "realm/cuda/cuda_module.h"
-
 #include <cuda_runtime.h>
+#else
+#include "realm/hip/hip_module.h"
+#include <hip/hip_runtime.h>
+#endif
 #include <cstdio>
 #include <cstdlib>
 
@@ -27,13 +31,39 @@ using namespace Realm;
 constexpr int64_t TX = 16;
 constexpr int64_t TY = 16;
 
+#ifdef REALM_USE_CUDA
+typedef cudaStream_t GpuStream;
+#else
+typedef hipStream_t GpuStream;
+#endif
+
+// The task's stream, for a task that puts all its work there.
+static GpuStream task_stream()
+{
+#ifdef REALM_USE_CUDA
+  Cuda::set_task_ctxsync_required(false);
+  return Cuda::get_task_cuda_stream();
+#else
+  Hip::set_task_ctxsync_required(false);
+  return Hip::get_task_hip_stream();
+#endif
+}
+
 static void check_launch(const char *what)
 {
+#ifdef REALM_USE_CUDA
   cudaError_t err = cudaPeekAtLastError();
   if(err != cudaSuccess) {
     fprintf(stderr, "%s: kernel launch failed: %s\n", what, cudaGetErrorString(err));
     abort();
   }
+#else
+  hipError_t err = hipPeekAtLastError();
+  if(err != hipSuccess) {
+    fprintf(stderr, "%s: kernel launch failed: %s\n", what, hipGetErrorString(err));
+    abort();
+  }
+#endif
 }
 
 __global__ void stencil_kernel(AffineAccessor<float, 2> input,
@@ -73,8 +103,7 @@ void stencil_task_gpu(const void *_args, size_t arglen, const void *userdata,
   Rect<2> bounds = args->local_space.bounds;
   int64_t blkx = (bounds.hi[0] - bounds.lo[0] + TX) / TX;
   int64_t blky = (bounds.hi[1] - bounds.lo[1] + TY) / TY;
-  Cuda::set_task_ctxsync_required(false);
-  cudaStream_t stream = Cuda::get_task_cuda_stream();
+  GpuStream stream = task_stream();
   stencil_kernel<<<dim3(blkx, blky, 1), dim3(TX, TY, 1), 0, stream>>>(
       input, output, args->hx, args->hy, bounds);
   check_launch("stencil");
@@ -89,8 +118,7 @@ void increment_task_gpu(const void *_args, size_t arglen, const void *userdata,
   Rect<2> bounds = args->local_space.bounds;
   int64_t blkx = (bounds.hi[0] - bounds.lo[0] + TX) / TX;
   int64_t blky = (bounds.hi[1] - bounds.lo[1] + TY) / TY;
-  Cuda::set_task_ctxsync_required(false);
-  cudaStream_t stream = Cuda::get_task_cuda_stream();
+  GpuStream stream = task_stream();
   increment_kernel<<<dim3(blkx, blky, 1), dim3(TX, TY, 1), 0, stream>>>(output, input,
                                                                         bounds);
   check_launch("increment");

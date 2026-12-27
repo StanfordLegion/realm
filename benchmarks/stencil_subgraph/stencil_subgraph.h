@@ -37,7 +37,7 @@ struct IncrementArgs {
   Realm::IndexSpace<2> local_space = Realm::IndexSpace<2>();
 };
 
-#ifdef REALM_USE_CUDA
+#if defined(REALM_USE_CUDA) || defined(REALM_USE_HIP)
 void stencil_task_gpu(const void *_args, size_t arglen, const void *userdata,
                       size_t userlen, Realm::Processor p);
 void increment_task_gpu(const void *_args, size_t arglen, const void *userdata,

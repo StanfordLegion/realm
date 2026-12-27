@@ -603,7 +603,7 @@ int main(int argc, char **argv)
   Processor::register_task_by_kind(Processor::LOC_PROC, false /*!global*/, INCREMENT_TASK,
                                    CodeDescriptor(increment_task), ProfilingRequestSet())
       .external_wait();
-#ifdef REALM_USE_CUDA
+#if defined(REALM_USE_CUDA) || defined(REALM_USE_HIP)
   {
     // the GPU variants put all their work on the task's stream
     CodeDescriptor stencil_gpu(stencil_task_gpu);

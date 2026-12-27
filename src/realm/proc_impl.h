@@ -178,8 +178,8 @@ namespace Realm {
 
     // ---- compiled subgraph tasks (subgraph/subgraph_impl.h) ----
     // The base implementation describes a processor that runs task functions
-    // synchronously and does not run subgraph tasks at all; CPUs and CUDA
-    // GPUs override what applies to them.
+    // synchronously and does not run subgraph tasks at all; CPUs and GPUs
+    // (CUDA and HIP) override what applies to them.
     enum SubgraphTaskFlags
     {
       SUBGRAPH_TASK_REGISTERED = 1,

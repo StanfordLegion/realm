@@ -125,8 +125,8 @@ namespace Realm {
 
     struct TaskDesc {
       TaskDesc(); // initializes all fields
-      // currently: proc must be a CPU (LOC_PROC) or CUDA GPU (TOC_PROC) of
-      //  the creating node with task_id registered on it, and priority must
+      // currently: proc must be a CPU (LOC_PROC) or CUDA/HIP GPU (TOC_PROC)
+      //  of the creating node with task_id registered on it, and priority must
       //  be 0. GPU tasks complete when the work they launched completes; a
       //  task registered with DeferredEffectsProperty (or a stream-aware
       //  prototype) lets GPU tasks after it on the same GPU start as soon as

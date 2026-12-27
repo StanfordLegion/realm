@@ -57,8 +57,12 @@
 #include <map>
 #include <cstdint>
 #include <climits>
-#ifdef SUBGRAPH_TESTS_CUDA
+#ifdef SUBGRAPH_TESTS_GPU
+#ifdef REALM_USE_CUDA
 #include "realm/cuda/cuda_module.h"
+#else
+#include "realm/hip/hip_module.h"
+#endif
 #endif
 #include <cstdio>
 #include <cstdlib>
@@ -3378,13 +3382,29 @@ static void prof_response_task(const void *args, size_t arglen, const void *user
 
 ////////////////////////////////////////////////////////////////////////
 //
-// GPU tasks. Built only with CUDA; the tests skip themselves when the run
+// GPU tasks. Built only with CUDA or HIP; the tests skip themselves when the run
 // has no GPU. Kernels write to a zero-copy buffer the host can read; they
 // wait a while first so that the tests can tell host-side progress from
 // device-side completion.
 //
 
-#ifdef SUBGRAPH_TESTS_CUDA
+#ifdef SUBGRAPH_TESTS_GPU
+
+#ifdef REALM_USE_CUDA
+typedef CUstream_st GpuStream;
+static GpuStream *get_task_gpu_stream() { return Cuda::get_task_cuda_stream(); }
+static void set_task_gpu_ctxsync_required(bool required)
+{
+  Cuda::set_task_ctxsync_required(required);
+}
+#else
+typedef unifiedHipStream_t GpuStream;
+static GpuStream *get_task_gpu_stream() { return Hip::get_task_hip_stream(); }
+static void set_task_gpu_ctxsync_required(bool required)
+{
+  Hip::set_task_ctxsync_required(required);
+}
+#endif
 
 extern "C" void subgraph_gpu_spin_add(void *stream, int *dst, const int *src, int add,
                                       long long spin_ns);
@@ -3463,11 +3483,11 @@ static void gpu_spin_task(const void *args, size_t arglen, const void *userdata,
   const GpuSpinArgs *a = static_cast<const GpuSpinArgs *>(args);
   if(a->stamp)
     *a->stamp = Clock::current_time();
-  subgraph_gpu_spin_add(Cuda::get_task_cuda_stream(), a->dst, a->src, a->add, a->spin_ns);
+  subgraph_gpu_spin_add(get_task_gpu_stream(), a->dst, a->src, a->add, a->spin_ns);
 }
 
 static void gpu_spin_stream_task(const void *args, size_t arglen, const void *userdata,
-                                 size_t userlen, Processor p, CUstream_st *stream)
+                                 size_t userlen, Processor p, GpuStream *stream)
 {
   const GpuSpinArgs *a = static_cast<const GpuSpinArgs *>(args);
   if(a->stamp)
@@ -3586,14 +3606,23 @@ public:
     // once to warm up (module loading, streams), then the measured run
     completed = wait_with_timeout(sg.instantiate(nullptr, 0, ProfilingRequestSet()),
                                   config.hang_timeout);
-    if(!completed)
-      return;
-    for(int i = 0; i < N; i++)
-      buf.ptr[i] = 0;
-    t0 = Clock::current_time();
-    completed = wait_with_timeout(sg.instantiate(nullptr, 0, ProfilingRequestSet()),
-                                  config.hang_timeout);
-    t1 = Clock::current_time();
+    // Whether the host gets ahead also depends on the OS: a thread woken to
+    // poll for the kernel's completion may take the GPU processor's core until
+    // the kernel is done. One run in which the host did get ahead shows that
+    // it can; the values must be right in every run.
+    const int max_runs = expect_ahead ? 5 : 1;
+    for(runs = 0; completed && values_ok && (runs < max_runs); runs++) {
+      if((runs > 0) && ran_ahead())
+        break;
+      for(int i = 0; i < N; i++)
+        buf.ptr[i] = 0;
+      t0 = Clock::current_time();
+      completed = wait_with_timeout(sg.instantiate(nullptr, 0, ProfilingRequestSet()),
+                                    config.hang_timeout);
+      t1 = Clock::current_time();
+      for(int i = 0; completed && (i < N); i++)
+        values_ok = values_ok && (buf.ptr[i] == i + 1);
+    }
   }
 
   bool check() override
@@ -3603,20 +3632,18 @@ public:
     const double total_spin = N * spin_ns * 1e-9;
     const double bodies = stamps[N - 1] - stamps[0];
     const double finish = t1 - t0;
-    bool values_ok = true;
-    for(int i = 0; i < N; i++)
-      values_ok = values_ok && (buf.ptr[i] == i + 1);
     // the finish event waited for the device
     bool finish_ok = finish >= 0.5 * total_spin;
     // deferred: the host enqueued everything while the first kernel waited;
     // otherwise each task waited for the previous kernel
-    bool ahead_ok = expect_ahead ? (bodies < 0.5 * total_spin)
-                                 : (bodies >= 0.5 * (N - 1) * spin_ns * 1e-9);
+    bool ahead_ok =
+        expect_ahead ? ran_ahead() : (bodies >= 0.5 * (N - 1) * spin_ns * 1e-9);
     bool ok = values_ok && finish_ok && ahead_ok;
     std::ostringstream os;
     os << name() << ": last value " << buf.ptr[N - 1] << " (want " << N
        << "), task functions spread over " << bodies * 1e3 << " ms, finished after "
-       << finish * 1e3 << " ms (" << N << " kernels of " << spin_ns / 1000 << " us)";
+       << finish * 1e3 << " ms (" << N << " kernels of " << spin_ns / 1000 << " us), run "
+       << runs;
     if(ok)
       report(os.str());
     else
@@ -3634,6 +3661,12 @@ public:
   bool hung() const override { return !completed; }
 
 private:
+  // all the task functions ran in much less time than their kernels take
+  bool ran_ahead() const
+  {
+    return (stamps[N - 1] - stamps[0]) < (0.5 * N * spin_ns * 1e-9);
+  }
+
   static constexpr int N = 12;
   static constexpr long long spin_ns = 200000;
   std::string test_name;
@@ -3644,6 +3677,8 @@ private:
   std::vector<double> stamps;
   Subgraph sg;
   double t0 = 0, t1 = 0;
+  int runs = 0;
+  bool values_ok = true;
   bool completed = false;
 };
 
@@ -4098,8 +4133,8 @@ static void gpu_fb_write_task(const void *args, size_t arglen, const void *userd
 {
   const FbWriteArgs *a = static_cast<const FbWriteArgs *>(args);
   AffineAccessor<int, 1> acc(a->inst, FID_DATA);
-  subgraph_gpu_spin_add(Cuda::get_task_cuda_stream(), acc.ptr(Point<1>(0)), nullptr,
-                        a->value, a->spin_ns);
+  subgraph_gpu_spin_add(get_task_gpu_stream(), acc.ptr(Point<1>(0)), nullptr, a->value,
+                        a->spin_ns);
 }
 
 class GpuTaskThenCopyTest : public SubgraphTest {
@@ -4242,8 +4277,8 @@ static void gpu_ctxsync_task(const void *args, size_t arglen, const void *userda
                              size_t userlen, Processor p)
 {
   const GpuSpinArgs *a = static_cast<const GpuSpinArgs *>(args);
-  Cuda::set_task_ctxsync_required(true);
-  subgraph_gpu_spin_add(Cuda::get_task_cuda_stream(), a->dst, a->src, a->add, a->spin_ns);
+  set_task_gpu_ctxsync_required(true);
+  subgraph_gpu_spin_add(get_task_gpu_stream(), a->dst, a->src, a->add, a->spin_ns);
 }
 
 static void death_deferred_task_requests_ctxsync_impl()
@@ -4263,7 +4298,7 @@ static void death_deferred_task_requests_ctxsync_impl()
   sg.instantiate(nullptr, 0, ProfilingRequestSet()).wait();
 }
 
-#endif // SUBGRAPH_TESTS_CUDA
+#endif // SUBGRAPH_TESTS_GPU
 
 ////////////////////////////////////////////////////////////////////////
 //
@@ -6430,10 +6465,10 @@ static void death_instantiate_after_destroy_requested()
 
 static void death_deferred_task_requests_ctxsync()
 {
-#ifdef SUBGRAPH_TESTS_CUDA
+#ifdef SUBGRAPH_TESTS_GPU
   death_deferred_task_requests_ctxsync_impl();
 #else
-  printf("DEATH-TEST-SKIPPED (built without CUDA)\n");
+  printf("DEATH-TEST-SKIPPED (built without CUDA or HIP)\n");
 #endif
 }
 
@@ -6461,7 +6496,7 @@ static const DeathScenario death_scenarios[] = {
     {"one_shot_twice", death_one_shot_twice},
     {"instantiate_after_destroy", death_instantiate_after_destroy},
     {"instantiate_after_destroy_requested", death_instantiate_after_destroy_requested},
-    // GPU only; prints DEATH-TEST-SKIPPED without CUDA or a GPU
+    // GPU only; prints DEATH-TEST-SKIPPED without CUDA/HIP or a GPU
     {"deferred_task_requests_ctxsync", death_deferred_task_requests_ctxsync},
     // multi-rank only; prints DEATH-TEST-SKIPPED in a single-rank run
     {"remote_task_compiled", death_remote_task_compiled},
@@ -6784,7 +6819,7 @@ static void register_common_tasks()
   rt.register_task(remote_prof_response_task_id, remote_prof_response_task);
   rt.register_task(remote_full_driver_task_id, remote_full_driver_task);
   rt.register_task(status_response_task_id, status_response_task);
-#ifdef SUBGRAPH_TESTS_CUDA
+#ifdef SUBGRAPH_TESTS_GPU
   host_add_task_id = task_id_counter++;
   gpu_prof_response_task_id = task_id_counter++;
   rt.register_task(host_add_task_id, host_add_task);
@@ -6873,7 +6908,7 @@ static std::vector<std::unique_ptr<SubgraphTest>> make_tests()
   tests.emplace_back(new PoisonKindsTest());
   tests.emplace_back(new RemoteFullInstantiateTest());
   tests.emplace_back(new RemoteCopyRemoteEndpointsTest());
-#ifdef SUBGRAPH_TESTS_CUDA
+#ifdef SUBGRAPH_TESTS_GPU
   tests.emplace_back(new GpuChainTest("Gpu.DeferredChain", &gpu_deferred_task_id, true));
   tests.emplace_back(new GpuChainTest("Gpu.StreamAwareChain", &gpu_stream_task_id, true));
   tests.emplace_back(new GpuChainTest("Gpu.PlainChain", &gpu_plain_task_id, false));

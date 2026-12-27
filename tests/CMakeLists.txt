@@ -433,22 +433,29 @@ set(subgraphs_compiled_ARGS -ll:cpu 2)
 add_integration_test(subgraphs_compiled "${REALM_TEST_DIR}/subgraphs_compiled.cc")
 set(subgraph_unit_tests_ARGS -ll:cpu 4)
 add_integration_test(subgraph_unit_tests "${REALM_TEST_DIR}/subgraph_unit_tests.cc")
-if(REALM_ENABLE_CUDA)
+if(TEST_USE_GPU)
   # GPU tasks in subgraphs: the same binary with kernels, run with a GPU
+  if(REALM_USE_HIP)
+    set_source_files_properties(
+      "${REALM_TEST_DIR}/subgraph_unit_tests_gpu.cu" PROPERTIES LANGUAGE HIP
+    )
+  endif()
   target_sources(subgraph_unit_tests PRIVATE "${REALM_TEST_DIR}/subgraph_unit_tests_gpu.cu")
-  target_compile_definitions(subgraph_unit_tests PRIVATE SUBGRAPH_TESTS_CUDA=1)
+  target_compile_definitions(subgraph_unit_tests PRIVATE SUBGRAPH_TESTS_GPU=1)
   target_link_libraries(subgraph_unit_tests ${TEST_GPU_LIBS})
   add_test(NAME subgraph_unit_tests_gpu
            COMMAND $<TARGET_FILE:subgraph_unit_tests> -ll:cpu 4 -ll:gpu 1 -ll:zsize 32)
   set_tests_properties(subgraph_unit_tests_gpu PROPERTIES RESOURCE_LOCK gpu TIMEOUT 600)
-  add_test(NAME subgraph_unit_tests_gpu_validation
-           COMMAND $<TARGET_FILE:subgraph_unit_tests> -ll:cpu 4 -ll:gpu 1 -ll:zsize 32
-                   -cuda:validation -only Gpu.)
-  # the run is vacuous when the hook could not be enabled (no libcupti.so on
-  # the library path): the runtime warns, and that warning fails the test
-  set_tests_properties(subgraph_unit_tests_gpu_validation
-                       PROPERTIES RESOURCE_LOCK gpu TIMEOUT 600
-                                  FAIL_REGULAR_EXPRESSION "libcupti.so could not be loaded")
+  if(REALM_USE_CUDA)
+    add_test(NAME subgraph_unit_tests_gpu_validation
+             COMMAND $<TARGET_FILE:subgraph_unit_tests> -ll:cpu 4 -ll:gpu 1 -ll:zsize 32
+                     -cuda:validation -only Gpu.)
+    # the run is vacuous when the hook could not be enabled (no libcupti.so on
+    # the library path): the runtime warns, and that warning fails the test
+    set_tests_properties(subgraph_unit_tests_gpu_validation
+                         PROPERTIES RESOURCE_LOCK gpu TIMEOUT 600
+                                    FAIL_REGULAR_EXPRESSION "libcupti.so could not be loaded")
+  endif()
   if(NOT WIN32)
     add_test(NAME subgraph_death_deferred_task_requests_ctxsync
              COMMAND sh -c "! $<TARGET_FILE:subgraph_unit_tests> -ll:cpu 4 -ll:gpu 1 -death deferred_task_requests_ctxsync")

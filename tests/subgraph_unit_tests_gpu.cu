@@ -19,22 +19,48 @@
 // writes a value, so that tests can tell whether the host ran ahead of the
 // device and whether dependents saw the device's writes.
 
+#include "realm/realm_config.h"
+
+#ifdef REALM_USE_CUDA
 #include <cuda_runtime.h>
+#else
+#include <hip/hip_runtime.h>
+#endif
 #include <cstdio>
 #include <cstdlib>
 
-__device__ static long long global_timer_ns()
+#if defined(REALM_USE_CUDA) || defined(__HIP_PLATFORM_NVIDIA__)
+__device__ static long long global_timer_ticks()
 {
   long long t;
   asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(t));
   return t;
 }
-
-// After spin_ns nanoseconds, *dst = (src ? *src : 0) + add.
-__global__ void spin_add_kernel(int *dst, const int *src, int add, long long spin_ns)
+static long long timer_ticks(long long ns) { return ns; }
+#else
+// the shader clock varies in frequency, the wall clock does not; its rate (in
+// kHz) is a property of the device
+__device__ static long long global_timer_ticks() { return wall_clock64(); }
+static long long timer_ticks(long long ns)
 {
-  const long long start = global_timer_ns();
-  while(global_timer_ns() - start < spin_ns)
+  int device = 0, rate_khz = 0;
+  if((hipGetDevice(&device) != hipSuccess) ||
+     (hipDeviceGetAttribute(&rate_khz, hipDeviceAttributeWallClockRate, device) !=
+      hipSuccess) ||
+     (rate_khz <= 0)) {
+    fprintf(stderr, "cannot query the device's wall clock rate\n");
+    abort();
+  }
+  return (ns * rate_khz) / 1000000;
+}
+#endif
+
+// After spin_ticks ticks of the timer, *dst = (src ? *src : 0) + add.
+__global__ void spin_add_kernel(int *dst, const int *src, int add,
+                                long long spin_ticks)
+{
+  const long long start = global_timer_ticks();
+  while(global_timer_ticks() - start < spin_ticks)
     ;
   const int v = src ? *src : 0;
   *dst = v + add;
@@ -43,10 +69,22 @@ __global__ void spin_add_kernel(int *dst, const int *src, int add, long long spi
 extern "C" void subgraph_gpu_spin_add(void *stream, int *dst, const int *src, int add,
                                       long long spin_ns)
 {
-  spin_add_kernel<<<1, 1, 0, static_cast<cudaStream_t>(stream)>>>(dst, src, add, spin_ns);
+  const long long spin_ticks = timer_ticks(spin_ns);
+#ifdef REALM_USE_CUDA
+  spin_add_kernel<<<1, 1, 0, static_cast<cudaStream_t>(stream)>>>(dst, src, add,
+                                                                  spin_ticks);
   cudaError_t err = cudaGetLastError();
   if(err != cudaSuccess) {
     fprintf(stderr, "kernel launch failed: %s\n", cudaGetErrorString(err));
     abort();
   }
+#else
+  spin_add_kernel<<<1, 1, 0, static_cast<hipStream_t>(stream)>>>(dst, src, add,
+                                                                 spin_ticks);
+  hipError_t err = hipGetLastError();
+  if(err != hipSuccess) {
+    fprintf(stderr, "kernel launch failed: %s\n", hipGetErrorString(err));
+    abort();
+  }
+#endif
 }
