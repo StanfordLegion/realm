@@ -1141,15 +1141,14 @@ static void big_r1(const void *data, size_t, const void *, size_t, Processor)
     //  handle that raise returned, or one descended from it - which is why the
     //  owner hands it over here.  All three used to go on the plain handle,
     //  so the probe was exercising a program the contract forbids.
-    for(int i = 0; i < 2; i++) {
-      a.b.arrive(INT_MAX); // this rank's own share
-    }
+    //  ONE INT_MAX of base share, not two: the base is UINT_MAX - INT_MAX now
+    //  (see run_bigcount), so this rank's share of it is INT_MAX and the owner
+    //  owes the single remaining arrival on the handle.
+    a.b.arrive(INT_MAX); // this rank's own share of the base
     a.h.arrive(INT_MAX); // the arrivals the raise added
     break;
-  case 1: // two: stays within UINT32_MAX
-    for(int i = 0; i < 2; i++) {
-      a.b.arrive(INT_MAX);
-    }
+  case 1: // the owner makes the raise's arrivals itself; this is base share
+    a.b.arrive(INT_MAX);
     break;
   case 2: // count above INT_MAX, then the rest
     a.b.arrive(0x80000001u);
@@ -1170,9 +1169,21 @@ static void run_bigcount(void)
 {
   const int v = variant;
   if((v == 0) || (v == 1)) {
-    // base UINT_MAX: the owner owes 1, rank 1 owes the rest.  The owner alters
-    //  +INT_MAX for gen 1 while holding its own arrival.
-    Barrier b = Barrier::create_barrier(UINT_MAX);
+    // THE BASE IS UINT_MAX - INT_MAX, NOT UINT_MAX, and RULINGS.md N2 is why.
+    //  These variants raise by +INT_MAX, and a base of UINT_MAX put the
+    //  expected count at UINT_MAX + INT_MAX = 6,442,450,942 - above the
+    //  UINT32_MAX ceiling N2 makes illegal under any ordering, because a plan
+    //  quota travels the wire as a 32-bit value.  CI caught it on four
+    //  platforms; this probe is skipped in a build without networks, which is
+    //  why the Eos suite did not.
+    //
+    //  Reduced rather than retired, because what it covers is still legal and
+    //  still worth covering: with this base the expected count is exactly
+    //  UINT32_MAX, which is above INT_MAX and so still exercises the
+    //  wider-than-int API and arrival paths, the +INT_MAX raise, the handle
+    //  discipline for the arrivals a raise adds, and (variant 1) the owner's
+    //  own bypass.  Only the illegal excess is gone.
+    Barrier b = Barrier::create_barrier(UINT_MAX - (unsigned)INT_MAX);
     Barrier h = b.alter_arrival_count(INT_MAX);
     BigArgs a{b, v, UserEvent(), h};
     cpu(1).spawn(BIG_R1, &a, sizeof(a)).wait();
@@ -1184,8 +1195,8 @@ static void run_bigcount(void)
     if(!watch(b, "bigcount", 20)) {
       exit(3);
     }
-    printf("bigcount: variant=%d gen 1 triggered (expected %lld)\n", v,
-           (long long)UINT_MAX + INT_MAX);
+    printf("bigcount: variant=%d gen 1 triggered (expected %llu, the N2 ceiling)\n", v,
+           (unsigned long long)(UINT_MAX - (unsigned)INT_MAX) + INT_MAX);
   } else if((v == 2) || (v == 3)) {
     Barrier b = Barrier::create_barrier(UINT_MAX);
     if(v == 2) {
