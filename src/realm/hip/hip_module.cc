@@ -18,6 +18,7 @@
 #include "realm/hip/hip_module.h"
 #include "realm/hip/hip_internal.h"
 #include "realm/hip/hip_access.h"
+#include "realm/subgraph/subgraph_impl.h"
 
 #include "realm/tasks.h"
 #include "realm/logging.h"
@@ -133,7 +134,7 @@ namespace Realm {
 
     void GPUStream::add_event(hipEvent_t event, GPUWorkFence *fence,
                               GPUCompletionNotification *notification,
-                              GPUWorkStart *start)
+                              GPUWorkStart *start, bool return_event)
     {
       bool add_to_worker = false;
       {
@@ -148,6 +149,7 @@ namespace Realm {
         e.fence = fence;
         e.start = start;
         e.notification = notification;
+        e.return_event = return_event;
 
         pending_events.push_back(e);
       }
@@ -223,14 +225,13 @@ namespace Realm {
         log_stream.debug() << "HIP event " << event << " triggered on stream " << stream
                            << " (GPU " << gpu << ")";
 
-        // give event back to GPU for reuse
-        gpu->event_pool.return_event(event);
-
         // this event has triggered, so figure out the fence/notification to trigger
         //  and also peek at the next event
+        const hipEvent_t completed = event;
         GPUWorkFence *fence = 0;
         GPUWorkStart *start = 0;
         GPUCompletionNotification *notification = 0;
+        bool return_event = true;
 
         {
           AutoLock<> al(mutex);
@@ -240,6 +241,7 @@ namespace Realm {
           fence = e.fence;
           start = e.start;
           notification = e.notification;
+          return_event = e.return_event;
           pending_events.pop_front();
 
           if(pending_events.empty()) {
@@ -248,6 +250,11 @@ namespace Realm {
           } else
             event = pending_events.front().event;
         }
+
+        // give the completed event back to the GPU for reuse, unless the
+        //  requester keeps it (`event` may already be the next one in line)
+        if(return_event)
+          gpu->event_pool.return_event(completed);
 
         if(start) {
           start->mark_gpu_work_start();
@@ -515,52 +522,71 @@ namespace Realm {
       shutdown_flag = false;
     }
 
+    bool ContextSynchronizer::request_sync_locked()
+    {
+      // if all the current threads are asleep or busy syncing, we
+      //  need to do something
+      if((sleeping_threads + syncing_threads) == total_threads) {
+        // is there a sleeping thread we can wake up to handle this?
+        if(sleeping_threads > 0) {
+          // just poke one of them
+          condvar.signal();
+        } else {
+          // can we start a new thread?  (if not, we'll just have to
+          //  be patient)
+          if(total_threads < max_threads) {
+            total_threads++;
+            syncing_threads++; // threads starts as if it's syncing
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    void ContextSynchronizer::start_worker_thread()
+    {
+      Realm::ThreadLaunchParameters tlp;
+
+      Thread *t = Realm::Thread::create_kernel_thread<ContextSynchronizer,
+                                                      &ContextSynchronizer::thread_main>(
+          this, tlp, *core_rsrv, 0);
+      // need the mutex to put this thread in the list
+      {
+        AutoLock<> al(mutex);
+        worker_threads.push_back(t);
+      }
+    }
+
     void ContextSynchronizer::add_fence(GPUWorkFence *fence)
     {
       bool start_new_thread = false;
       {
         AutoLock<> al(mutex);
-
         fences.push_back(fence);
-
-        // if all the current threads are asleep or busy syncing, we
-        //  need to do something
-        if((sleeping_threads + syncing_threads) == total_threads) {
-          // is there a sleeping thread we can wake up to handle this?
-          if(sleeping_threads > 0) {
-            // just poke one of them
-            condvar.signal();
-          } else {
-            // can we start a new thread?  (if not, we'll just have to
-            //  be patient)
-            if(total_threads < max_threads) {
-              total_threads++;
-              syncing_threads++; // threads starts as if it's syncing
-              start_new_thread = true;
-            }
-          }
-        }
+        start_new_thread = request_sync_locked();
       }
+      if(start_new_thread)
+        start_worker_thread();
+    }
 
-      if(start_new_thread) {
-        Realm::ThreadLaunchParameters tlp;
-
-        Thread *t =
-            Realm::Thread::create_kernel_thread<ContextSynchronizer,
-                                                &ContextSynchronizer::thread_main>(
-                this, tlp, *core_rsrv, 0);
-        // need the mutex to put this thread in the list
-        {
-          AutoLock<> al(mutex);
-          worker_threads.push_back(t);
-        }
+    void ContextSynchronizer::add_notification(GPUCompletionNotification *notification)
+    {
+      bool start_new_thread = false;
+      {
+        AutoLock<> al(mutex);
+        notifications.push_back(notification);
+        start_new_thread = request_sync_locked();
       }
+      if(start_new_thread)
+        start_worker_thread();
     }
 
     void ContextSynchronizer::thread_main()
     {
       while(true) {
         GPUWorkFence::FenceList my_fences;
+        std::vector<GPUCompletionNotification *> my_notifications;
 
         // attempt to get a non-empty list of fences to synchronize,
         //  sleeping when needed and paying attention to the shutdown
@@ -574,7 +600,7 @@ namespace Realm {
             if(shutdown_flag)
               return;
 
-            if(fences.empty()) {
+            if(fences.empty() && notifications.empty()) {
               // sleep until somebody tells us there's stuff to do
               sleeping_threads++;
               condvar.wait();
@@ -584,13 +610,14 @@ namespace Realm {
               //  was pushed ahead of it)
               syncing_threads++;
               my_fences.swap(fences);
+              my_notifications.swap(notifications);
               break;
             }
           }
         }
 
-        // shouldn't get here with an empty list
-        assert(!my_fences.empty());
+        // shouldn't get here with nothing to do
+        assert(!my_fences.empty() || !my_notifications.empty());
 
         log_stream.debug() << "starting ctx sync: ctx=" << device_id;
 
@@ -618,6 +645,8 @@ namespace Realm {
           GPUWorkFence *fence = my_fences.pop_front();
           fence->mark_finished(true /*successful*/);
         }
+        for(GPUCompletionNotification *n : my_notifications)
+          n->request_completed();
 
         // and go back around for more...
       }
@@ -669,7 +698,22 @@ namespace Realm {
       static thread_local GPUStream *current_gpu_stream = 0;
       static thread_local std::set<GPUStream *> *created_gpu_streams = 0;
       static thread_local int context_sync_required = 0;
+      // set by GPUProcessor::end_subgraph_task when the task's completion
+      //  must come from the context synchronizer rather than its stream
+      static thread_local bool subgraph_ctxsync_pending = false;
+      // set by GPUProcessor::end_subgraph_task when the worker should poll
+      //  this event rather than the task's token
+      static thread_local hipEvent_t subgraph_completion_event = nullptr;
     }; // namespace ThreadLocal
+
+    // the first task to complete on a GPU decides whether tasks need a full
+    //  device synchronization to be "complete" (unless configured explicitly)
+    static void resolve_task_context_sync_default(GPU *gpu)
+    {
+      // without a runtime hijack, work may be on any stream
+      if(gpu->module->config->cfg_task_context_sync < 0)
+        gpu->module->config->cfg_task_context_sync = 1;
+    }
 
     template <typename T>
     bool GPUTaskScheduler<T>::execute_task(Task *task)
@@ -721,9 +765,7 @@ namespace Realm {
       // if this is our first task, we might need to decide whether
       //  full context synchronization is required for a task to be
       //  "complete"
-      if(gpu_proc->gpu->module->config->cfg_task_context_sync < 0) {
-        gpu_proc->gpu->module->config->cfg_task_context_sync = 1;
-      }
+      resolve_task_context_sync_default(gpu_proc->gpu);
 
       if((ThreadLocal::context_sync_required > 0) ||
          ((ThreadLocal::context_sync_required < 0) &&
@@ -808,8 +850,15 @@ namespace Realm {
     {
       Realm::CoreReservationParameters params;
       params.set_num_cores(1);
-      params.set_alu_usage(params.CORE_USAGE_SHARED);
-      params.set_fpu_usage(params.CORE_USAGE_SHARED);
+      if(_gpu->module->config->cfg_pin_gpu_procs) {
+        // a dedicated core (-ll:pin_gpu): the scheduler thread may poll for
+        //  subgraph work and should not share with other runtime threads
+        params.set_alu_usage(params.CORE_USAGE_EXCLUSIVE);
+        params.set_fpu_usage(params.CORE_USAGE_EXCLUSIVE);
+      } else {
+        params.set_alu_usage(params.CORE_USAGE_SHARED);
+        params.set_fpu_usage(params.CORE_USAGE_SHARED);
+      }
       params.set_ldst_usage(params.CORE_USAGE_SHARED);
       params.set_max_stack_size(_stack_size);
 
@@ -940,6 +989,20 @@ namespace Realm {
 
         GPUTaskTableEntry &tte = gpu_task_table[func_id];
 
+        // stream-aware functions promise all their work is on the stream;
+        //  other functions can promise the same with a property. A context
+        //  synchronization requested explicitly on the command line
+        //  (-hip:contextsync 1) overrides the inference: only the property
+        //  then makes a task deferred-effects (compiled subgraphs order the
+        //  dependents of such a task after its stream alone).
+        const bool stream_aware =
+            (codedesc.type() == TypeConv::from_cpp_type<Hip::StreamAwareTaskFuncPtr>());
+        const bool ctxsync_forced = gpu->module->config->cfg_task_context_sync_explicit &&
+                                    (gpu->module->config->cfg_task_context_sync > 0);
+        tte.deferred_effects =
+            (codedesc.find_property<DeferredEffectsProperty>() != nullptr) ||
+            (stream_aware && !ctxsync_forced);
+
         // figure out what type of function we have
         if(codedesc.type() == TypeConv::from_cpp_type<Processor::TaskFuncPtr>()) {
           tte.fnptr = (Processor::TaskFuncPtr)(fpi->fnptr);
@@ -1000,6 +1063,196 @@ namespace Realm {
         (tte.fnptr)(task_args.base(), task_args.size(), tte.user_data.base(),
                     tte.user_data.size(), me);
       }
+    }
+
+    ////////////////////////////////////////////////////////////////////////
+    //
+    // compiled subgraph tasks on a GPU processor
+    //
+    // The scheduler thread runs the task function directly, so these hooks
+    // do what GPUTaskScheduler does for normal tasks: select the device,
+    // hand the task a stream, and track completion of the work it launched.
+    // Each task leaves behind a token, a HIP event recorded on its stream after
+    // its work. Dependents of a deferred-effects task on this processor make
+    // their streams wait on it. It is also the task's completion fence, unless
+    // the task needs a context synchronization or event_query_delays_waits().
+
+    namespace {
+      class SubgraphGPUNotification : public GPUCompletionNotification {
+      public:
+        SubgraphGPUNotification(SubgraphAsyncCompletion *_completion)
+          : completion(_completion)
+        {}
+
+        virtual void request_completed(void)
+        {
+          completion->async_completed();
+          delete this;
+        }
+
+      protected:
+        SubgraphAsyncCompletion *completion;
+      };
+    } // namespace
+
+    // In older ROCm versions hipEventQuery and hipStreamWaitEvent on the same
+    //  event exclude each other, and a worker polling the event can keep the
+    //  wait from returning until the event has fired (seen with 6.0.0
+    //  through 6.2.4, not with 6.3.1 or later). Tokens that dependents wait on
+    //  must not be polled there.
+    static bool event_query_delays_waits(void)
+    {
+#ifdef __HIP_PLATFORM_AMD__
+      static const bool delays = []() {
+        int version = 0;
+        CHECK_HIP(hipRuntimeGetVersion(&version));
+        return version < 60300000; // major * 10^7 + minor * 10^5 + patch
+      }();
+      return delays;
+#else
+      return false; // the version would be that of the CUDA runtime
+#endif
+    }
+
+    unsigned GPUProcessor::subgraph_task_flags(Processor::TaskFuncID func_id)
+    {
+      RWLock::AutoReaderLock al(task_table_mutex);
+      std::map<Processor::TaskFuncID, GPUTaskTableEntry>::const_iterator it =
+          gpu_task_table.find(func_id);
+      if(it == gpu_task_table.end())
+        return 0;
+      return SUBGRAPH_TASK_REGISTERED |
+             (it->second.deferred_effects ? SUBGRAPH_TASK_DEFERRED_EFFECTS : 0);
+    }
+
+    const void *GPUProcessor::subgraph_task_entry(Processor::TaskFuncID func_id)
+    {
+      RWLock::AutoReaderLock al(task_table_mutex);
+      std::map<Processor::TaskFuncID, GPUTaskTableEntry>::const_iterator it =
+          gpu_task_table.find(func_id);
+      return (it != gpu_task_table.end()) ? static_cast<const void *>(&it->second)
+                                          : nullptr;
+    }
+
+    void GPUProcessor::execute_subgraph_task(const void *entry,
+                                             const ByteArrayRef &task_args)
+    {
+      const GPUTaskTableEntry &tte = *static_cast<const GPUTaskTableEntry *>(entry);
+      if(tte.stream_aware_fnptr) {
+        // begin_subgraph_task set the stream
+        assert(ThreadLocal::current_gpu_stream != nullptr);
+        (tte.stream_aware_fnptr)(task_args.base(), task_args.size(), tte.user_data.base(),
+                                 tte.user_data.size(), me,
+                                 ThreadLocal::current_gpu_stream->get_stream());
+      } else {
+        (tte.fnptr)(task_args.base(), task_args.size(), tte.user_data.base(),
+                    tte.user_data.size(), me);
+      }
+    }
+
+    bool GPUProcessor::supports_subgraph_tasks(void) const { return true; }
+
+    bool GPUProcessor::subgraph_tasks_are_async(void) const { return true; }
+
+    void *GPUProcessor::begin_subgraph_task(const void *const *tokens, size_t num_tokens)
+    {
+      assert(ThreadLocal::current_gpu_proc == nullptr);
+      ThreadLocal::current_gpu_proc = this;
+      gpu->push_context();
+      assert(ThreadLocal::current_gpu_stream == nullptr);
+      GPUStream *s = gpu->get_next_task_stream();
+      ThreadLocal::current_gpu_stream = s;
+      assert(!ThreadLocal::created_gpu_streams);
+      // a task can force context sync on or off; -1 means no preference
+      ThreadLocal::context_sync_required = -1;
+      // this task's work follows that of its deferred-effects predecessors
+      for(size_t i = 0; i < num_tokens; i++)
+        if(tokens[i])
+          CHECK_HIP(hipStreamWaitEvent(
+              s->get_stream(), static_cast<hipEvent_t>(const_cast<void *>(tokens[i])),
+              0));
+      return s;
+    }
+
+    void *GPUProcessor::end_subgraph_task(void *context, bool deferred_effects,
+                                          Processor::TaskFuncID task_id)
+    {
+      GPUStream *s = static_cast<GPUStream *>(context);
+      assert(ThreadLocal::current_gpu_stream == s);
+      // if the task created other streams, our stream waits on them too
+      if(ThreadLocal::created_gpu_streams) {
+        s->wait_on_streams(*ThreadLocal::created_gpu_streams);
+        delete ThreadLocal::created_gpu_streams;
+        ThreadLocal::created_gpu_streams = nullptr;
+      }
+      resolve_task_context_sync_default(gpu);
+      // a deferred-effects task promised that all its work is on the stream:
+      //  its dependents were ordered after that stream alone at compile time,
+      //  so asking for a context synchronization now cannot be honored
+      if(deferred_effects && (ThreadLocal::context_sync_required > 0)) {
+        log_gpu.fatal() << "subgraph task " << task_id << " on " << me
+                        << " was registered with deferred effects "
+                           "(DeferredEffectsProperty or a stream-aware prototype) but "
+                           "called Hip::set_task_ctxsync_required(true); put all work "
+                           "on the task's stream or register it without the promise";
+        fflush(stdout); // the default log stream, buffered when not a terminal
+        fflush(stderr);
+        abort();
+      }
+      // HIP cannot record an event for a whole context, so a context
+      //  synchronizer thread completes the tasks that need one
+      ThreadLocal::subgraph_ctxsync_pending =
+          (ThreadLocal::context_sync_required > 0) ||
+          ((ThreadLocal::context_sync_required < 0) && !deferred_effects &&
+           gpu->module->config->cfg_task_context_sync);
+      // the token: everything the task put on its stream is complete once it
+      //  fires (that is all of its work if it has deferred effects, and only
+      //  such tasks hand the token to dependents)
+      hipEvent_t token = gpu->event_pool.get_event();
+      CHECK_HIP(hipEventRecord(token, s->get_stream()));
+      assert(ThreadLocal::subgraph_completion_event == nullptr);
+      if(deferred_effects && event_query_delays_waits()) {
+        hipEvent_t e = gpu->event_pool.get_event();
+        CHECK_HIP(hipEventRecord(e, s->get_stream()));
+        ThreadLocal::subgraph_completion_event = e;
+      }
+      gpu->pop_context();
+      assert(ThreadLocal::current_gpu_proc == this);
+      ThreadLocal::current_gpu_proc = nullptr;
+      ThreadLocal::current_gpu_stream = nullptr;
+      return token;
+    }
+
+    void GPUProcessor::arm_subgraph_task_completion(void *context, void *token,
+                                                    SubgraphAsyncCompletion *completion)
+    {
+      GPUStream *s = static_cast<GPUStream *>(context);
+      if(ThreadLocal::subgraph_ctxsync_pending) {
+        // completion comes from a full device synchronization; the token
+        //  is never waited on and goes back with release_subgraph_tokens
+        ThreadLocal::subgraph_ctxsync_pending = false;
+        ctxsync.add_notification(new SubgraphGPUNotification(completion));
+        return;
+      }
+      if(ThreadLocal::subgraph_completion_event != nullptr) {
+        // a second event recorded right after the token, returned to the pool
+        //  once it fires
+        hipEvent_t e = ThreadLocal::subgraph_completion_event;
+        ThreadLocal::subgraph_completion_event = nullptr;
+        s->add_event(e, nullptr, new SubgraphGPUNotification(completion));
+        return;
+      }
+      // the subgraph keeps the token until release_subgraph_tokens
+      s->add_event(static_cast<hipEvent_t>(token), nullptr,
+                   new SubgraphGPUNotification(completion), nullptr,
+                   false /*!return_event*/);
+    }
+
+    void GPUProcessor::release_subgraph_tokens(void *const *tokens, size_t num_tokens)
+    {
+      for(size_t i = 0; i < num_tokens; i++)
+        if(tokens[i])
+          gpu->event_pool.return_event(static_cast<hipEvent_t>(tokens[i]));
     }
 
     void GPUProcessor::shutdown(void)
@@ -2501,6 +2754,7 @@ namespace Realm {
           .add_option_int("-ll:gpuworkthread", cfg_use_worker_threads)
           .add_option_int("-ll:gpuworker", cfg_use_shared_worker)
           .add_option_int("-ll:pin", cfg_pin_sysmem)
+          .add_option_bool("-ll:pin_gpu", cfg_pin_gpu_procs)
           .add_option_bool("-hip:callbacks", cfg_fences_use_callbacks)
           .add_option_int("-hip:skipgpus", cfg_skip_gpu_count)
           .add_option_bool("-hip:skipbusy", cfg_skip_busy_gpus)
@@ -2578,6 +2832,7 @@ namespace Realm {
           ModuleConfig::property<&HipModuleConfig::cfg_use_shared_worker>(
               "use_shared_worker"),
           ModuleConfig::property<&HipModuleConfig::cfg_pin_sysmem>("pin_sysmem"),
+          ModuleConfig::property<&HipModuleConfig::cfg_pin_gpu_procs>("pin_gpu_procs"),
           ModuleConfig::property<&HipModuleConfig::cfg_fences_use_callbacks>(
               "fences_use_callbacks"),
           ModuleConfig::property<&HipModuleConfig::cfg_skip_gpu_count>("skip_gpu_count"),
@@ -2614,6 +2869,11 @@ namespace Realm {
       assert(m->name == config->get_name());
       assert(m->config == nullptr);
       m->config = config;
+      // the configuration is final here (the application may change it after
+      //  parse_command_line), and no task has resolved the default yet: a
+      //  value set by the command line, a property or an assignment is
+      //  explicit
+      config->cfg_task_context_sync_explicit = (config->cfg_task_context_sync >= 0);
 
       // // check if gpus have been requested
       bool init_required =

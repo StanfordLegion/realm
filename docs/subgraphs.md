@@ -67,7 +67,7 @@ round show the effect.
 | Feature | Notes |
 | --- | --- |
 | Tasks on CPUs (`LOC_PROC`) | Function runs on the processor's scheduler thread, no `Task` object. Tasks may block on events, spawn work, and ask for their finish event (created on demand). |
-| Tasks on CUDA GPUs (`TOC_PROC`) | Context pushed, a task stream assigned, completion tracked with a CUDA event. See "GPU tasks". |
+| Tasks on CUDA and HIP GPUs (`TOC_PROC`) | Context pushed (device selected, on HIP), a task stream assigned, completion tracked with a CUDA or HIP event. See "GPU tasks". |
 | Copies, fills, reductions | One plan per copy, analyzed at compile time. Instances must outlive the subgraph. |
 | Indirect copies (gather/scatter) | `CopyDesc::add_indirection<N,T>()` records the index space type; mismatches are fatal at compile. |
 | Barrier arrivals | Performed by whoever satisfies the arrival's last precondition. |
@@ -89,10 +89,10 @@ round show the effect.
 | Nested instantiations (`instantiations`) | Not implemented. |
 | Reservation acquires and releases | Not implemented. |
 | Tasks on another node's processors | Only local tasks are compiled; remote work goes through copies. |
-| Tasks on processors other than CPUs and CUDA GPUs | Utility, I/O, OpenMP, Python and HIP processors have no subgraph hooks yet. |
+| Tasks on processors other than CPUs and GPUs | Utility, I/O, OpenMP and Python processors have no subgraph hooks yet. |
 | A task id not registered on its processor at compile time | The deferred-effects decision needs the registration. |
 | `instantiate` or `destroy` on a subgraph that was destroyed | Detected while the handle's slot has not been reused (subgraph ids carry no generation). |
-| A deferred-effects GPU task calling `Cuda::set_task_ctxsync_required(true)` | Contradicts the promise the compile relied on. |
+| A deferred-effects GPU task calling `Cuda::set_task_ctxsync_required(true)` (or `Hip::`) | Contradicts the promise the compile relied on. |
 | `TaskDesc::priority != 0` | The executor schedules by instantiation priority only. |
 | `Processor::set_current_task_priority` inside a graph task | Graph tasks have no `Operation`; the instantiation's priority applies. (`Processor::add_finish_event_precondition` returns `REALM_PROCESSOR_ERROR_OUTSIDE_TASK` there, for the same reason.) |
 | A copy that fails or is cancelled | Its successors would run on bad data; nothing in a graph can recover. |
@@ -237,6 +237,21 @@ Tasks without the promise follow Realm's usual rule: completion covers the
 whole context (`cuCtxRecordEvent` on drivers that have it, the context
 synchronizer threads otherwise), and every successor waits for completion.
 
+HIP GPUs work the same way, with the `Hip::` counterparts of the names above
+(`Hip::get_task_hip_stream`, `Hip::StreamAwareTaskFuncPtr`,
+`Hip::set_task_ctxsync_required`) and `-hip:contextsync 1`. The HIP module
+does not record an event for a whole context, so a context synchronizer thread
+completes tasks without the promise by calling `hipDeviceSynchronize`. With
+`-hip:contextsync 0`, or for a task that calls
+`Hip::set_task_ctxsync_required(false)`, completion covers only the task's
+stream.
+
+Before ROCm 6.3, polling an event with `hipEventQuery` can keep a
+`hipStreamWaitEvent` on the same event from returning until the event fires,
+which would stop the host from running ahead. With those versions a
+deferred-effects task records a second event for the worker to poll, and only
+dependents use the first.
+
 `-ll:pin_gpu` gives GPU processors a dedicated core, like `-ll:pin_util`.
 
 ## Copies
@@ -272,10 +287,10 @@ DMA refactor.
   instantiations that depend on later ones, copy replay with interpolated
   values, copy profiling, poisoned copies, indirect gather and scatter,
   multi-field copies, large fills, concurrent subgraphs.
-- GPU (`-ll:gpu 1` or `2`, `-ll:zsize 32`, built with CUDA): deferred,
+- GPU (`-ll:gpu 1` or `2`, `-ll:zsize 32`, built with CUDA or HIP): deferred,
   stream-aware and plain chains (checking that the host ran ahead or did
   not), a chain alternating between two GPUs, GPU to CPU dependencies and
-  postconditions, a GPU task feeding a copy out of frame-buffer memory,
+  postconditions (also for work that is not on the task's stream), a GPU task feeding a copy out of frame-buffer memory,
   finish events, profiling, poison, 500 replays, mixed GPU/CPU chains.
 - Two ranks (`-only Remote`): remote instantiate/destroy, remote instantiation
   with interpolated arguments, pre/postconditions and instantiation-time
@@ -311,7 +326,8 @@ cost, instantiation cost, copy replay cost, stencil step time).
 - `realm/subgraph/subgraph_compile.cc`: validation and compilation.
 - `realm/subgraph/subgraph_exec.cc`: execution (state, executor, GPU and copy paths).
 - `realm/subgraph/subgraph_api.cc`: the API entry points, lifecycle, messages.
-- Processor hooks live with the processors (`proc_impl.h`, `cuda/cuda_module.cc`);
+- Processor hooks live with the processors (`proc_impl.h`, `cuda/cuda_module.cc`,
+  `hip/hip_module.cc`);
   the scheduler integration is in `tasks.cc`.
 
 ## Follow-ups
@@ -320,7 +336,7 @@ cost, instantiation cost, copy replay cost, stencil step time).
   skip the analyzer hop is already the common case since plans are analyzed.
 - Nested instantiations, reservations, `SERIALIZABLE`, remote tasks,
   collective conditions.
-- Subgraph hooks for utility processors (trivial), HIP, OpenMP and Python
+- Subgraph hooks for utility processors (trivial), OpenMP and Python
   processors.
-- Task context managers other than the CUDA hooks are not applied to subgraph
+- Task context managers other than the CUDA and HIP hooks are not applied to subgraph
   tasks (Cuhook validation and CUPTI correlation included).

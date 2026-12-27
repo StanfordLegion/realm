@@ -374,8 +374,8 @@ namespace Realm {
   // that stream. Compiled subgraphs use this to let a dependent task on the
   // same processor start as soon as the function returns, with the
   // processor ordering the dependent's work after this task's. Functions
-  // with the Cuda::StreamAwareTaskFuncPtr prototype are treated this way
-  // implicitly. The property has no effect on processors that run tasks
+  // with the Cuda:: or Hip::StreamAwareTaskFuncPtr prototype are treated this
+  // way implicitly. The property has no effect on processors that run tasks
   // synchronously, such as CPUs.
   class REALM_PUBLIC_API DeferredEffectsProperty : public CodeProperty {
   public:
