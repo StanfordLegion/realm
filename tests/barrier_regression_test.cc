@@ -124,6 +124,7 @@ enum
   RL_COUNTERS,
   ARR_JUDGE,
   AM_LOOP,
+  AM_LEAD,
   PCH_ARR,
   PCH_REPORT,
   SD_ARR,
@@ -1574,6 +1575,35 @@ static void am_loop(const void *data, size_t, const void *, size_t, Processor)
   }
 }
 
+// A BOUNDED LEAD: arrive every generation, but never get more than 'lead'
+//  generations ahead of what has triggered.  This is the knob the free-running
+//  measurement could not set.
+//
+//  'AM_LOOP' runs as far ahead as it can, which is the extreme case and says
+//  nothing about where between "lock step" and "unbounded skew" aggregation
+//  stops working.  Here the process arrives at g and then waits for g-lead, so
+//  at most 'lead' generations are ever open from its point of view:
+//
+//    lead = 1   arrive at g, wait for g-1   - near lock step
+//    lead = 8   up to eight generations open at once
+//    lead >= G  never waits, i.e. AM_LOOP
+//
+//  Each process still arrives exactly once per generation, so the per-process
+//  arrival pattern is IDENTICAL at every lead and identical to the paced runs.
+//  Only how far the processes drift apart changes.
+static void am_lead(const void *data, size_t, const void *, size_t, Processor)
+{
+  const ScArgs &a = *static_cast<const ScArgs *>(data);
+  const int lead = (a.use_ts > 0) ? a.use_ts : 1; // 'use_ts' carries the lead
+  for(int g = a.from; g <= a.to; g++) {
+    at_gen(a.b, g).arrive(1);
+    const int behind = g - lead; // hold the window open by at most 'lead'
+    if(behind >= a.from) {
+      at_gen(a.b, behind).wait();
+    }
+  }
+}
+
 // RULINGS.md P5/M-05 - JUDGED ON THE NODE THAT OWNS THE COUNTER.
 //
 //  'floor_pulls' is incremented in maybe_reclaim_pull_locked, which returns
@@ -2841,6 +2871,15 @@ static void run_zerohang(void)
 //               O(N) per generation.  Divided over the measured window that is
 //               under 0.1 messages per generation, so anything left at the
 //               owner is the barrier's own.
+//   -variant 6  THE SAME, WITH A BOUNDED LEAD ('-lead K').  Variant 5 is the
+//               extreme - every process racing as far ahead as it can - and it
+//               cannot say whether aggregation fails at ANY skew or only at
+//               large skew.  Here each process arrives at g and then waits for
+//               g-K, so at most K generations are open from its point of view.
+//               Sweeping K says where, between lock step and unbounded drift,
+//               the owner's report rate leaves the radix - which is the
+//               difference between "an edge case at extreme skew" and "any
+//               unsynchronised producer".
 //
 // IT REPORTS AND DOES NOT JUDGE.  P1 fixes no constant, and the question here
 // is which layer carries what - a verdict would have to encode a radix, a rank
@@ -2863,6 +2902,7 @@ static void run_amsg(void)
          : (v == 3) ? "halo: deferred on a NEIGHBOUR"
          : (v == 4) ? "chained drivers (still N-1 spawns/gen - decides nothing)"
          : (v == 5) ? "BASELINE: ONE spawn per rank for the whole run"
+         : (v == 6) ? "BOUNDED LEAD: one spawn per rank, at most -lead ahead"
                     : "control for 1: owner event minted, nobody waits");
   fflush(stdout);
 
@@ -2871,6 +2911,15 @@ static void run_amsg(void)
   //  one per rank per generation, which is why variant 5 exists.
   std::vector<Event> prev(N, Event::NO_EVENT);
 
+  if(v == 6) {
+    // same whole-run accounting as variant 5, and for the same reason
+    at_s = am_read();
+    bar_s = snap(b);
+    for(int r = 1; r < N; r++) {
+      ScArgs a{b, 1, G, 1, (opt_lead > 0) ? opt_lead : 1};
+      prev[r] = cpu(r).spawn(AM_LEAD, &a, sizeof(a));
+    }
+  }
   if(v == 5) {
     // MEASURED OVER THE WHOLE RUN, NOT A WINDOW, and that is not a detail.
     //  AM_LOOP arrives for every generation as fast as it can - it never waits
@@ -2892,7 +2941,7 @@ static void run_amsg(void)
 
   for(int g = 1; g <= G; g++) {
     Barrier bg = at_gen(b, g);
-    if(v == 5) {
+    if((v == 5) || (v == 6)) {
       // the owner still arrives inline each generation - it is the one rank
       //  that needs no spawn.  Everyone else was launched once before the loop
       //  and is arriving on its own.
@@ -2951,11 +3000,11 @@ static void run_amsg(void)
       bar_s = snap(b);
     }
   }
-  if(v == 5) {
+  if((v == 5) || (v == 6)) {
     // every arrival of the run is inside this span, burst and all
     Event::merge_events(prev).wait();
   }
-  const double span = (v == 5) ? double(G) : double(G - S);
+  const double span = ((v == 5) || (v == 6)) ? double(G) : double(G - S);
   am_print("amsg: EVENT layer,", at_s, am_read(), span);
   // THE BARRIER LAYER, from the barrier's own counters.  'reports' is what
   //  children send their parent, 'ts' what a bypassing node sends the owner,
@@ -4842,6 +4891,7 @@ int main(int argc, char **argv)
                {RL_COUNTERS, rl_counters},
                {ARR_JUDGE, arr_judge},
                {AM_LOOP, am_loop},
+               {AM_LEAD, am_lead},
                {HY_ARRIVE, hy_arrive},
                {HY_WAIT, hy_wait},
                {HY_JUDGE, hy_judge},
