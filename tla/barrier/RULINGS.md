@@ -89,21 +89,43 @@ Two separate gaps, both open:
     layer, and it is exactly the case R5-10(c)'s relocation used to forward.
     Retiring that forward moved the fan-in between layers rather than
     removing it. A precondition on a NEIGHBOUR costs nothing.
-  - **A PRODUCER THAT DOES NOT PACE ITSELF DEFEATS AGGREGATION ENTIRELY.**
-    With one unpaced task per process arriving every generation and nobody
-    waiting, the owner takes N-1 reports per generation and FLUSHES EVERY
-    GENERATION: 450 arrivals producing 450 direct reports at 16 ranks, with
-    no aggregation at all. This is not warm-up - a few unaggregated
-    generations would average about 3.3 over 30, not 15.00 exactly.
+  - **Aggregation degrades with how far processes DRIFT APART, and that cost
+    is ALLOWED.** (M-23, 2026-12-27.) Measured as reports handled at the owner
+    per generation, with the arrival pattern identical in every row - one
+    arrival per process per generation throughout:
 
-The second is the larger one, and it was invisible until the measurement's own
-harness was removed: every probe in the suite paces generation by generation,
-because the driver waits for each generation to trigger before issuing the
-next. Nothing in this contract requires a producer to wait, the per-process
-arrival counts never change, and P2 therefore owes this pattern the fast path.
-The working hypothesis is that with many generations in flight at once the
-gathering evidence for one generation is contaminated by arrivals for later
-ones, so the plan never settles - but that is a hypothesis, not a diagnosis.
+    | drift allowed | N=8 | N=16 | ratio |
+    |---|---|---|---|
+    | paced (lock step) | 2.00 | 2.00 | 1.0 |
+    | at most 1 generation ahead | 3.43 | 3.73 | 1.1 |
+    | at most 4 | 3.00 | 5.03 | 1.7 |
+    | at most 16 | 5.17 | 9.80 | 1.9 |
+    | unbounded | 7.00 | 15.00 | 2.1 (= N-1) |
+
+    **The maintainer's ruling: a client that runs very far ahead may be
+    charged for buffering its arrivals.** So the constant factor at bounded
+    drift is not a defect - P1 bounds ASYMPTOTIC latency, and across a
+    doubling of N the bounded-drift rows barely move. Only the unbounded case
+    reaches N-1, and a client that runs arbitrarily far ahead is asking the
+    barrier to hold arbitrarily many open generations.
+
+    **What this does NOT excuse** is a paced or boundedly-drifting pattern
+    whose cost grows with N. The paced row is flat at the radix and must stay
+    flat; if a future change makes the bounded-drift rows scale with N, that
+    is a P1 violation whatever this ruling says about buffering.
+
+The second was invisible until the measurement's own harness was removed: every
+probe in the suite paces generation by generation, because the driver waits for
+each generation to trigger before issuing the next, so none of them could reach
+a drifting shape at all. It was first reported here as "a producer that does not
+pace itself defeats aggregation entirely", which overstated it - that is true
+only of UNBOUNDED drift, and the curve above is what corrected it.
+
+The mechanism is still only a hypothesis: cost rising monotonically with the
+number of generations in flight is what one would expect if the gathering
+evidence for one generation is contaminated by arrivals for later ones. Nothing
+has traced it, and the ruling above means nothing needs to unless the paced or
+bounded-drift rows start scaling with N.
 
 **P2. THE PATTERN IS DEFINED PURELY BY WHICH ARRIVALS OCCUR IN WHICH
 PROCESSES, AND BY NOTHING ELSE.** (Q8-05.) Not the handle an arrival was made
