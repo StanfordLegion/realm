@@ -3023,8 +3023,13 @@ static void run_valveleaf(void)
   for(int r = 0; r < N; r++) {
     arrive_on(r, at_gen(b, 1), 1);
   }
-  // the raise, with its reserved arrival on the handle the call returned
-  arrive_on(leaf, at_gen(b, far_gen), 1, /*use_ts=*/1, /*alter=*/1);
+  // THE RAISE, WITH BOTH OF ITS OBLIGED ARRIVALS ON THE RETURNED HANDLE.
+  //  A +1 raise needs k+1 = 2 there (RULINGS.md A2/A7).  This used to make one
+  //  here and leave the second to the loop below, on a PLAIN handle - the same
+  //  illegal split round 9 flagged in allalter, and I wrote it into this probe
+  //  while fixing that one elsewhere.  Both go here; the loop skips the leaf at
+  //  'far_gen' so the generation still receives exactly N+1.
+  arrive_on(leaf, at_gen(b, far_gen), 2, /*use_ts=*/1, /*alter=*/1);
   if(!watch(at_gen(b, 1), "valveleaf", 60)) {
     printf("valveleaf: FAIL - stalled at generation 1\n");
     fflush(stdout);
@@ -3033,12 +3038,18 @@ static void run_valveleaf(void)
 
   for(int g = 2; g <= G; g++) {
     for(int r = 0; r < N; r++) {
-      // the raise is persistent, so from the generation it names the leaf owes
-      //  two arrivals EVERY generation - one of them already issued above for
-      //  'far_gen' itself, on the handle the raise returned.
+      // The raise is persistent, so from the generation it names the leaf owes
+      //  TWO arrivals every generation.  At 'far_gen' itself both were already
+      //  issued above on the returned handle, so the leaf is skipped here -
+      //  arriving again would over-arrive that generation.
       int cnt = 1;
-      if((r == leaf) && (g > far_gen)) {
-        cnt = 2;
+      if(r == leaf) {
+        if(g == far_gen) {
+          continue; // both already made, on the handle the raise returned
+        }
+        if(g > far_gen) {
+          cnt = 2;
+        }
       }
       arrive_on(r, at_gen(b, g), cnt);
     }
@@ -3712,8 +3723,14 @@ static void run_arronly(void)
   //  the handle the call returned, then its own base arrival.  Identical to
   //  allalter - only the WAITING differs afterwards.
   for(int r = 0; r < N; r++) {
-    arrive_on(r, at_gen(b, 1), 1, /*use_ts=*/1, /*alter=*/1);
-    arrive_on(r, at_gen(b, 1), 1);
+    // BOTH ARRIVALS ON THE RETURNED HANDLE, and that is what makes this legal.
+    //  A +1 raise obliges k+1 = 2 arrivals on the handle the raise returned or
+    //  one descended from it (RULINGS.md A2/A7).  This used to be two calls -
+    //  one on the returned handle and one on a PLAIN handle - which is the
+    //  illegal split round 9 flagged as E9-02, and the same shape 'ovdec' and
+    //  'relocflush' were retired for.  The arrival COUNT is unchanged at two
+    //  per rank; only where they are made changes.
+    arrive_on(r, at_gen(b, 1), 2, /*use_ts=*/1, /*alter=*/1);
   }
   if(!watch(at_gen(b, 1), "arronly", 60)) {
     printf("arronly: FAIL - stalled at generation 1\n");
@@ -3788,8 +3805,14 @@ static void run_allalter(void)
   // generation 1: EVERY rank raises by one and makes its reserved arrival on
   //  the handle the call returned, then its own base arrival.
   for(int r = 0; r < N; r++) {
-    arrive_on(r, at_gen(b, 1), 1, /*use_ts=*/1, /*alter=*/1);
-    arrive_on(r, at_gen(b, 1), 1);
+    // BOTH ARRIVALS ON THE RETURNED HANDLE, and that is what makes this legal.
+    //  A +1 raise obliges k+1 = 2 arrivals on the handle the raise returned or
+    //  one descended from it (RULINGS.md A2/A7).  This used to be two calls -
+    //  one on the returned handle and one on a PLAIN handle - which is the
+    //  illegal split round 9 flagged as E9-02, and the same shape 'ovdec' and
+    //  'relocflush' were retired for.  The arrival COUNT is unchanged at two
+    //  per rank; only where they are made changes.
+    arrive_on(r, at_gen(b, 1), 2, /*use_ts=*/1, /*alter=*/1);
   }
   if(!watch(at_gen(b, 1), "allalter", 60)) {
     printf("allalter: FAIL - stalled at generation 1\n");
