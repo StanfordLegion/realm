@@ -431,6 +431,63 @@ add_integration_test(coverings "${REALM_TEST_DIR}/coverings.cc")
 set(alltoall_ARGS -ll:csize 1024)
 add_integration_test(alltoall "${REALM_TEST_DIR}/alltoall.cc")
 add_integration_test(realm_reinit "${REALM_TEST_DIR}/realm_reinit.cc")
+# glibc's malloc arena limit must not depend on which thread decides it (glibc bug
+#  30945).  One process, so no MPI launcher.  The environment is passed on the command
+#  line because the ENVIRONMENT property is set for all integration tests below.  The
+#  test calls pthreads and dlsym itself, which Realm::Realm does not pass on when it
+#  is a shared library.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_executable(malloc_arena_limit "${REALM_TEST_DIR}/malloc_arena_limit.cc")
+  target_link_libraries(malloc_arena_limit Realm::Realm Threads::Threads ${CMAKE_DL_LIBS})
+  set(_arena_env ${CMAKE_COMMAND} -E env --unset=MALLOC_ARENA_MAX --unset=MALLOC_ARENA_TEST
+                 --unset=GLIBC_TUNABLES
+  )
+  set(_arena_test ${CMAKE_TEST_LAUNCHER} $<TARGET_FILE:malloc_arena_limit>)
+  add_test(NAME malloc_arena_limit COMMAND ${_arena_env} ${_arena_test})
+  # values glibc ignores do not count as settings
+  add_test(NAME malloc_arena_limit_ignored
+           COMMAND ${_arena_env} MALLOC_ARENA_MAX=0 GLIBC_TUNABLES=glibc.malloc.arena_max=0
+                   ${_arena_test}
+  )
+  # a limit given in the environment is left alone
+  add_test(NAME malloc_arena_limit_env COMMAND ${_arena_env} MALLOC_ARENA_MAX=4 ${_arena_test}
+                                               -env-limit 4
+  )
+  add_test(
+    NAME malloc_arena_limit_tunable
+    COMMAND ${_arena_env} GLIBC_TUNABLES=glibc.malloc.tcache_count=7:glibc.malloc.arena_max=4
+            ${_arena_test} -env-limit 4
+  )
+  # glibc creates arenas freely until there are more than arena_test
+  add_test(NAME malloc_arena_limit_arena_test COMMAND ${_arena_env} MALLOC_ARENA_TEST=4
+                                                      ${_arena_test} -env-arena-test 4
+  )
+  # so the limit becomes arena_test + 1 (at most INT_MAX) when that is larger
+  add_test(NAME malloc_arena_limit_arena_test_large
+           COMMAND ${_arena_env} MALLOC_ARENA_TEST=100000 ${_arena_test} -env-arena-test 100000
+                   -calls-only
+  )
+  add_test(NAME malloc_arena_limit_arena_test_max
+           COMMAND ${_arena_env} MALLOC_ARENA_TEST=4294967295 ${_arena_test} -env-arena-test
+                   4294967295 -calls-only
+  )
+  add_test(NAME malloc_arena_limit_arena_test_tunable
+           COMMAND ${_arena_env} GLIBC_TUNABLES=glibc.malloc.arena_test=100000 ${_arena_test}
+                   -env-arena-test 100000 -calls-only
+  )
+  set(_arena_extra
+      malloc_arena_limit_ignored
+      malloc_arena_limit_env
+      malloc_arena_limit_tunable
+      malloc_arena_limit_arena_test
+      malloc_arena_limit_arena_test_large
+      malloc_arena_limit_arena_test_max
+      malloc_arena_limit_arena_test_tunable
+  )
+  set_tests_properties(malloc_arena_limit ${_arena_extra} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+  list(APPEND _integ_list malloc_arena_limit)
+  list(APPEND _integ_extra_tests ${_arena_extra})
+endif()
 # Large and fragmented active message payloads between real ranks.  Uses the internals
 #  (activemsg.h), so it links realm_obj the way the unit tests do rather than the public
 #  Realm::Realm, but otherwise joins the integration tests (and their launcher).
