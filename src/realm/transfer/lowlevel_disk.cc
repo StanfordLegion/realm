@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Los Alamos National Laboratory, Stanford University, NVIDIA Corporation
+ * Copyright 2026 Los Alamos National Laboratory, Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -161,12 +161,20 @@ namespace Realm {
   }
 
   bool DiskMemory::attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                      size_t &inst_offset)
+                                                      size_t &inst_offset,
+                                                      std::string &reason)
   {
     ExternalFileResource *res =
         dynamic_cast<ExternalFileResource *>(inst->metadata.ext_resource);
-    if((res == nullptr) || (res->filename != file))
+    if(res == nullptr) {
+      reason = "this memory only accepts ExternalFileResource";
       return false;
+    }
+    if(res->filename != file) {
+      reason = "this disk memory is backed by '" + file.string() + "', not '" +
+               res->filename + "'";
+      return false;
+    }
     inst_offset = res->offset;
     return true;
   }
@@ -246,7 +254,8 @@ namespace Realm {
 
   // FileMemory supports ExternalFileResource
   bool FileMemory::attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                      size_t &inst_offset)
+                                                      size_t &inst_offset,
+                                                      std::string &reason)
   {
     {
       ExternalFileResource *res =
@@ -302,6 +311,7 @@ namespace Realm {
     }
 
     // not a kind we recognize
+    reason = "this memory only accepts ExternalFileResource";
     return false;
   }
 
@@ -320,18 +330,25 @@ namespace Realm {
   FileMemory::allocate_storage_immediate(RegionInstanceImpl *inst, bool need_alloc_result,
                                          bool poisoned, TimeLimit work_until)
   {
-    // we can't actually allocate anything in a FileMemory
-    if(inst->metadata.ext_resource)
-      log_inst.warning() << "attempt to register non-file resource: mem=" << me
-                         << " resource=" << *(inst->metadata.ext_resource);
-    else
+    // we only get here for a creation whose precondition had not triggered yet
+    if(poisoned) {
+      inst->notify_allocation(ALLOC_CANCELLED, RegionInstanceImpl::INSTOFFSET_FAILED,
+                              work_until);
+      return ALLOC_CANCELLED;
+    }
+
+    AllocationResult result;
+    size_t inst_offset = 0;
+    if(inst->metadata.ext_resource) {
+      result = register_external_instance(inst, inst_offset);
+    } else {
+      // we can't actually allocate anything in a FileMemory
       log_inst.warning() << "attempt to allocate memory in file memory: layout="
                          << *(inst->metadata.layout);
+      result = ALLOC_INSTANT_FAILURE;
+    }
 
-    AllocationResult result = ALLOC_INSTANT_FAILURE;
-    size_t inst_offset = 0;
     inst->notify_allocation(result, inst_offset, work_until);
-
     return result;
   }
 

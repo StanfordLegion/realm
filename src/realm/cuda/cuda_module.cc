@@ -1872,14 +1872,18 @@ namespace Realm {
     // GPUFBMemory supports ExternalCudaMemoryResource and
     //  ExternalCudaArrayResource
     bool GPUFBMemory::attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                         size_t &inst_offset)
+                                                         size_t &inst_offset,
+                                                         std::string &reason)
     {
       switch(inst->metadata.ext_resource->get_type_id()) {
       case REALM_HASH_TOKEN(Realm::ExternalCudaMemoryResource):
       {
         ExternalCudaMemoryResource *res =
             static_cast<ExternalCudaMemoryResource *>(inst->metadata.ext_resource);
-        // automatic success
+        if(!external_buffer_is_registered(res->base, inst->metadata.layout->bytes_used,
+                                          reason)) {
+          return false;
+        }
         inst_offset = res->base - base; // offset relative to our base
         return true;
       }
@@ -1896,6 +1900,8 @@ namespace Realm {
         break;
       }
 
+      reason = "this memory only accepts ExternalCudaMemoryResource and "
+               "ExternalCudaArrayResource";
       return false;
     }
 
@@ -1996,6 +2002,15 @@ namespace Realm {
         inst->notify_allocation(ALLOC_CANCELLED, RegionInstanceImpl::INSTOFFSET_FAILED,
                                 work_until);
         return ALLOC_CANCELLED;
+      }
+
+      // an external instance (whose precondition had not triggered yet) uses
+      //  the memory it was given rather than a new allocation
+      if(inst->metadata.ext_resource != nullptr) {
+        size_t inst_offset = 0;
+        AllocationResult result = register_external_instance(inst, inst_offset);
+        inst->notify_allocation(result, inst_offset, work_until);
+        return result;
       }
 
       // attempt cuMemAlloc, except for bytes=0 allocations
@@ -2119,7 +2134,8 @@ namespace Realm {
     // GPUFBMemory supports ExternalCudaMemoryResource and
     //  ExternalCudaArrayResource
     bool GPUDynamicFBMemory::attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                                size_t &inst_offset)
+                                                                size_t &inst_offset,
+                                                                std::string &reason)
     {
       {
         ExternalCudaMemoryResource *res =
@@ -2144,6 +2160,8 @@ namespace Realm {
       }
 
       // not a kind we recognize
+      reason = "this memory only accepts ExternalCudaMemoryResource and "
+               "ExternalCudaArrayResource";
       return false;
     }
 
@@ -2238,19 +2256,25 @@ namespace Realm {
 
     // GPUZCMemory supports ExternalCudaPinnedHostResource
     bool GPUZCMemory::attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                         size_t &inst_offset)
+                                                         size_t &inst_offset,
+                                                         std::string &reason)
     {
       {
         ExternalCudaPinnedHostResource *res =
             dynamic_cast<ExternalCudaPinnedHostResource *>(inst->metadata.ext_resource);
         if(res) {
-          // automatic success - offset relative to our base
+          if(!external_buffer_is_registered(res->base, inst->metadata.layout->bytes_used,
+                                            reason)) {
+            return false;
+          }
+          // offset relative to our base
           inst_offset = res->base - reinterpret_cast<uintptr_t>(cpu_base);
           return true;
         }
       }
 
       // not a kind we recognize
+      reason = "this memory only accepts ExternalCudaPinnedHostResource";
       return false;
     }
 
@@ -4236,6 +4260,13 @@ namespace Realm {
           // Make sure each gpu knows that this is a pinned sysmem it can use
           for(GPU *gpu : gpus) {
             gpu->pinned_sysmems.insert(mem_impl->me);
+            // a gpu without pageable access reaches this memory only through
+            //  the registration, so external buffers put in the memory must
+            //  lie within it
+            if(!gpu->info->pageable_access_supported ||
+               (config->cfg_pageable_access == 0)) {
+              mem_impl->device_registered = true;
+            }
           }
         }
       }

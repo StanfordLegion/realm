@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -94,7 +94,8 @@ namespace Realm {
 
     // HDF5Memory supports ExternalHDF5Resource
     bool HDF5Memory::attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                        size_t &inst_offset)
+                                                        size_t &inst_offset,
+                                                        std::string &reason)
     {
       {
         ExternalHDF5Resource *res =
@@ -107,6 +108,7 @@ namespace Realm {
       }
 
       // not a kind we recognize
+      reason = "this memory only accepts ExternalHDF5Resource";
       return false;
     }
 
@@ -120,18 +122,25 @@ namespace Realm {
                                            bool need_alloc_result, bool poisoned,
                                            TimeLimit work_until)
     {
-      // we can't actually allocate anything in an HDF5Memory
-      if(inst->metadata.ext_resource)
-        log_inst.warning() << "attempt to register non-hdf5 resource: mem=" << me
-                           << " resource=" << *(inst->metadata.ext_resource);
-      else
+      // we only get here for a creation whose precondition had not triggered yet
+      if(poisoned) {
+        inst->notify_allocation(ALLOC_CANCELLED, RegionInstanceImpl::INSTOFFSET_FAILED,
+                                work_until);
+        return ALLOC_CANCELLED;
+      }
+
+      AllocationResult result;
+      size_t inst_offset = 0;
+      if(inst->metadata.ext_resource) {
+        result = register_external_instance(inst, inst_offset);
+      } else {
+        // we can't actually allocate anything in an HDF5Memory
         log_inst.warning() << "attempt to allocate memory in hdf5 memory: layout="
                            << *(inst->metadata.layout);
+        result = ALLOC_INSTANT_FAILURE;
+      }
 
-      AllocationResult result = ALLOC_INSTANT_FAILURE;
-      size_t inst_offset = 0;
       inst->notify_allocation(result, inst_offset, work_until);
-
       return result;
     }
 

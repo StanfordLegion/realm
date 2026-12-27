@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -136,10 +136,26 @@ namespace Realm {
                             TimeLimit work_until);
 
     // helpers used by the above when an instance being allocated or released
-    //  is using an external resource
+    //  is using an external resource - a failed registration sets 'reason' to
+    //  a description of why, for the error message
     virtual bool attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                    size_t &inst_offset);
+                                                    size_t &inst_offset,
+                                                    std::string &reason);
     virtual void unregister_external_resource(RegionInstanceImpl *inst);
+
+    // every path that creates an external instance (immediately or after a
+    //  precondition) uses this to register the instance's resource, which
+    //  logs why if the memory refuses it
+    AllocationResult register_external_instance(RegionInstanceImpl *inst,
+                                                size_t &inst_offset);
+
+    // nothing is registered on behalf of an external instance, so an external
+    //  buffer [buf_base, buf_base + buf_bytes) may only be placed in this
+    //  memory if every registration the memory advertises (its network segment,
+    //  unless registered on demand, and any device registration) already covers
+    //  it - returns false and sets 'reason' if not
+    bool external_buffer_is_registered(uintptr_t buf_base, size_t buf_bytes,
+                                       std::string &reason);
 
     // for re-registration purposes, generate an ExternalInstanceResource *
     //  (if possible) for a given instance, or a subset of one
@@ -196,6 +212,10 @@ namespace Realm {
     MemoryKind kind;
     Memory::Kind lowlevel_kind{Memory::Kind::NO_MEMKIND};
     NetworkSegment *segment{nullptr};
+    // set at startup by a module (e.g. CUDA or HIP) that has registered this
+    //  memory's storage with a device and relies on that registration to
+    //  reach every instance in the memory
+    bool device_registered{false};
     ModuleSpecificInfo *module_specific{nullptr};
 
     // we keep a dedicated instance list for locally created
@@ -458,7 +478,8 @@ namespace Realm {
 
     // LocalCPUMemory supports ExternalMemoryResource
     virtual bool attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                    size_t &inst_offset);
+                                                    size_t &inst_offset,
+                                                    std::string &reason);
     virtual void unregister_external_resource(RegionInstanceImpl *inst);
 
     // for re-registration purposes, generate an ExternalInstanceResource *
@@ -500,7 +521,8 @@ namespace Realm {
                            span<const FieldID> fields, bool read_only);
 
     virtual bool attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                    size_t &inst_offset);
+                                                    size_t &inst_offset,
+                                                    std::string &reason);
     virtual void unregister_external_resource(RegionInstanceImpl *inst);
 
   public:
@@ -535,7 +557,8 @@ namespace Realm {
 
     // FileMemory supports ExternalFileResource
     virtual bool attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                    size_t &inst_offset);
+                                                    size_t &inst_offset,
+                                                    std::string &reason);
     virtual void unregister_external_resource(RegionInstanceImpl *inst);
 
     // the 'mem_specific' data for a file instance contains OpenFileInfo

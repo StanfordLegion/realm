@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -1047,8 +1047,13 @@ namespace Realm {
       if(!report_failure) {
         if((result == MemoryImpl::ALLOC_INSTANT_FAILURE) ||
            (result == MemoryImpl::ALLOC_EVENTUAL_FAILURE)) {
-          log_inst.fatal() << "instance allocation failed - out of memory in mem "
-                           << mem_impl->me;
+          if(metadata.ext_resource != nullptr) {
+            log_inst.fatal() << "external instance creation failed in mem "
+                             << mem_impl->me << " (the warning above says why)";
+          } else {
+            log_inst.fatal() << "instance allocation failed - out of memory in mem "
+                             << mem_impl->me;
+          }
           abort();
         }
 

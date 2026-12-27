@@ -1286,14 +1286,18 @@ namespace Realm {
     // GPUFBMemory supports ExternalHipMemoryResource and
     //  ExternalHipArrayResource (not implemented)
     bool GPUFBMemory::attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                         size_t &inst_offset)
+                                                         size_t &inst_offset,
+                                                         std::string &reason)
     {
       switch(inst->metadata.ext_resource->get_type_id()) {
       case REALM_HASH_TOKEN(Realm::ExternalHipMemoryResource):
       {
         ExternalHipMemoryResource *res =
             static_cast<ExternalHipMemoryResource *>(inst->metadata.ext_resource);
-        // automatic success
+        if(!external_buffer_is_registered(res->base, inst->metadata.layout->bytes_used,
+                                          reason)) {
+          return false;
+        }
         inst_offset =
             res->base - reinterpret_cast<uintptr_t>(base); // offset relative to our base
         return true;
@@ -1303,6 +1307,7 @@ namespace Realm {
         break;
       }
 
+      reason = "this memory only accepts ExternalHipMemoryResource";
       return false;
     }
 
@@ -1392,6 +1397,15 @@ namespace Realm {
         inst->notify_allocation(ALLOC_CANCELLED, RegionInstanceImpl::INSTOFFSET_FAILED,
                                 work_until);
         return ALLOC_CANCELLED;
+      }
+
+      // an external instance (whose precondition had not triggered yet) uses
+      //  the memory it was given rather than a new allocation
+      if(inst->metadata.ext_resource != nullptr) {
+        size_t inst_offset = 0;
+        AllocationResult result = register_external_instance(inst, inst_offset);
+        inst->notify_allocation(result, inst_offset, work_until);
+        return result;
       }
 
       // attempt hipMalloc, except for size=0 allocations
@@ -1515,7 +1529,8 @@ namespace Realm {
     // GPUFBMemory supports ExternalHipMemoryResource and
     //  ExternalHipArrayResource (not implemented)
     bool GPUDynamicFBMemory::attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                                size_t &inst_offset)
+                                                                size_t &inst_offset,
+                                                                std::string &reason)
     {
       {
         ExternalHipMemoryResource *res =
@@ -1530,6 +1545,7 @@ namespace Realm {
       // TODO: add hip array
 
       // not a kind we recognize
+      reason = "this memory only accepts ExternalHipMemoryResource";
       return false;
     }
 
@@ -1618,19 +1634,25 @@ namespace Realm {
 
     // GPUZCMemory supports ExternalHipPinnedHostResource
     bool GPUZCMemory::attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                         size_t &inst_offset)
+                                                         size_t &inst_offset,
+                                                         std::string &reason)
     {
       {
         ExternalHipPinnedHostResource *res =
             dynamic_cast<ExternalHipPinnedHostResource *>(inst->metadata.ext_resource);
         if(res) {
-          // automatic success - offset relative to our base
+          if(!external_buffer_is_registered(res->base, inst->metadata.layout->bytes_used,
+                                            reason)) {
+            return false;
+          }
+          // offset relative to our base
           inst_offset = res->base - reinterpret_cast<uintptr_t>(cpu_base);
           return true;
         }
       }
 
       // not a kind we recognize
+      reason = "this memory only accepts ExternalHipPinnedHostResource";
       return false;
     }
 
@@ -3100,6 +3122,9 @@ namespace Realm {
               log_gpu.info() << "memory " << (*it)->me
                              << " successfully registered with GPU " << gpus[i]->proc->me;
               gpus[i]->pinned_sysmems.insert((*it)->me);
+              // the gpu reaches this memory only through the registration, so
+              //  external buffers put in the memory must lie within it
+              (*it)->device_registered = true;
             } else {
               log_gpu.warning()
                   << "GPU #" << i << " has no mapping for registered memory ("

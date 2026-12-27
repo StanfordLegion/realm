@@ -636,7 +636,8 @@ namespace Realm {
       // GPUFBMemory supports ExternalCudaMemoryResource and
       //  ExternalCudaArrayResource
       virtual bool attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                      size_t &inst_offset);
+                                                      size_t &inst_offset,
+                                                      std::string &reason);
       virtual void unregister_external_resource(RegionInstanceImpl *inst);
 
       // for re-registration purposes, generate an ExternalInstanceResource *
@@ -677,7 +678,8 @@ namespace Realm {
       // GPUDynamicFBMemory supports ExternalCudaMemoryResource and
       //  ExternalCudaArrayResource
       virtual bool attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                      size_t &inst_offset);
+                                                      size_t &inst_offset,
+                                                      std::string &reason);
       virtual void unregister_external_resource(RegionInstanceImpl *inst);
 
       // for re-registration purposes, generate an ExternalInstanceResource *
@@ -710,7 +712,8 @@ namespace Realm {
 
       // GPUZCMemory supports ExternalCudaPinnedHostResource
       virtual bool attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                      size_t &inst_offset);
+                                                      size_t &inst_offset,
+                                                      std::string &reason);
       virtual void unregister_external_resource(RegionInstanceImpl *inst);
 
       // for re-registration purposes, generate an ExternalInstanceResource *
