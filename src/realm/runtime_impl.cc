@@ -72,6 +72,14 @@
 #include <sys/types.h>
 #endif
 
+// for the malloc arena limit (see set_malloc_arena_limit below)
+#ifdef __GLIBC__
+#include <limits.h>
+#include <malloc.h>
+#include <stdlib.h>
+#include <sys/sysinfo.h>
+#endif
+
 // include leak sanitizer interface if necessary for __lsan_ignore_object
 #ifdef __SANITIZE_ADDRESS__
 #if __SANITIZE_ADDRESS__
@@ -1129,6 +1137,125 @@ namespace Realm {
 
   ////////////////////////////////////////////////////////////////////////
   //
+  // malloc arena limit
+  //
+
+  namespace {
+    // glibc 2.34 to 2.38 decide the malloc arena limit of a process once: the
+    //  first time a thread finds no free arena while more than arena_test
+    //  arenas exist (8 by default, 2 on 32-bit hosts), they size the limit
+    //  from the CPU affinity of that thread instead of from the CPUs of the
+    //  machine (glibc bug 30945, fixed in 2.39 and in later updates of the 2.34
+    //  to 2.38 release branches, but many installed builds predate the fix).
+    //  If that thread is pinned to one core (Realm pins some of its threads to
+    //  single cores) the limit becomes 8: no arena is created again, every
+    //  later thread shares an existing one, and busy threads that share one
+    //  contend for its lock.  Whether a pinned thread gets there first changes
+    //  from run to run.
+    // Setting the limit before the runtime creates any threads takes the
+    //  affinity out of it.  The limit set is the arena count at which glibc
+    //  without the bug stops creating arenas: 8 per CPU that get_nprocs reports
+    //  (2 on 32-bit hosts), or arena_test + 1 if that is more, as glibc creates
+    //  arenas freely until there are more than arena_test.  On the 2.34 release
+    //  itself get_nprocs counts only the CPUs the calling thread may use.
+    // No limit is set if the environment gives one (MALLOC_ARENA_MAX or the
+    //  glibc.malloc.arena_max tunable), even one set after startup, too late for
+    //  glibc to read it.  Settings the application made with mallopt before
+    //  creating the runtime are not seen, as glibc cannot report them: a limit
+    //  is replaced, and an arena_test is not taken into account.  Nothing
+    //  changes if the process decided its limit before the runtime was created.
+    struct MallocArenaLimit {
+      enum Outcome
+      {
+        NOT_NEEDED,       // not glibc, or a single CPU
+        FROM_ENV,         // the environment gives the limit
+        SET,              // mallopt(M_ARENA_MAX, limit) succeeded
+        NOT_GLIBC_MALLOC, // mallopt failed: malloc is not glibc's
+      };
+      Outcome outcome = NOT_NEEDED;
+      int limit = 0;
+      const char *source = nullptr; // FROM_ENV: where the limit comes from
+    };
+
+#if defined(__GLIBC__) && defined(M_ARENA_MAX)
+    // the value the environment gives a glibc malloc setting, or 0 if it gives
+    //  none that glibc accepts (a positive number); as in glibc, the last valid
+    //  value in GLIBC_TUNABLES (a colon-separated list of name=value settings)
+    //  wins over the setting's own variable.  'source', if given, is set to
+    //  where the value comes from.
+    size_t malloc_setting_from_env(const char *variable, const char *tunable,
+                                   const char **source)
+    {
+      size_t value = 0;
+      const char *tunables = getenv("GLIBC_TUNABLES");
+      if(tunables != nullptr) {
+        const size_t length = strlen(tunable);
+        for(const char *p = strstr(tunables, tunable); p != nullptr;
+            p = strstr(p + 1, tunable)) {
+          if(((p == tunables) || (p[-1] == ':')) && (p[length] == '=')) {
+            const size_t v = strtoul(p + length + 1, nullptr, 0);
+            if(v > 0) {
+              value = v;
+              if(source != nullptr)
+                *source = "GLIBC_TUNABLES";
+            }
+          }
+        }
+      }
+      const char *own = getenv(variable);
+      if((value == 0) && (own != nullptr)) {
+        value = strtoul(own, nullptr, 0);
+        if((value > 0) && (source != nullptr))
+          *source = variable;
+      }
+      return value;
+    }
+#endif
+
+    MallocArenaLimit set_malloc_arena_limit(void)
+    {
+      MallocArenaLimit result;
+#if defined(__GLIBC__) && defined(M_ARENA_MAX)
+      if(malloc_setting_from_env("MALLOC_ARENA_MAX", "glibc.malloc.arena_max",
+                                 &result.source) > 0) {
+        result.outcome = MallocArenaLimit::FROM_ENV;
+        return result;
+      }
+      int cpus = get_nprocs();
+      // glibc assumes two CPUs when it cannot count them
+      if(cpus < 1)
+        cpus = 2;
+      // with a single CPU the limit does not depend on which thread decides it
+      if(cpus == 1)
+        return result;
+      // glibc's NARENAS_FROM_NCORES
+      size_t limit = size_t(cpus) * ((sizeof(long) == 4) ? 2 : 8);
+      const size_t arena_test = malloc_setting_from_env(
+          "MALLOC_ARENA_TEST", "glibc.malloc.arena_test", nullptr);
+      if(arena_test >= limit)
+        limit = (arena_test < size_t(INT_MAX)) ? (arena_test + 1) : size_t(INT_MAX);
+      // mallopt takes an int, and INT_MAX arenas are as good as no limit
+      result.limit = int((limit < size_t(INT_MAX)) ? limit : size_t(INT_MAX));
+      // glibc's mallopt always accepts a positive limit, so a failure means
+      //  that mallopt, and with it malloc, comes from elsewhere (a sanitizer
+      //  runtime, for example)
+      result.outcome = (mallopt(M_ARENA_MAX, result.limit) == 1)
+                           ? MallocArenaLimit::SET
+                           : MallocArenaLimit::NOT_GLIBC_MALLOC;
+#endif
+      return result;
+    }
+
+    // decided by the first runtime object created in the process
+    const MallocArenaLimit &malloc_arena_limit(void)
+    {
+      static const MallocArenaLimit limit = set_malloc_arena_limit();
+      return limit;
+    }
+  }; // namespace
+
+  ////////////////////////////////////////////////////////////////////////
+  //
   // class RuntimeImpl
   //
 
@@ -1155,6 +1282,8 @@ namespace Realm {
     , modules_created(false)
     , module_configs_created(false)
   {
+    // before this runtime creates any threads
+    malloc_arena_limit();
     machine = new MachineImpl(this);
   }
 
@@ -1982,6 +2111,24 @@ namespace Realm {
 
   void RuntimeImpl::finish_configure(void)
   {
+    // logging is configured now, so report the malloc arena limit decision
+    //  made when the runtime was created
+    const MallocArenaLimit &arena_limit = malloc_arena_limit();
+    switch(arena_limit.outcome) {
+    case MallocArenaLimit::SET:
+      log_runtime.info() << "glibc malloc arena limit requested: " << arena_limit.limit
+                         << " (glibc bug 30945; set MALLOC_ARENA_MAX to choose another)";
+      break;
+    case MallocArenaLimit::FROM_ENV:
+      log_runtime.info() << "glibc malloc arena limit left to " << arena_limit.source;
+      break;
+    case MallocArenaLimit::NOT_GLIBC_MALLOC:
+      log_runtime.info() << "glibc malloc arena limit not set: malloc is not glibc's";
+      break;
+    case MallocArenaLimit::NOT_NEEDED:
+      break;
+    }
+
     // mark all module config as finished
     std::map<std::string, ModuleConfig *>::iterator it;
     for(it = module_configs.begin(); it != module_configs.end(); it++) {
