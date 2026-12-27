@@ -240,9 +240,11 @@ synchronizer threads otherwise), and every successor waits for completion.
 HIP GPUs work the same way, with the `Hip::` counterparts of the names above
 (`Hip::get_task_hip_stream`, `Hip::StreamAwareTaskFuncPtr`,
 `Hip::set_task_ctxsync_required`) and `-hip:contextsync 1`. The HIP module
-does not record an event for a whole context, so tasks without the promise are
-always completed by a context synchronizer thread, which calls
-`hipDeviceSynchronize`.
+does not record an event for a whole context, so a context synchronizer thread
+completes tasks without the promise by calling `hipDeviceSynchronize`. With
+`-hip:contextsync 0`, or for a task that calls
+`Hip::set_task_ctxsync_required(false)`, completion covers only the task's
+stream.
 
 Before ROCm 6.3, polling an event with `hipEventQuery` can keep a
 `hipStreamWaitEvent` on the same event from returning until the event fires,
@@ -288,7 +290,7 @@ DMA refactor.
 - GPU (`-ll:gpu 1` or `2`, `-ll:zsize 32`, built with CUDA or HIP): deferred,
   stream-aware and plain chains (checking that the host ran ahead or did
   not), a chain alternating between two GPUs, GPU to CPU dependencies and
-  postconditions, a GPU task feeding a copy out of frame-buffer memory,
+  postconditions (also for work that is not on the task's stream), a GPU task feeding a copy out of frame-buffer memory,
   finish events, profiling, poison, 500 replays, mixed GPU/CPU chains.
 - Two ranks (`-only Remote`): remote instantiate/destroy, remote instantiation
   with interpolated arguments, pre/postconditions and instantiation-time

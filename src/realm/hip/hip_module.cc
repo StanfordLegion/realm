@@ -1072,9 +1072,10 @@ namespace Realm {
     // The scheduler thread runs the task function directly, so these hooks
     // do what GPUTaskScheduler does for normal tasks: select the device,
     // hand the task a stream, and track completion of the work it launched.
-    // Each task leaves behind a token, a HIP event recorded after its work,
-    // which doubles as its completion fence and as the thing dependent GPU
-    // tasks on this processor make their streams wait on.
+    // Each task leaves behind a token, a HIP event recorded on its stream after
+    // its work. Dependents of a deferred-effects task on this processor make
+    // their streams wait on it. It is also the task's completion fence, unless
+    // the task needs a context synchronization or event_query_delays_waits().
 
     namespace {
       class SubgraphGPUNotification : public GPUCompletionNotification {
@@ -1101,12 +1102,16 @@ namespace Realm {
     //  must not be polled there.
     static bool event_query_delays_waits(void)
     {
+#ifdef __HIP_PLATFORM_AMD__
       static const bool delays = []() {
         int version = 0;
         CHECK_HIP(hipRuntimeGetVersion(&version));
         return version < 60300000; // major * 10^7 + minor * 10^5 + patch
       }();
       return delays;
+#else
+      return false; // the version would be that of the CUDA runtime
+#endif
     }
 
     unsigned GPUProcessor::subgraph_task_flags(Processor::TaskFuncID func_id)
@@ -1200,9 +1205,9 @@ namespace Realm {
           (ThreadLocal::context_sync_required > 0) ||
           ((ThreadLocal::context_sync_required < 0) && !deferred_effects &&
            gpu->module->config->cfg_task_context_sync);
-      // the token: everything the task did is complete once it fires
-      // (only deferred-effects tasks hand it to dependents, and those never
-      //  take the context synchronizer path)
+      // the token: everything the task put on its stream is complete once it
+      //  fires (that is all of its work if it has deferred effects, and only
+      //  such tasks hand the token to dependents)
       hipEvent_t token = gpu->event_pool.get_event();
       CHECK_HIP(hipEventRecord(token, s->get_stream()));
       assert(ThreadLocal::subgraph_completion_event == nullptr);

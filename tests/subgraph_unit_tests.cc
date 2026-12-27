@@ -3408,6 +3408,8 @@ static void set_task_gpu_ctxsync_required(bool required)
 
 extern "C" void subgraph_gpu_spin_add(void *stream, int *dst, const int *src, int add,
                                       long long spin_ns);
+extern "C" void subgraph_gpu_spin_add_other_stream(int *dst, const int *src, int add,
+                                                   long long spin_ns);
 
 static std::vector<Processor> all_gpus()
 {
@@ -3468,6 +3470,8 @@ static int gpu_deferred_task_id = 0; // DeferredEffectsProperty
 static int gpu_plain_task_id = 0;    // the same function without the property
 static int gpu_stream_task_id = 0;   // stream-aware prototype (implicitly deferred)
 static int gpu_fevent_task_id = 0;   // deferred, asks for its finish event
+static int gpu_other_stream_task_id = 0; // plain, its work is not on the task's stream
+static int gpu_other_stream_ctxsync_task_id = 0; // and it asks for a context sync
 static int read_int_task_id = 0;     // CPU: copies *src to an atomic
 static int gpu_fb_write_task_id = 0; // deferred, writes frame-buffer memory
 static int gpu_ctxsync_task_id =
@@ -3493,6 +3497,21 @@ static void gpu_spin_stream_task(const void *args, size_t arglen, const void *us
   if(a->stamp)
     *a->stamp = Clock::current_time();
   subgraph_gpu_spin_add(stream, a->dst, a->src, a->add, a->spin_ns);
+}
+
+static void gpu_other_stream_task(const void *args, size_t arglen, const void *userdata,
+                                  size_t userlen, Processor p)
+{
+  const GpuSpinArgs *a = static_cast<const GpuSpinArgs *>(args);
+  subgraph_gpu_spin_add_other_stream(a->dst, a->src, a->add, a->spin_ns);
+}
+
+static void gpu_other_stream_ctxsync_task(const void *args, size_t arglen,
+                                          const void *userdata, size_t userlen,
+                                          Processor p)
+{
+  set_task_gpu_ctxsync_required(true);
+  gpu_other_stream_task(args, arglen, userdata, userlen, p);
 }
 
 struct ReadIntArgs {
@@ -3532,6 +3551,8 @@ static void register_gpu_tasks()
   read_int_task_id = task_id_counter++;
   gpu_fb_write_task_id = task_id_counter++;
   gpu_ctxsync_task_id = task_id_counter++;
+  gpu_other_stream_task_id = task_id_counter++;
+  gpu_other_stream_ctxsync_task_id = task_id_counter++;
   Runtime::get_runtime().register_task(read_int_task_id, read_int_task);
   if(all_gpus().empty())
     return;
@@ -3559,6 +3580,14 @@ static void register_gpu_tasks()
   Processor::register_task_by_kind(
       Processor::TOC_PROC, false /*!global*/, gpu_stream_task_id,
       CodeDescriptor(gpu_spin_stream_task), ProfilingRequestSet())
+      .wait();
+  Processor::register_task_by_kind(
+      Processor::TOC_PROC, false /*!global*/, gpu_other_stream_task_id,
+      CodeDescriptor(gpu_other_stream_task), ProfilingRequestSet())
+      .wait();
+  Processor::register_task_by_kind(
+      Processor::TOC_PROC, false /*!global*/, gpu_other_stream_ctxsync_task_id,
+      CodeDescriptor(gpu_other_stream_ctxsync_task), ProfilingRequestSet())
       .wait();
   CodeDescriptor fevent(gpu_fevent_task);
   fevent.add_property(new DeferredEffectsProperty);
@@ -3682,13 +3711,22 @@ private:
   bool completed = false;
 };
 
-// A deferred GPU task followed by a CPU task and an external postcondition:
-// both must see the kernel's result, i.e. wait for the device, not for the
-// task function.
+// A GPU task followed by a CPU task and an external postcondition: both must
+// see the kernel's result, i.e. wait for the device, not for the task function.
+// A task without the deferred-effects promise may launch the kernel on any
+// stream, so waiting for the task's own stream is not enough for it.
 class GpuToCpuTest : public SubgraphTest {
 public:
-  std::string name() const override { return "Gpu.ToCpu"; }
-  bool can_run() override { return gpu_tests_can_run(); }
+  GpuToCpuTest(const char *_name, int *_task_id, bool _needs_default_ctxsync = false)
+    : test_name(_name)
+    , task_id(_task_id)
+    , needs_default_ctxsync(_needs_default_ctxsync)
+  {}
+  std::string name() const override { return test_name; }
+  bool can_run() override
+  {
+    return gpu_tests_can_run() && !(needs_default_ctxsync && ctxsync_disabled());
+  }
 
   void init() override
   {
@@ -3698,7 +3736,7 @@ public:
     SubgraphDefinition sd;
     sd.concurrency_mode = SubgraphDefinition::ONE_SHOT;
     GpuSpinArgs a{buf.ptr, nullptr, 42, 1000000 /*1 ms*/, nullptr};
-    int g = make_task_desc(sd, gpu, gpu_deferred_task_id, &a, sizeof(a));
+    int g = make_task_desc(sd, gpu, *task_id, &a, sizeof(a));
     ReadIntArgs r{buf.ptr, &seen};
     int c = make_task_desc(sd, worker_cpus()[0], read_int_task_id, &r, sizeof(r));
     add_dependency(sd, SubgraphDefinition::OPKIND_TASK, g,
@@ -3741,6 +3779,25 @@ public:
   bool hung() const override { return !completed; }
 
 private:
+  // whether the run was told that tasks need no context synchronization by
+  // default (contextsync 0), in which case only the task's stream is waited for
+  static bool ctxsync_disabled()
+  {
+#ifdef REALM_USE_CUDA
+    const char *module = "cuda";
+#else
+    const char *module = "hip";
+#endif
+    int v = -1;
+    const ModuleConfig *config = Runtime::get_runtime().get_module_config(module);
+    return config &&
+           (config->get_property<int>("task_context_sync", v) == REALM_SUCCESS) &&
+           (v == 0);
+  }
+
+  std::string test_name;
+  int *task_id;
+  bool needs_default_ctxsync;
   Processor gpu;
   ZcBuffer buf;
   std::atomic<int64_t> seen{-1};
@@ -6912,7 +6969,11 @@ static std::vector<std::unique_ptr<SubgraphTest>> make_tests()
   tests.emplace_back(new GpuChainTest("Gpu.DeferredChain", &gpu_deferred_task_id, true));
   tests.emplace_back(new GpuChainTest("Gpu.StreamAwareChain", &gpu_stream_task_id, true));
   tests.emplace_back(new GpuChainTest("Gpu.PlainChain", &gpu_plain_task_id, false));
-  tests.emplace_back(new GpuToCpuTest());
+  tests.emplace_back(new GpuToCpuTest("Gpu.ToCpu", &gpu_deferred_task_id));
+  tests.emplace_back(
+      new GpuToCpuTest("Gpu.OtherStream", &gpu_other_stream_task_id, true));
+  tests.emplace_back(
+      new GpuToCpuTest("Gpu.OtherStreamCtxsync", &gpu_other_stream_ctxsync_task_id));
   tests.emplace_back(new GpuFinishEventTest());
   tests.emplace_back(new GpuProfilingTest());
   tests.emplace_back(new GpuReplayTest());

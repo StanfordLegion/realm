@@ -88,3 +88,22 @@ extern "C" void subgraph_gpu_spin_add(void *stream, int *dst, const int *src, in
   }
 #endif
 }
+
+// The same on a stream Realm does not know about. It is created on first use,
+// for the device current then, and kept: destroying it could wait for its work.
+extern "C" void subgraph_gpu_spin_add_other_stream(int *dst, const int *src, int add,
+                                                   long long spin_ns)
+{
+#ifdef REALM_USE_CUDA
+  static cudaStream_t stream = nullptr;
+  const bool ok = stream || (cudaStreamCreate(&stream) == cudaSuccess);
+#else
+  static hipStream_t stream = nullptr;
+  const bool ok = stream || (hipStreamCreate(&stream) == hipSuccess);
+#endif
+  if(!ok) {
+    fprintf(stderr, "cannot create a stream\n");
+    abort();
+  }
+  subgraph_gpu_spin_add(stream, dst, src, add, spin_ns);
+}
