@@ -3637,20 +3637,23 @@ public:
                                   config.hang_timeout);
     // Whether the host gets ahead also depends on the OS: a thread woken to
     // poll for the kernel's completion may take the GPU processor's core until
-    // the kernel is done. One run in which the host did get ahead shows that
-    // it can; the values must be right in every run.
-    const int max_runs = expect_ahead ? 5 : 1;
-    for(runs = 0; completed && values_ok && (runs < max_runs); runs++) {
-      if((runs > 0) && ran_ahead())
-        break;
+    // the kernel is done (-ll:pin_gpu avoids most of that). So most runs must
+    // get ahead, not all. Everything else must hold in every run.
+    const int num_runs = expect_ahead ? 5 : 1;
+    for(int r = 0; completed && (r < num_runs); r++) {
       for(int i = 0; i < N; i++)
         buf.ptr[i] = 0;
-      t0 = Clock::current_time();
+      const double t0 = Clock::current_time();
       completed = wait_with_timeout(sg.instantiate(nullptr, 0, ProfilingRequestSet()),
                                     config.hang_timeout);
-      t1 = Clock::current_time();
-      for(int i = 0; completed && (i < N); i++)
+      const double finish = Clock::current_time() - t0;
+      if(!completed)
+        return;
+      for(int i = 0; i < N; i++)
         values_ok = values_ok && (buf.ptr[i] == i + 1);
+      // the finish event waited for the device
+      finish_ok = finish_ok && (finish >= 0.5 * total_spin);
+      spreads.push_back(stamps[N - 1] - stamps[0]);
     }
   }
 
@@ -3658,21 +3661,22 @@ public:
   {
     if(!completed)
       return false;
-    const double total_spin = N * spin_ns * 1e-9;
-    const double bodies = stamps[N - 1] - stamps[0];
-    const double finish = t1 - t0;
-    // the finish event waited for the device
-    bool finish_ok = finish >= 0.5 * total_spin;
     // deferred: the host enqueued everything while the first kernel waited;
     // otherwise each task waited for the previous kernel
-    bool ahead_ok =
-        expect_ahead ? ran_ahead() : (bodies >= 0.5 * (N - 1) * spin_ns * 1e-9);
-    bool ok = values_ok && finish_ok && ahead_ok;
+    int ahead = 0, behind = 0;
     std::ostringstream os;
-    os << name() << ": last value " << buf.ptr[N - 1] << " (want " << N
-       << "), task functions spread over " << bodies * 1e3 << " ms, finished after "
-       << finish * 1e3 << " ms (" << N << " kernels of " << spin_ns / 1000 << " us), run "
-       << runs;
+    os << name() << ": values " << (values_ok ? "ok" : "WRONG") << ", finish event "
+       << (finish_ok ? "ok" : "EARLY") << ", " << N << " kernels of " << spin_ns / 1000
+       << " us, task functions spread over";
+    for(double spread : spreads) {
+      ahead += (spread < 0.5 * total_spin);
+      behind += (spread >= 0.5 * (N - 1) * spin_ns * 1e-9);
+      os << " " << spread * 1e3;
+    }
+    const int num_runs = static_cast<int>(spreads.size());
+    os << " ms, host got ahead in " << ahead << " of " << num_runs << " runs";
+    const bool ahead_ok = expect_ahead ? (2 * ahead > num_runs) : (behind == num_runs);
+    const bool ok = values_ok && finish_ok && ahead_ok;
     if(ok)
       report(os.str());
     else
@@ -3690,14 +3694,9 @@ public:
   bool hung() const override { return !completed; }
 
 private:
-  // all the task functions ran in much less time than their kernels take
-  bool ran_ahead() const
-  {
-    return (stamps[N - 1] - stamps[0]) < (0.5 * N * spin_ns * 1e-9);
-  }
-
   static constexpr int N = 12;
   static constexpr long long spin_ns = 200000;
+  static constexpr double total_spin = N * spin_ns * 1e-9; // seconds
   std::string test_name;
   int *task_id;
   bool expect_ahead;
@@ -3705,9 +3704,8 @@ private:
   ZcBuffer buf;
   std::vector<double> stamps;
   Subgraph sg;
-  double t0 = 0, t1 = 0;
-  int runs = 0;
-  bool values_ok = true;
+  std::vector<double> spreads; // of each measured run, in seconds
+  bool values_ok = true, finish_ok = true;
   bool completed = false;
 };
 

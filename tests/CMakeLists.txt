@@ -443,13 +443,15 @@ if(TEST_USE_GPU)
   target_sources(subgraph_unit_tests PRIVATE "${REALM_TEST_DIR}/subgraph_unit_tests_gpu.cu")
   target_compile_definitions(subgraph_unit_tests PRIVATE SUBGRAPH_TESTS_GPU=1)
   target_link_libraries(subgraph_unit_tests ${TEST_GPU_LIBS})
+  # some tests check that the host runs ahead of the GPU: with -ll:pin_gpu, other
+  # runtime threads do not take the GPU processor's core (needs a spare core)
   add_test(NAME subgraph_unit_tests_gpu
-           COMMAND $<TARGET_FILE:subgraph_unit_tests> -ll:cpu 4 -ll:gpu 1 -ll:zsize 32)
+           COMMAND $<TARGET_FILE:subgraph_unit_tests> -ll:cpu 4 -ll:gpu 1 -ll:zsize 32 -ll:pin_gpu)
   set_tests_properties(subgraph_unit_tests_gpu PROPERTIES RESOURCE_LOCK gpu TIMEOUT 600)
   if(REALM_USE_CUDA)
     add_test(NAME subgraph_unit_tests_gpu_validation
              COMMAND $<TARGET_FILE:subgraph_unit_tests> -ll:cpu 4 -ll:gpu 1 -ll:zsize 32
-                     -cuda:validation -only Gpu.)
+                     -ll:pin_gpu -cuda:validation -only Gpu.)
     # the run is vacuous when the hook could not be enabled (no libcupti.so on
     # the library path): the runtime warns, and that warning fails the test
     set_tests_properties(subgraph_unit_tests_gpu_validation
