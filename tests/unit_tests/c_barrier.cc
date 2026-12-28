@@ -326,6 +326,11 @@ TEST_F(CBarrierTest, DestroyValidation)
   EXPECT_EQ(realm_barrier_destroy(runtime, gen0_handle(barrier), NULL),
             REALM_BARRIER_ERROR_INVALID_BARRIER);
 
+  // A BARRIER MUST COMPLETE AT LEAST ONE GENERATION BEFORE DESTRUCTION
+  //  (event.h): there is no legal way to destroy one that was created and
+  //  never used.  This test destroyed an unused barrier, which is the same
+  //  class of illegal program as naming the wrong generation.
+  ASSERT_REALM(realm_barrier_arrive(runtime, barrier, 1, REALM_NO_EVENT, nullptr, 0));
   EXPECT_EQ(realm_barrier_destroy(runtime, barrier, NULL), REALM_SUCCESS);
 }
 

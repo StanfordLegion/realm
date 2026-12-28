@@ -155,7 +155,19 @@ static void REALM_FNPTR top_level_task(const void *args, size_t arglen,
   VERIFY_REALM(realm_event_wait(runtime, merged, REALM_WAIT_INFINITE, &poisoned));
   VERIFY(poisoned == 0);
 
-  VERIFY_REALM(realm_barrier_destroy(runtime, b, NULL));
+  /* DESTROY THE GENERATION SOMEBODY LAST ARRIVED AT.  The workers run three
+   * phases, so generation 3 is the last one anybody arrives at; destroying the
+   * created handle named generation 1 (round 10, E10-02).  Harmless while
+   * destruction is a no-op, and wrong as soon as slots are recycled. */
+  {
+    realm_barrier_t b_last = b;
+    int p;
+    for(p = 1; p < 3; p++) {
+      VERIFY_REALM(realm_barrier_advance(runtime, b_last, &b_last));
+      VERIFY(b_last.id != REALM_NO_EVENT);
+    }
+    VERIFY_REALM(realm_barrier_destroy(runtime, b_last, NULL));
+  }
 }
 
 int main(int argc, char **argv)

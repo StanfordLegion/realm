@@ -100,6 +100,25 @@ struct PhaseWorkerArgs {
   int worker_id;
 };
 
+// DESTROY THE GENERATION SOMEBODY LAST ARRIVED AT, not the one the handle was
+//  created at.  event.h: destruction names the last generation ANY process
+//  arrived at, anywhere in the machine - so a test whose workers run several
+//  phases has to advance the driver's handle to the last of them before
+//  destroying it.  Four of the destructions in this file named generation 1
+//  while the run had used five (round 10, E10-02).  It is harmless while
+//  destruction is a no-op and stops being harmless the moment slots are
+//  recycled, which is exactly when a test that models the contract wrongly
+//  stops being a test.
+static realm_barrier_t at_phase(realm_runtime_t runtime, realm_barrier_t b, int phases)
+{
+  realm_barrier_t h = b;
+  for(int p = 1; p < phases; p++) {
+    VERIFY_REALM(realm_barrier_advance(runtime, h, &h));
+    VERIFY(h.id != REALM_NO_EVENT);
+  }
+  return h;
+}
+
 void REALM_FNPTR phase_worker_task(const void *args, size_t arglen, const void *userdata,
                                    size_t userlen, realm_processor_t proc)
 {
@@ -282,7 +301,7 @@ static void test_multi_phase_plain_barrier(realm_runtime_t runtime,
   int poisoned = 1;
   VERIFY_REALM(realm_event_wait(runtime, all_done, REALM_WAIT_INFINITE, &poisoned));
   VERIFY(poisoned == 0);
-  VERIFY_REALM(realm_barrier_destroy(runtime, b, NULL));
+  VERIFY_REALM(realm_barrier_destroy(runtime, at_phase(runtime, b, num_phases), NULL));
   log_app.info("test_multi_phase_plain_barrier PASSED");
 }
 
@@ -414,8 +433,10 @@ static void test_alter_arrival_count(realm_runtime_t runtime,
   VERIFY_REALM(realm_barrier_arrive(runtime, b_dec2, 2, REALM_NO_EVENT, nullptr, 0));
   VERIFY_REALM(realm_event_wait(runtime, b_dec2.id, REALM_WAIT_INFINITE, nullptr));
 
-  VERIFY_REALM(realm_barrier_destroy(runtime, b1, NULL));
-  VERIFY_REALM(realm_barrier_destroy(runtime, b_dec, NULL));
+  // b2 and b_dec2 are generation 2, which is the last generation either
+  //  barrier was arrived at - see at_phase().
+  VERIFY_REALM(realm_barrier_destroy(runtime, b2, NULL));
+  VERIFY_REALM(realm_barrier_destroy(runtime, b_dec2, NULL));
   log_app.info("test_alter_arrival_count PASSED");
 }
 
@@ -447,7 +468,8 @@ static void test_remote_alter_and_subscribe(realm_runtime_t runtime,
 
   VERIFY_REALM(realm_event_wait(runtime, worker_ev, REALM_WAIT_INFINITE, &poisoned));
   VERIFY(poisoned == 0);
-  VERIFY_REALM(realm_barrier_destroy(runtime, b1, NULL));
+  // b2, not b1: generation 2 is the last one arrived at.
+  VERIFY_REALM(realm_barrier_destroy(runtime, b2, NULL));
   log_app.info("test_remote_alter_and_subscribe PASSED");
 }
 
@@ -494,7 +516,7 @@ static void test_reduction_barrier(realm_runtime_t runtime,
   int poisoned = 1;
   VERIFY_REALM(realm_event_wait(runtime, all_done, REALM_WAIT_INFINITE, &poisoned));
   VERIFY(poisoned == 0);
-  VERIFY_REALM(realm_barrier_destroy(runtime, b, NULL));
+  VERIFY_REALM(realm_barrier_destroy(runtime, at_phase(runtime, b, num_phases), NULL));
   log_app.info("test_reduction_barrier PASSED");
 }
 
