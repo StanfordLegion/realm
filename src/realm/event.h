@@ -318,13 +318,33 @@ namespace Realm {
      * Release this barrier, allowing the runtime to recycle it.
      *
      * CALL IT EXACTLY ONCE, ANYWHERE IN THE MACHINE, ON A HANDLE NAMING THE
-     * LAST GENERATION YOU ARRIVED AT and intend to use. It is NOT collective:
-     * one call from one node ends the barrier's life for everybody.
+     * LAST GENERATION ANY PROCESS ARRIVED AT. It is NOT collective - one call
+     * from one node ends the barrier's life for everybody - but the generation
+     * it names is a GLOBAL property, not a local one: if process A arrives at
+     * generations 1-3 while process B arrives at 1-5, a call made by A must
+     * still name generation 5. (This paragraph used to say "the last
+     * generation YOU arrived at", which is the same thing only when every
+     * process stops together.)
      *
      * NAME A GENERATION SOMEBODY ARRIVES AT. The common loop shape is
      * `b = b.advance_barrier()`, which leaves `b` naming one generation PAST
      * the last one used. Destroying that handle names a generation nobody
      * arrives at. Destroy the handle you last arrived on instead.
+     *
+     * YOU NEED NOT WAIT FOR IT TO TRIGGER. Destruction may be called while the
+     * generation it names is still open; the runtime reclaims the barrier once
+     * that generation has triggered, which is its problem and not yours.
+     *
+     * A BARRIER MUST COMPLETE AT LEAST ONE GENERATION FIRST. There is no legal
+     * way to destroy a barrier that was created and never used - if an error
+     * path may create one and skip it, run a generation anyway.
+     *
+     * NO_BARRIER MAY NOT BE DESTROYED, and neither may a handle naming
+     * generation 0: both fail the lookup of the barrier itself. Note this does
+     * not conflict with the zero-count rule on arrive() - a zero-count arrival
+     * on NO_BARRIER is a no-op, but destruction is not a zero call. A handle
+     * whose `timestamp` is non-zero IS fine to destroy on: the timestamp is
+     * Realm's bookkeeping and carries no meaning for you here.
      *
      * YOUR HANDLES KEEP WORKING. A barrier is a generational event structure
      * like any other event in Realm, and destruction does not invalidate
@@ -372,13 +392,21 @@ namespace Realm {
      * alter_arrival_count), whichever handle it was advanced from. An
      * alteration is held open by an arrival at its own generation, and later
      * generations cannot trigger before that one, so they need no branch of
-     * their own - and a handle that carries one keeps its node out of the
-     * barrier's arrival tree permanently.
+     * their own. (An earlier version of this note said a handle that carries
+     * one "keeps its node out of the barrier's arrival tree permanently".
+     * NOTHING IS PERMANENT: an arrival branch stops gating a node's arrivals
+     * once the generation it names has triggered, and the node is then back on
+     * the aggregating path. Carrying a branch longer than it is needed costs
+     * latency for as long as it lasts and nothing after that.)
      *
      * Advance whichever handle you have. The result is safe to arrive on
-     * except at the two ends: advancing NO_BARRIER does not produce a usable
-     * barrier, and advancing the last phase returns NO_BARRIER. Check the
-     * result if your program can reach MAX_PHASES.
+     * except at the two ends: advancing the last phase returns NO_BARRIER, and
+     * ADVANCING NO_BARRIER IS AN ERROR rather than a no-op - it names no
+     * barrier, so there is no next phase of it. Check the result if your
+     * program can reach MAX_PHASES. A handle naming generation 0 is likewise
+     * not a phase: generations are numbered from 1, the phase before the first
+     * is NO_BARRIER, and a hand-built generation-0 handle is refused by every
+     * call that takes one.
      * \return the new barrier handle, or NO_BARRIER past the last phase.
      */
     Barrier advance_barrier(void) const;
@@ -515,6 +543,15 @@ namespace Realm {
      * generation, and the later generation cannot be reached until the earlier
      * one has triggered - which it cannot do until the raise has landed.
      *
+     * "AFTER THE PREVIOUS GENERATION HAS TRIGGERED" IS BY THE OWNER'S CLOCK.
+     * The owner is what decides when a generation triggered, and every
+     * alteration is applied there. Do not try to reason about whether your
+     * alteration is seen before or after a trigger: that ordering is the
+     * owner's to answer and not yours, and a program written to depend on your
+     * answer is wrong even when it works. What you can rely on is the handle -
+     * an arrival carrying a timestamp is held until the alteration it names has
+     * been applied - and nothing else.
+     *
      * NOTHING ORDERS TWO TASKS ON ONE NODE. If a task that arrives must run
      * after a task that alters, that ordering is YOURS to arrange - with a
      * precondition, a completion event, whatever your program already uses.
@@ -610,6 +647,13 @@ namespace Realm {
      * arrival with them. The decrement is chained to the raise, so the owner
      * applies them in that order, and nothing is left owing.
      *
+     * PARTIAL CANCELLATION COMPOSES AS THE ARITHMETIC SUGGESTS, and the full
+     * cancellation above is one case of it rather than the rule: a chained
+     * `+k` followed by `-j` needs `k + 1 - j` arrivals on the handle. Withdraw
+     * three of five and four arrivals are still owed on it; withdraw all five
+     * and the alterer's own reserved arrival with them, as above, and none
+     * are.
+     *
      * BUT A GENERATION STILL NEEDS ONE REAL ARRIVAL. A decrement stands in for
      * an arrival; it cannot be the only one a generation ever gets. Cancelling
      * the last outstanding arrival drives the count to zero, and a count of
@@ -700,11 +744,19 @@ namespace Realm {
      * rather than lost. The arrival still counts; refusing to count it would
      * hang the barrier instead of poisoning it.
      *
-     * A COUNT OF ZERO DOES NOTHING. It satisfies no arrival, so `wait_on` gates
-     * nothing, a poisoned `wait_on` poisons nothing, and any `reduce_value` is
-     * discarded. The call returns without contacting the barrier at all, and
-     * logs a warning: nothing in Realm needs a zero-count arrival, so one is
-     * much more likely to be a miscomputed count than a deliberate no-op.
+     * A COUNT OF ZERO DOES NOTHING, SILENTLY, ON ANY HANDLE. It satisfies no
+     * arrival, so `wait_on` gates nothing, a poisoned `wait_on` poisons
+     * nothing, and any `reduce_value` is discarded. The call returns without
+     * contacting the barrier at all. It is a CORRECT call on any handle -
+     * including NO_BARRIER and a handle whose generation has already triggered
+     * - because it touches no state there is anything to be wrong about: the
+     * model is free(NULL). The same holds for alter_arrival_count with a delta
+     * of 0, which returns the handle unchanged.
+     *
+     * No warning is logged. An earlier version logged one, on the reasoning
+     * that a zero count is more likely to be a miscomputed count than a
+     * deliberate no-op; that reasoning was rejected, because an allocator does
+     * not warn you for free(NULL) either.
      *
      * The one arrival that cannot carry poison is an arrival on a REDUCTION
      * barrier, which aborts instead (see below).
@@ -757,6 +809,18 @@ namespace Realm {
      * (`ID::NODE_FIELD_WIDTH`, 16 by default, so ~65k ranks), so the ceiling is
      * INT64_MAX >> NODE_FIELD_WIDTH. Building Realm with a wider node-id field
      * to support more ranks lowers this ceiling by the same number of bits.
+     *
+     * IN PRACTICE A MUCH LOWER LIMIT BINDS FIRST, and it is the one to design
+     * against: THE EXPECTED ARRIVAL COUNT OF ANY GENERATION MAY NEVER EXCEED
+     * UINT32_MAX. That is a limit on the count the barrier is waiting for, not
+     * on the arrivals you make, and it must hold under EVERY ordering of the
+     * alterations in flight - a raise that would exceed it is an error even if
+     * a decrement already issued would have brought the total back down, since
+     * you do not control which the owner applies first. Exceeding it is a fatal
+     * error naming the generation and the count. No legal program can then
+     * reach the per-node ceiling above, since one node's share of a generation
+     * cannot exceed what that generation expects without over-arriving, which
+     * is an error already; the ceiling is kept as defence in depth.
      *
      * A COUNT ABOVE INT_MAX IS ONLY ALLOWED WITHOUT A VALUE. Any count is fine
      * on its own - it is sent in pieces. But `reduce_value` is applied once per
@@ -819,6 +883,17 @@ namespace Realm {
      * This does NOT subscribe to the barrier: on a node that has not already
      * learned of the generation it will keep returning false. Wait on the
      * barrier, or subscribe, before relying on it.
+     *
+     * ONE SUBSCRIPTION IS ENOUGH, AND IT IS ENOUGH FOR LATER GENERATIONS TOO.
+     * A process that has subscribed to any generation may poll this - or
+     * has_triggered() - for that generation and for every one after it,
+     * without subscribing again. The runtime may drop a process that has gone
+     * quiet from its notification set and re-add it when it next asks for
+     * something, and that is invisible to you: it is not a reason for the
+     * polling loop to re-subscribe, and a loop that works must not stop
+     * working because the runtime has reorganised itself underneath it. What
+     * you may NOT do is poll a generation BELOW the one you subscribed to on a
+     * node that never learned about it - that generation's record may be gone.
      */
     bool get_result(void *value, size_t value_size) const;
   };
