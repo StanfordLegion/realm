@@ -43,6 +43,7 @@ namespace Realm {
   }; // namespace Config
 
   class RegionInstanceImpl;
+  class InstanceLayoutGeneric;
   class NetworkModule;
   class NetworkSegment;
   class ByteArray;
@@ -149,13 +150,33 @@ namespace Realm {
     AllocationResult register_external_instance(RegionInstanceImpl *inst,
                                                 size_t &inst_offset);
 
-    // nothing is registered on behalf of an external instance, so an external
-    //  buffer [buf_base, buf_base + buf_bytes) may only be placed in this
-    //  memory if every registration the memory advertises (its network segment,
-    //  unless registered on demand, and any device registration) already covers
-    //  it - returns false and sets 'reason' if not
-    bool external_buffer_is_registered(uintptr_t buf_base, size_t buf_bytes,
-                                       std::string &reason);
+    // a memory with storage of its own shares that storage as a whole - with
+    //  networks, with GPUs that pin it, and with other processes on this node
+    //  (shared memory, CUDA IPC) - and transfers reach every instance in the
+    //  memory through those shared views of it, so an external buffer
+    //  [buf_base, buf_base + buf_bytes) may only be placed in such a memory if
+    //  it lies inside the memory's storage - returns false and sets 'reason' if
+    //  not (a memory with no storage of its own, like the one -ll:ext_sysmem
+    //  creates, shares nothing and accepts any buffer)
+    bool external_buffer_in_storage(uintptr_t buf_base, size_t buf_bytes,
+                                    std::string &reason);
+
+    // the types of layout pieces (see PieceLayoutTypes) that instances in this
+    //  memory may use, as a mask with bit 'type' set for each - the default is
+    //  affine pieces only.  The transfer planner picks paths from the source
+    //  and destination memories alone, so every channel that claims a path to
+    //  or from this memory must handle every type in the mask.
+    virtual uint64_t layout_piece_types(void) const;
+
+    // checks that every piece of 'layout' is of a type this memory holds -
+    //  returns false and sets 'reason' if not
+    bool layout_is_supported(const InstanceLayoutGeneric &layout,
+                             std::string &reason) const;
+
+    // the check that starts every creation: if this memory cannot hold an
+    //  instance with the layout 'inst' was given, it logs why, notifies the
+    //  instance that its allocation failed, and returns false
+    bool accept_instance_layout(RegionInstanceImpl *inst);
 
     // for re-registration purposes, generate an ExternalInstanceResource *
     //  (if possible) for a given instance, or a subset of one
@@ -212,10 +233,6 @@ namespace Realm {
     MemoryKind kind;
     Memory::Kind lowlevel_kind{Memory::Kind::NO_MEMKIND};
     NetworkSegment *segment{nullptr};
-    // set at startup by a module (e.g. CUDA or HIP) that has registered this
-    //  memory's storage with a device and relies on that registration to
-    //  reach every instance in the memory
-    bool device_registered{false};
     ModuleSpecificInfo *module_specific{nullptr};
 
     // we keep a dedicated instance list for locally created

@@ -806,11 +806,71 @@ namespace Realm {
               needs_fast_multifield = true;
               break;
             }
-          } else { // Non-affine transfers
+          } else if(in_nonaffine && out_nonaffine) {
+            // Array -> Array
+            // the two iterators walk the same domain from the same point in the
+            //  same dimension order, so a step of the same number of bytes is
+            //  the same box in both - find the largest step both arrays allow
+            AddressInfoCudaArray src_info, dst_info;
+            size_t step_limit = bytes_left;
+            size_t bytes = 0;
+            while(true) {
+              bytes =
+                  in_port->iter->step_custom(step_limit, src_info, true /*tentative*/);
+              if(bytes == 0) {
+                break;
+              }
+              size_t dst_bytes =
+                  out_port->iter->step_custom(bytes, dst_info, true /*tentative*/);
+              if(dst_bytes == bytes) {
+                break;
+              }
+              // the destination takes less in one step - retry the source with
+              //  that limit
+              in_port->iter->cancel_step();
+              if(dst_bytes == 0) {
+                bytes = 0;
+                break;
+              }
+              out_port->iter->cancel_step();
+              step_limit = dst_bytes;
+            }
+            if(bytes == 0) {
+              break; // flow control or end of array
+            }
+            if((src_info.width_in_bytes != dst_info.width_in_bytes) ||
+               (src_info.height != dst_info.height) ||
+               (src_info.depth != dst_info.depth)) {
+              log_gpudma.fatal()
+                  << "array copy shape mismatch: src=" << src_info.width_in_bytes << "x"
+                  << src_info.height << "x" << src_info.depth
+                  << " dst=" << dst_info.width_in_bytes << "x" << dst_info.height << "x"
+                  << dst_info.depth;
+              abort();
+            }
+            in_port->iter->confirm_step();
+            out_port->iter->confirm_step();
+            cuda_copy.srcMemoryType = CU_MEMORYTYPE_ARRAY;
+            cuda_copy.srcArray = src_info.array;
+            cuda_copy.srcXInBytes = src_info.pos[0];
+            cuda_copy.srcY = src_info.pos[1];
+            cuda_copy.srcZ = src_info.pos[2];
+            cuda_copy.dstMemoryType = CU_MEMORYTYPE_ARRAY;
+            cuda_copy.dstArray = dst_info.array;
+            cuda_copy.dstXInBytes = dst_info.pos[0];
+            cuda_copy.dstY = dst_info.pos[1];
+            cuda_copy.dstZ = dst_info.pos[2];
+            cuda_copy.WidthInBytes = src_info.width_in_bytes;
+            cuda_copy.Height = src_info.height;
+            cuda_copy.Depth = src_info.depth;
+            assert(bytes_left >=
+                   cuda_copy.WidthInBytes * cuda_copy.Height * cuda_copy.Depth);
+            bytes_left -= cuda_copy.WidthInBytes * cuda_copy.Height * cuda_copy.Depth;
+            break; // TODO: buffer these non-affine transfers
+          } else { // Non-affine transfers with one side affine
             AddressInfoCudaArray ainfo;
 
             if(in_nonaffine) {
-              assert(!out_nonaffine);
               /// log_gpudma.info() << "Array -> Affine";
               size_t bytes = in_port->iter->step_custom(bytes_left, ainfo, false);
               if(bytes == 0)
@@ -826,7 +886,6 @@ namespace Realm {
               get_nonaffine_strides(cuda_copy.dstPitch, cuda_copy.dstHeight, ainfo,
                                     dst_cur, bytes);
             } else {
-              assert(!in_nonaffine);
               log_gpudma.info() << "Affine -> Array";
               size_t bytes = out_port->iter->step_custom(bytes_left, ainfo, false);
               if(bytes == 0)
@@ -1114,6 +1173,16 @@ namespace Realm {
 
         size_t max_bytes =
             get_addresses(min_xfer_size, &rseqcache, in_nonaffine, out_nonaffine);
+        if(in_nonaffine || out_nonaffine) {
+          // TODO: gather/scatter with a CUDA array (the only non-affine layout
+          //  a GPU memory holds) on either side needs to be implemented - the
+          //  planner picks this channel from the memories alone, so it can't
+          //  route around an instance it can't handle
+          log_gpudma.fatal() << "gather/scatter copies to or from CUDA array instances "
+                                "are not supported yet (xd="
+                             << std::hex << guid << std::dec << ")";
+          abort();
+        }
         log_gpudma.info() << "cuda gather/scatter copy"
                           << " xd=" << std::hex << guid << std::dec
                           << " min_xfer_size=" << min_xfer_size
@@ -1217,7 +1286,6 @@ namespace Realm {
 
         // We can't do gather-scatter yet.
         assert(!(out_port->indirect_port_idx >= 0 && in_port->indirect_port_idx >= 0));
-        assert(!in_nonaffine && !out_nonaffine);
 
         log_gpudma.info() << "\t launching cuda gather/scatter "
                           << "xd:" << std::hex << guid << std::dec
@@ -2023,7 +2091,21 @@ namespace Realm {
 
       while(true) {
         size_t min_xfer_size = 4096; // TODO: make controllable
-        size_t max_bytes = get_addresses(min_xfer_size, &rseqcache);
+        const InstanceLayoutPieceBase *in_nonaffine, *out_nonaffine;
+        size_t max_bytes =
+            get_addresses(min_xfer_size, &rseqcache, in_nonaffine, out_nonaffine);
+        if(out_nonaffine) {
+          // TODO: filling a CUDA array (the only non-affine layout a GPU memory
+          //  holds) needs to be implemented, e.g. by filling a linear staging
+          //  buffer and copying it into the array - the planner picks this
+          //  channel from the memories alone, so it can't route around an
+          //  instance it can't handle
+          log_gpudma.fatal() << "fills of CUDA array instances are not supported yet - "
+                                "fill a linear instance and copy it into the array "
+                                "instead (xd="
+                             << std::hex << guid << std::dec << ")";
+          abort();
+        }
         if(max_bytes == 0)
           break;
 
@@ -2722,6 +2804,17 @@ namespace Realm {
         size_t max_bytes =
             get_addresses(min_xfer_size, &rseqcache, in_nonaffine, out_nonaffine);
         const bool non_affine = in_nonaffine || out_nonaffine;
+        if(non_affine) {
+          // TODO: reductions to or from a CUDA array (the only non-affine
+          //  layout a GPU memory holds) need to be implemented - the code below
+          //  reaches instances through address lists, which arrays don't have,
+          //  and the planner picks this channel from the memories alone, so it
+          //  can't route around an instance it can't handle
+          log_gpudma.fatal() << "reductions to or from CUDA array instances are not "
+                                "supported yet (xd="
+                             << std::hex << guid << std::dec << ")";
+          abort();
+        }
         if(max_bytes == 0) {
           break;
         }

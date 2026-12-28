@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -238,6 +238,12 @@ namespace Realm {
   private:
     const RuntimeImpl *runtime_impl{nullptr};
   };
+
+  // the types of the pieces (see PieceLayoutTypes) in 'layout', as a mask with
+  //  bit 'type' set for each type that any piece uses (an opaque layout has no
+  //  pieces) - a memory only holds instances whose pieces are of types it
+  //  supports (see MemoryImpl::layout_piece_types)
+  uint64_t piece_types_in_layout(const InstanceLayoutGeneric &layout);
 
   // active messages
 

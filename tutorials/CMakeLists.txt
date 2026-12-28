@@ -1,4 +1,4 @@
-# Copyright 2025 Stanford University, NVIDIA Corporation
+# Copyright 2026 Stanford University, NVIDIA Corporation
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -89,6 +89,11 @@ add_tutorial_test(reservation)
 add_tutorial_test(completion_queue)
 add_tutorial_test(profiling)
 if(REALM_USE_CUDA)
+  if(REALM_USE_UCX)
+    # the tutorial makes a CUDA array instance, which can't live in GPU memory that
+    #  UCX has registered for GPUDirect RDMA (see src/realm/RUNTIME_MEMORY_CREATION.md)
+    set(cuda_interop_ARGS -ucx:bindcuda 0)
+  endif()
   add_tutorial_test(cuda_interop)
 endif()
 

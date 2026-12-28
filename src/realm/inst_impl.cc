@@ -1047,9 +1047,17 @@ namespace Realm {
       if(!report_failure) {
         if((result == MemoryImpl::ALLOC_INSTANT_FAILURE) ||
            (result == MemoryImpl::ALLOC_EVENTUAL_FAILURE)) {
+          std::string layout_reason;
           if(metadata.ext_resource != nullptr) {
             log_inst.fatal() << "external instance creation failed in mem "
                              << mem_impl->me << " (the warning above says why)";
+          } else if((NodeID(ID(mem_impl->me).memory_owner_node()) ==
+                     Network::my_node_id) &&
+                    (metadata.layout != nullptr) &&
+                    !mem_impl->layout_is_supported(*metadata.layout, layout_reason)) {
+            // (only the owner of a memory knows which layouts it holds)
+            log_inst.fatal() << "instance creation failed in mem " << mem_impl->me << ": "
+                             << layout_reason;
           } else {
             log_inst.fatal() << "instance allocation failed - out of memory in mem "
                              << mem_impl->me;
@@ -1776,5 +1784,45 @@ namespace Realm {
       FieldID, const Rect<N, T> &, unsigned, uintptr_t &);
   FOREACH_NT(DOIT)
 #undef DOIT
+
+  // adds the types of the pieces of 'layout' to 'types', if it is an
+  //  InstanceLayout<N,T> - returns whether it is
+  template <int N, typename T>
+  static bool add_piece_types(const InstanceLayoutGeneric &layout, uint64_t &types)
+  {
+    const InstanceLayout<N, T> *typed =
+        dynamic_cast<const InstanceLayout<N, T> *>(&layout);
+    if(typed == nullptr) {
+      return false;
+    }
+    for(const InstancePieceList<N, T> &ipl : typed->piece_lists) {
+      for(const InstanceLayoutPiece<N, T> *piece : ipl.pieces) {
+        assert(piece->layout_type < 64);
+        types |= uint64_t(1) << piece->layout_type;
+      }
+    }
+    return true;
+  }
+
+  uint64_t piece_types_in_layout(const InstanceLayoutGeneric &layout)
+  {
+    // an opaque layout is just bytes - it has no pieces
+    if(dynamic_cast<const InstanceLayoutOpaque *>(&layout) != nullptr) {
+      return 0;
+    }
+
+    // a generic layout doesn't say what its dimension and index type are, so
+    //  try each combination Realm instantiates
+    uint64_t types = 0;
+#define ADD_PIECE_TYPES(N, T)                                                            \
+  if(add_piece_types<N, T>(layout, types)) {                                             \
+    return types;                                                                        \
+  }
+    FOREACH_NT(ADD_PIECE_TYPES)
+#undef ADD_PIECE_TYPES
+
+    log_inst.fatal() << "unknown kind of instance layout: " << layout;
+    abort();
+  }
 
 }; // namespace Realm

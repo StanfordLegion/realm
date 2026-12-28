@@ -15,18 +15,22 @@
  * limitations under the License.
  */
 
-// Nothing is registered on behalf of an external instance: transfers and
-// tasks reach it through whatever registrations its memory advertises.  A
-// memory whose storage is registered with a network (e.g. sysmem with
-// -ll:ext_sysmem 0) or pinned for a GPU must therefore refuse an external
-// buffer that lies outside that storage, rather than let remote writes or GPU
-// kernels use a registration that does not cover the buffer.  The memory
-// created for external instances (-ll:ext_sysmem 1, the default) has no
-// storage or registrations and accepts any buffer.
+// The transfer planner picks paths from the source and destination memories
+// alone, so every instance in a memory must be reachable every way the memory
+// is shared.  A memory with storage of its own shares that storage as a whole
+// (registered with networks, pinned for GPUs, mapped by other processes on
+// the node), so it may only hold an external buffer that lies inside that
+// storage - e.g. sysmem with -ll:ext_sysmem 0.  The memory created for
+// external instances (-ll:ext_sysmem 1, the default) has no storage and
+// accepts any buffer.
 //
 // An external instance whose precondition has not triggered is created later,
 // through the memory's allocate_storage_immediate; that path must register
 // the resource the same way.
+//
+// For the same reason, each memory says which types of layout pieces its
+// instances may use (affine, unless the memory says otherwise), and creation
+// refuses any other layout.
 
 #include "realm/mem_impl.h"
 #include "realm/inst_impl.h"
@@ -36,6 +40,7 @@
 #include "test_mock.h"
 
 #include <gtest/gtest.h>
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include <vector>
@@ -203,7 +208,7 @@ protected:
   std::string reason_;
 };
 
-TEST_F(ExternalBufferRegistrationTest, InsideNetworkRegisteredRangeIsAccepted)
+TEST_F(ExternalBufferRegistrationTest, InsideStorageIsAccepted)
 {
   make_memory(true /*bound_to_network*/);
   size_t inst_offset = 0;
@@ -212,55 +217,48 @@ TEST_F(ExternalBufferRegistrationTest, InsideNetworkRegisteredRangeIsAccepted)
   EXPECT_TRUE(reason_.empty());
 }
 
-TEST_F(ExternalBufferRegistrationTest, OutsideNetworkRegisteredRangeIsRejected)
-{
-  make_memory(true /*bound_to_network*/);
-  EXPECT_FALSE(register_external(elsewhere_.data(), 1024));
-  EXPECT_TRUE(reason_mentions("registered with the network"));
-  // with -ll:ext_sysmem 0, suggested_memory() is this memory, so the advice
-  //  has to name the flag too
-  EXPECT_TRUE(reason_mentions("-ll:ext_sysmem 1"));
-}
-
-TEST_F(ExternalBufferRegistrationTest, StraddlingNetworkRegisteredEndIsRejected)
-{
-  make_memory(true /*bound_to_network*/);
-  // only the address range is checked - nothing past the end is touched
-  EXPECT_FALSE(register_external(storage_.data() + kMemSize - 512, 1024));
-  EXPECT_TRUE(reason_mentions("registered with the network"));
-}
-
-TEST_F(ExternalBufferRegistrationTest, MemoryNotBoundToNetworkAcceptsAnyBuffer)
+TEST_F(ExternalBufferRegistrationTest, WholeStorageIsAccepted)
 {
   make_memory(false /*!bound_to_network*/);
-  EXPECT_TRUE(register_external(elsewhere_.data(), 1024));
-}
-
-TEST_F(ExternalBufferRegistrationTest, OnDemandRegistrationAcceptsAnyBuffer)
-{
-  // the network registers whatever range a transfer uses
-  make_memory(true /*bound_to_network*/,
-              NetworkSegmentInfo::OptionFlags::OnDemandRegistration);
-  EXPECT_TRUE(register_external(elsewhere_.data(), 1024));
-}
-
-TEST_F(ExternalBufferRegistrationTest, InsideDeviceRegisteredStorageIsAccepted)
-{
-  make_memory(false /*!bound_to_network*/);
-  mem_->device_registered = true;
   size_t inst_offset = 0;
   EXPECT_TRUE(register_external(storage_.data(), kMemSize, inst_offset));
   EXPECT_EQ(inst_offset, 0u);
 }
 
-TEST_F(ExternalBufferRegistrationTest, OutsideDeviceRegisteredStorageIsRejected)
+TEST_F(ExternalBufferRegistrationTest, OutsideStorageIsRejected)
 {
-  make_memory(false /*!bound_to_network*/);
-  mem_->device_registered = true;
+  make_memory(true /*bound_to_network*/);
   EXPECT_FALSE(register_external(elsewhere_.data(), 1024));
-  EXPECT_TRUE(reason_mentions("registered for GPU access"));
+  EXPECT_TRUE(reason_mentions("outside this memory's storage"));
+  // with -ll:ext_sysmem 0, suggested_memory() is this memory, so the advice
+  //  has to name the flag too
+  EXPECT_TRUE(reason_mentions("-ll:ext_sysmem 1"));
+}
+
+TEST_F(ExternalBufferRegistrationTest, StraddlingStorageEndIsRejected)
+{
+  make_memory(true /*bound_to_network*/);
+  // only the address range is checked - nothing past the end is touched
   EXPECT_FALSE(register_external(storage_.data() + kMemSize - 512, 1024));
-  EXPECT_TRUE(reason_mentions("registered for GPU access"));
+  EXPECT_TRUE(reason_mentions("outside this memory's storage"));
+}
+
+TEST_F(ExternalBufferRegistrationTest, MemoryNotBoundToNetworkRejectsOutsideBuffer)
+{
+  // a memory that no network binds may still be pinned for GPUs or mapped by
+  //  other processes on the node, so the rule doesn't ask how it is shared
+  make_memory(false /*!bound_to_network*/);
+  EXPECT_FALSE(register_external(elsewhere_.data(), 1024));
+  EXPECT_TRUE(reason_mentions("outside this memory's storage"));
+  EXPECT_TRUE(register_external(storage_.data(), 1024));
+}
+
+TEST_F(ExternalBufferRegistrationTest, OnDemandRegistrationRejectsOutsideBuffer)
+{
+  make_memory(true /*bound_to_network*/,
+              NetworkSegmentInfo::OptionFlags::OnDemandRegistration);
+  EXPECT_FALSE(register_external(elsewhere_.data(), 1024));
+  EXPECT_TRUE(register_external(storage_.data(), 1024));
 }
 
 TEST_F(ExternalBufferRegistrationTest, UnsupportedResourceKindIsRejected)
@@ -275,7 +273,6 @@ TEST_F(ExternalBufferRegistrationTest, UnsupportedResourceKindIsRejected)
 TEST_F(ExternalBufferRegistrationTest, EmptyBufferIsAccepted)
 {
   make_memory(true /*bound_to_network*/);
-  mem_->device_registered = true;
   EXPECT_TRUE(register_external(elsewhere_.data(), 0));
 }
 
@@ -330,10 +327,178 @@ TEST_F(ExternalBufferRegistrationTest, PoisonedDeferredFileCreationIsCancelled)
 
 using ExternalBufferRegistrationDeathTest = ExternalBufferRegistrationTest;
 
-TEST_F(ExternalBufferRegistrationDeathTest, DeferredCreationChecksRegisteredRange)
+TEST_F(ExternalBufferRegistrationDeathTest, DeferredCreationChecksStorageRange)
 {
   // the deferred path used to accept any host buffer without the check
   make_memory(true /*bound_to_network*/);
   EXPECT_DEATH(create_deferred(elsewhere_.data(), 1024),
                "external instance creation failed");
+}
+
+// PieceLayoutTypes::CudaArrayLayoutType, which only CUDA builds define
+static constexpr PieceLayoutTypes::LayoutType kCudaArrayType = 3;
+static constexpr uint64_t kAffine = uint64_t(1) << PieceLayoutTypes::AffineLayoutType;
+static constexpr uint64_t kCudaArray = uint64_t(1) << kCudaArrayType;
+
+// a stand-in for the non-affine pieces (CUDA arrays, HDF5 datasets) that only
+//  CUDA and HDF5 builds define - only its type matters here
+class FakePiece : public InstanceLayoutPiece<1, int> {
+public:
+  FakePiece(PieceLayoutTypes::LayoutType type, const Rect<1, int> &bounds)
+    : InstanceLayoutPiece<1, int>(type, bounds)
+  {}
+
+  InstanceLayoutPiece<1, int> *clone(void) const override
+  {
+    return new FakePiece(layout_type, bounds);
+  }
+  size_t calculate_offset(const Point<1, int> &p) const override { return 0; }
+  void relocate(size_t base_offset) override {}
+  void print(std::ostream &os) const override
+  {
+    os << "FakePiece(" << int(layout_type) << ")";
+  }
+  size_t lookup_inst_size() const override { return 0; }
+  PieceLookup::Instruction *create_lookup_inst(void *ptr,
+                                               unsigned next_delta) const override
+  {
+    return nullptr;
+  }
+};
+
+// a layout with one field for each of 'types', whose piece list holds one
+//  piece of that type
+static InstanceLayoutGeneric *
+make_typed_layout(std::initializer_list<PieceLayoutTypes::LayoutType> types)
+{
+  const Rect<1, int> bounds(0, 7);
+  InstanceLayout<1, int> *layout = new InstanceLayout<1, int>();
+  layout->space = bounds;
+  layout->bytes_used = 64;
+  layout->alignment_reqd = 1;
+  for(PieceLayoutTypes::LayoutType type : types) {
+    const int idx = static_cast<int>(layout->piece_lists.size());
+    layout->piece_lists.resize(idx + 1);
+    if(type == PieceLayoutTypes::AffineLayoutType) {
+      AffineLayoutPiece<1, int> *piece = new AffineLayoutPiece<1, int>();
+      piece->bounds = bounds;
+      piece->offset = 0;
+      piece->strides[0] = 8;
+      layout->piece_lists[idx].pieces.push_back(piece);
+    } else {
+      layout->piece_lists[idx].pieces.push_back(new FakePiece(type, bounds));
+    }
+    InstanceLayoutGeneric::FieldLayout &field_layout = layout->fields[idx];
+    field_layout.list_idx = idx;
+    field_layout.rel_offset = 0;
+    field_layout.size_in_bytes = 8;
+  }
+  return layout;
+}
+
+// a memory that holds only CUDA array pieces
+class ArrayOnlyMemory : public LocalCPUMemory {
+public:
+  using LocalCPUMemory::LocalCPUMemory;
+  uint64_t layout_piece_types(void) const override { return kCudaArray; }
+};
+
+using LayoutTypeTest = ExternalBufferRegistrationTest;
+
+TEST_F(LayoutTypeTest, LayoutsReportTheirPieceTypes)
+{
+  std::unique_ptr<InstanceLayoutGeneric> affine(make_layout(1024));
+  EXPECT_EQ(piece_types_in_layout(*affine), kAffine);
+  std::unique_ptr<InstanceLayoutGeneric> mixed(
+      make_typed_layout({PieceLayoutTypes::AffineLayoutType, kCudaArrayType}));
+  EXPECT_EQ(piece_types_in_layout(*mixed), kAffine | kCudaArray);
+  InstanceLayout<1, int> empty;
+  EXPECT_EQ(piece_types_in_layout(empty), 0u);
+  InstanceLayoutOpaque opaque(1024, 16);
+  EXPECT_EQ(piece_types_in_layout(opaque), 0u);
+}
+
+TEST_F(LayoutTypeTest, PieceTypesFoundForAnyDimensionAndIndexType)
+{
+  // the helper has to find the layout's dimension and index type itself
+  InstanceLayout<2, long long> layout;
+  layout.piece_lists.resize(1);
+  AffineLayoutPiece<2, long long> *piece = new AffineLayoutPiece<2, long long>();
+  piece->bounds =
+      Rect<2, long long>(Point<2, long long>(0, 0), Point<2, long long>(3, 3));
+  layout.piece_lists[0].pieces.push_back(piece);
+  EXPECT_EQ(piece_types_in_layout(layout), kAffine);
+}
+
+TEST_F(LayoutTypeTest, MemoriesHoldAffinePiecesByDefault)
+{
+  make_memory(false /*!bound_to_network*/);
+  std::string reason;
+  std::unique_ptr<InstanceLayoutGeneric> affine(
+      make_typed_layout({PieceLayoutTypes::AffineLayoutType}));
+  EXPECT_TRUE(mem_->layout_is_supported(*affine, reason));
+  EXPECT_TRUE(mem_->layout_is_supported(InstanceLayoutOpaque(64, 1), reason));
+  EXPECT_TRUE(reason.empty());
+  std::unique_ptr<InstanceLayoutGeneric> mixed(
+      make_typed_layout({PieceLayoutTypes::AffineLayoutType, kCudaArrayType}));
+  EXPECT_FALSE(mem_->layout_is_supported(*mixed, reason));
+  EXPECT_NE(reason.find("uses CUDA array pieces"), std::string::npos);
+  EXPECT_NE(reason.find("only holds instances made of affine pieces"), std::string::npos);
+}
+
+TEST_F(LayoutTypeTest, MemoryDecidesWhichTypesItHolds)
+{
+  ArrayOnlyMemory mem(runtime_.get(), mem_id(), 0 /*size*/, /*numa_node=*/-1,
+                      Memory::SYSTEM_MEM, nullptr, nullptr, /*enable_ipc=*/false);
+  std::string reason;
+  std::unique_ptr<InstanceLayoutGeneric> array(make_typed_layout({kCudaArrayType}));
+  EXPECT_TRUE(mem.layout_is_supported(*array, reason));
+  std::unique_ptr<InstanceLayoutGeneric> affine(
+      make_typed_layout({PieceLayoutTypes::AffineLayoutType}));
+  EXPECT_FALSE(mem.layout_is_supported(*affine, reason));
+  EXPECT_NE(reason.find("uses affine pieces"), std::string::npos);
+  EXPECT_NE(reason.find("only holds instances made of CUDA array pieces"),
+            std::string::npos);
+}
+
+using LayoutTypeDeathTest = ExternalBufferRegistrationTest;
+
+TEST_F(LayoutTypeDeathTest, CreationWithUnsupportedLayoutFails)
+{
+  make_memory(false /*!bound_to_network*/);
+  RegionInstanceImpl *impl = mem_->new_instance(ProfilingRequestSet());
+  insts_.push_back(impl);
+  impl->metadata.layout = make_typed_layout({kCudaArrayType});
+  impl->metadata.ext_resource = nullptr;
+  impl->metadata.need_alloc_result = false;
+  impl->metadata.need_notify_dealloc = false;
+  // a precondition that never triggers: the layout is checked first, so
+  //  creation fails at once rather than waiting on it
+  Event never = GenEventImpl::create_genevent()->current_event();
+  EXPECT_DEATH(mem_->allocate_storage_deferrable(impl, false, never),
+               "instance creation failed in mem .*: the layout uses CUDA array pieces");
+}
+
+// a layout that is neither an InstanceLayout<N,T> nor an InstanceLayoutOpaque
+class UnknownLayout : public InstanceLayoutGeneric {
+public:
+  UnknownLayout()
+  {
+    bytes_used = 64;
+    alignment_reqd = 1;
+  }
+  InstanceLayoutGeneric *clone(void) const override { return new UnknownLayout; }
+  void relocate(size_t adjust_amt) override {}
+  void print(std::ostream &os) const override { os << "UnknownLayout"; }
+  void compile_lookup_program(PieceLookup::CompiledProgram &p) const override
+  {
+    p.commit_updates();
+  }
+};
+
+TEST_F(LayoutTypeDeathTest, UnknownLayoutKindIsFatal)
+{
+  // rather than let a layout whose pieces it can't see through the check
+  EXPECT_DEATH(piece_types_in_layout(UnknownLayout()),
+               "unknown kind of instance layout: UnknownLayout");
 }

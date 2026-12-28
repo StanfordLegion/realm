@@ -136,6 +136,10 @@ namespace Realm {
     NodeID target = ID(me).memory_owner_node();
     assert(target == Network::my_node_id);
 
+    if(!accept_instance_layout(inst)) {
+      return ALLOC_INSTANT_FAILURE;
+    }
+
     // check precondition on allocation
     bool alloc_poisoned = false;
     AllocationResult result;
@@ -649,53 +653,105 @@ namespace Realm {
 
   NetworkSegment *MemoryImpl::get_network_segment() { return segment; }
 
-  bool MemoryImpl::external_buffer_is_registered(uintptr_t buf_base, size_t buf_bytes,
-                                                 std::string &reason)
+  bool MemoryImpl::external_buffer_in_storage(uintptr_t buf_base, size_t buf_bytes,
+                                              std::string &reason)
   {
-    // nothing ever accesses an empty buffer
-    if(buf_bytes == 0) {
+    // nothing ever accesses an empty buffer, and a memory with no storage of
+    //  its own has nothing it shares
+    if((buf_bytes == 0) || (size == 0)) {
       return true;
     }
 
-    const char *registrar = nullptr;
-    uintptr_t reg_base = 0;
-    size_t reg_bytes = 0;
-
-    if((segment != nullptr) && !segment->networks.empty() &&
-       ((segment->flags & NetworkSegmentInfo::OptionFlags::OnDemandRegistration) == 0) &&
-       !segment->in_segment(buf_base, buf_bytes)) {
-      // remote writes into this memory form addresses from the base of its
-      //  network segment and use that segment's registration (a network that
-      //  registers ranges on demand will register this one when it is used)
-      registrar = "with the network";
-      reg_base = reinterpret_cast<uintptr_t>(segment->base);
-      reg_bytes = segment->bytes;
-    } else if(device_registered) {
-      // a device that relies on its registration of this memory's storage can
-      //  only reach buffers inside that storage
-      const uintptr_t mem_base = reinterpret_cast<uintptr_t>(get_direct_ptr(0, size));
-      if((mem_base == 0) || (buf_base < mem_base) || ((buf_base - mem_base) > size) ||
-         (buf_bytes > (size - (buf_base - mem_base)))) {
-        registrar = "for GPU access";
-        reg_base = mem_base;
-        reg_bytes = size;
-      }
-    }
-
-    if(registrar == nullptr) {
+    // we don't ask which ways this memory's storage is shared (network
+    //  registration, GPU pinning, shared memory or CUDA IPC with other
+    //  processes on this node): they all cover exactly this storage, and any
+    //  of them can reach the instance
+    const uintptr_t mem_base = reinterpret_cast<uintptr_t>(get_direct_ptr(0, size));
+    if((mem_base != 0) && (buf_base >= mem_base) && ((buf_base - mem_base) <= size) &&
+       (buf_bytes <= (size - (buf_base - mem_base)))) {
       return true;
     }
 
     std::ostringstream oss;
     oss << "the buffer [" << reinterpret_cast<void *>(buf_base) << ", "
-        << reinterpret_cast<void *>(buf_base + buf_bytes) << ") is outside the range ["
-        << reinterpret_cast<void *>(reg_base) << ", "
-        << reinterpret_cast<void *>(reg_base + reg_bytes)
-        << ") that this memory has registered " << registrar
-        << " - create the instance in the memory that the resource's "
-           "suggested_memory() names instead (for host buffers, that needs "
-           "-ll:ext_sysmem 1, the default)";
+        << reinterpret_cast<void *>(buf_base + buf_bytes)
+        << ") is outside this memory's storage [" << reinterpret_cast<void *>(mem_base)
+        << ", " << reinterpret_cast<void *>(mem_base + size)
+        << "), which is shared as a whole (with networks, GPUs or other processes), so "
+           "an external buffer here must lie inside it - create the instance in the "
+           "memory that the resource's suggested_memory() names instead (for host "
+           "buffers, that needs -ll:ext_sysmem 1, the default)";
     reason = oss.str();
+    return false;
+  }
+
+  uint64_t MemoryImpl::layout_piece_types(void) const
+  {
+    return uint64_t(1) << PieceLayoutTypes::AffineLayoutType;
+  }
+
+  // names for the types of layout pieces in error messages
+  static void print_piece_layout_types(std::ostream &os, uint64_t types)
+  {
+    bool first = true;
+    for(unsigned type = 0; type < 64; type++) {
+      if((types & (uint64_t(1) << type)) == 0) {
+        continue;
+      }
+      if(!first) {
+        os << ", ";
+      }
+      first = false;
+      switch(type) {
+      case PieceLayoutTypes::AffineLayoutType:
+        os << "affine";
+        break;
+      case 2: // PieceLayoutTypes::HDF5LayoutType, defined by the hdf5 module
+        os << "HDF5 dataset";
+        break;
+      case 3: // PieceLayoutTypes::CudaArrayLayoutType, defined by the cuda module
+        os << "CUDA array";
+        break;
+      default:
+        os << "type " << type;
+        break;
+      }
+    }
+    if(first) {
+      os << "no";
+    }
+  }
+
+  bool MemoryImpl::layout_is_supported(const InstanceLayoutGeneric &layout,
+                                       std::string &reason) const
+  {
+    const uint64_t used = piece_types_in_layout(layout);
+    const uint64_t supported = layout_piece_types();
+    if((used & ~supported) == 0) {
+      return true;
+    }
+
+    std::ostringstream oss;
+    oss << "the layout uses ";
+    print_piece_layout_types(oss, used & ~supported);
+    oss << " pieces, but this memory only holds instances made of ";
+    print_piece_layout_types(oss, supported);
+    oss << " pieces (an instance with a non-affine layout must be created in the memory "
+           "that its external resource's suggested_memory() names)";
+    reason = oss.str();
+    return false;
+  }
+
+  bool MemoryImpl::accept_instance_layout(RegionInstanceImpl *inst)
+  {
+    std::string reason;
+    if(layout_is_supported(*(inst->metadata.layout), reason)) {
+      return true;
+    }
+    log_inst.warning() << "cannot create instance " << inst->me << " in mem " << me
+                       << ": " << reason;
+    inst->notify_allocation(ALLOC_INSTANT_FAILURE, RegionInstanceImpl::INSTOFFSET_FAILED,
+                            TimeLimit::responsive());
     return false;
   }
 
@@ -759,6 +815,10 @@ namespace Realm {
     //  now - local caching might be possible though
     NodeID target = ID(me).memory_owner_node();
     assert(target == Network::my_node_id);
+
+    if(!accept_instance_layout(inst)) {
+      return ALLOC_INSTANT_FAILURE;
+    }
 
     // check precondition on allocation
     bool alloc_poisoned = false;
@@ -1994,8 +2054,8 @@ namespace Realm {
     ExternalMemoryResource *res =
         dynamic_cast<ExternalMemoryResource *>(inst->metadata.ext_resource);
     if(res != 0) {
-      if(!external_buffer_is_registered(res->base, inst->metadata.layout->bytes_used,
-                                        reason)) {
+      if(!external_buffer_in_storage(res->base, inst->metadata.layout->bytes_used,
+                                     reason)) {
         return false;
       }
 

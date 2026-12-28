@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -29,60 +29,46 @@ namespace Realm {
   };
   using Cuda::log_gpu;
 
-  // helper routine used by both ExternalCudaMemoryResource and
-  //  ExternalCudaArrayResource - chooses an appropriate memory for
-  //  external instances on a given gpu (by device id)
-  static Memory select_fbmem_for_external_instance(int cuda_device_id)
+  // finds the gpu with a given cuda device id (logging an error if there is
+  //  none)
+  static Cuda::GPU *find_gpu_for_external_instance(int cuda_device_id)
   {
     Cuda::CudaModule *mod = get_runtime()->get_module<Cuda::CudaModule>("cuda");
     assert(mod);
 
-    Cuda::GPU *gpu = 0;
-    for(std::vector<Cuda::GPU *>::const_iterator it = mod->gpus.begin();
-        it != mod->gpus.end(); ++it)
-      if((*it)->info->index == cuda_device_id) {
-        gpu = *it;
-        break;
+    for(Cuda::GPU *gpu : mod->gpus) {
+      if(gpu->info->index == cuda_device_id) {
+        return gpu;
       }
+    }
+    log_gpu.error() << "no gpu with device_id=" << cuda_device_id << " found";
+    return nullptr;
+  }
+
+  // chooses a memory for an external linear buffer [base, base + bytes) on a
+  //  given gpu - prefer the dynamic fb, which has no storage of its own and so
+  //  takes any buffer, but a normal fb shares its storage as a whole (with
+  //  networks and with other processes through CUDA IPC), so it can only take
+  //  a buffer that lies inside that storage
+  static Memory select_fbmem_for_external_instance(int cuda_device_id, uintptr_t base,
+                                                   size_t bytes)
+  {
+    Cuda::GPU *gpu = find_gpu_for_external_instance(cuda_device_id);
     if(!gpu) {
-      log_gpu.error() << "no gpu with device_id=" << cuda_device_id << " found";
       return Memory::NO_MEMORY;
     }
 
-    // now look through memories that belong to that gpu - prefer a dynamic
-    //  FB if exists, but use a normal FB as long is it isn't registered?
-    const Node &n = get_runtime()->nodes[Network::my_node_id];
-    MemoryImpl *fbmem = 0;
-    for(std::vector<MemoryImpl *>::const_iterator it = n.memories.begin();
-        it != n.memories.end(); ++it) {
-      const Cuda::CudaDeviceMemoryInfo *spec =
-          (*it)->find_module_specific<Cuda::CudaDeviceMemoryInfo>();
-      if(!spec)
-        continue;
-
-      if(spec->gpu != gpu)
-        continue;
-
-      // we can return a dynamic fb as soon as we find it
-      if((*it)->get_kind() == Memory::GPU_DYNAMIC_MEM)
-        return (*it)->me;
-
-      // a normal fb we sit on until the end
-      if((*it)->get_kind() == Memory::GPU_FB_MEM)
-        fbmem = *it;
+    if(gpu->fb_dmem != nullptr) {
+      return gpu->fb_dmem->me;
     }
 
-    // don't choose an fbmem that's registered with any network - our
-    //  pointer won't be in the bound address range, which can cause
-    //  slowness or crashes from dynamic registration attempts
-    if(fbmem) {
-      if(!fbmem->segment || fbmem->segment->networks.empty()) {
-        return fbmem->me;
-      } else {
-        log_gpu.info() << "memory " << fbmem->me
-                       << " is unsuitable for external instances because it is "
-                          "registered with one or more networks";
+    if(gpu->fbmem != nullptr) {
+      std::string reason;
+      if(gpu->fbmem->external_buffer_in_storage(base, bytes, reason)) {
+        return gpu->fbmem->me;
       }
+      log_gpu.info() << "memory " << gpu->fbmem->me
+                     << " is unsuitable for this external instance: " << reason;
     }
 
     return Memory::NO_MEMORY;
@@ -142,7 +128,7 @@ namespace Realm {
   // returns the suggested memory in which this resource should be created
   Memory ExternalCudaMemoryResource::suggested_memory() const
   {
-    return select_fbmem_for_external_instance(cuda_device_id);
+    return select_fbmem_for_external_instance(cuda_device_id, base, size_in_bytes);
   }
 
   ExternalInstanceResource *ExternalCudaMemoryResource::clone(void) const
@@ -190,19 +176,28 @@ namespace Realm {
 
   bool ExternalCudaArrayResource::satisfies(const InstanceLayoutGeneric &layout) const
   {
-    // TODO: check that all the pieces are CUDA array pieces, just assume it for now
-    log_gpu.warning()
-        << "Checking that layouts can be satisfied by an "
-        << "ExternalCudaArrayResource is currently unimplemented. Assuming that "
-        << "cudaArray " << array << " on device " << cuda_device_id
-        << "satisfies the corresponding layout.";
+    // the dynamic fb that holds CUDA arrays checks (and explains a failure)
+    //  that every piece of the layout is a CudaArrayLayoutPiece - see
+    //  GPUDynamicFBMemory::attempt_register_external_resource
     return true;
   }
 
   // returns the suggested memory in which this resource should be created
   Memory ExternalCudaArrayResource::suggested_memory() const
   {
-    return select_fbmem_for_external_instance(cuda_device_id);
+    // arrays have no linear address, so they can't live in a normal fb, whose
+    //  storage is shared by address - only the dynamic fb can hold them (and
+    //  only while no network binds it, which it checks)
+    Cuda::GPU *gpu = find_gpu_for_external_instance(cuda_device_id);
+    if(gpu == nullptr) {
+      return Memory::NO_MEMORY;
+    }
+    if(gpu->fb_dmem == nullptr) {
+      log_gpu.error() << "CUDA arrays can only be placed in a GPU's dynamic framebuffer "
+                         "memory, which is disabled (-cuda:dynfb 0)";
+      return Memory::NO_MEMORY;
+    }
+    return gpu->fb_dmem->me;
   }
 
   ExternalInstanceResource *ExternalCudaArrayResource::clone(void) const
@@ -259,15 +254,15 @@ namespace Realm {
     // do we have a cuda module and does it have a zcmem?
     Cuda::CudaModule *mod = get_runtime()->get_module<Cuda::CudaModule>("cuda");
     if(mod && mod->zcmem) {
-      // can't use the zcmem if it's registered and we aren't in the segment
-      if(mod->zcmem->segment && mod->zcmem->segment->is_registered() &&
-         !mod->zcmem->segment->in_segment(base, size_in_bytes)) {
-        log_gpu.info() << "memory " << mod->zcmem->me
-                       << " is unsuitable for external instances because it is "
-                          "registered with one or more networks";
-      } else {
+      // the zcmem shares its storage as a whole (with networks, and with
+      //  other processes through IPC or fabric handles), so it can only take
+      //  a buffer that lies inside that storage
+      std::string reason;
+      if(mod->zcmem->external_buffer_in_storage(base, size_in_bytes, reason)) {
         return mod->zcmem->me;
       }
+      log_gpu.info() << "memory " << mod->zcmem->me
+                     << " is unsuitable for this external instance: " << reason;
     }
 
     // fall through to ExternalMemoryResource, which should suggest a normal

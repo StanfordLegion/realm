@@ -1869,8 +1869,7 @@ namespace Realm {
       return (void *)(base + offset);
     }
 
-    // GPUFBMemory supports ExternalCudaMemoryResource and
-    //  ExternalCudaArrayResource
+    // GPUFBMemory supports ExternalCudaMemoryResource
     bool GPUFBMemory::attempt_register_external_resource(RegionInstanceImpl *inst,
                                                          size_t &inst_offset,
                                                          std::string &reason)
@@ -1880,8 +1879,8 @@ namespace Realm {
       {
         ExternalCudaMemoryResource *res =
             static_cast<ExternalCudaMemoryResource *>(inst->metadata.ext_resource);
-        if(!external_buffer_is_registered(res->base, inst->metadata.layout->bytes_used,
-                                          reason)) {
+        if(!external_buffer_in_storage(res->base, inst->metadata.layout->bytes_used,
+                                       reason)) {
           return false;
         }
         inst_offset = res->base - base; // offset relative to our base
@@ -1889,29 +1888,25 @@ namespace Realm {
       }
       case REALM_HASH_TOKEN(Realm::ExternalCudaArrayResource):
       {
-        ExternalCudaArrayResource *res =
-            static_cast<ExternalCudaArrayResource *>(inst->metadata.ext_resource);
-        // automatic success
-        inst_offset = 0;
-        inst->metadata.add_mem_specific(new MemSpecificCudaArray(res->array));
-        return true;
+        // this memory's storage is shared by address (with networks, and with
+        //  other processes through CUDA IPC), and a CUDA array has no address
+        reason = "CUDA arrays have no linear address, so they can't be placed in a "
+                 "framebuffer memory, whose storage is shared by address - create the "
+                 "instance in the GPU's dynamic framebuffer memory, which "
+                 "ExternalCudaArrayResource::suggested_memory() names";
+        return false;
       }
       default:
         break;
       }
 
-      reason = "this memory only accepts ExternalCudaMemoryResource and "
-               "ExternalCudaArrayResource";
+      reason = "this memory only accepts ExternalCudaMemoryResource";
       return false;
     }
 
     void GPUFBMemory::unregister_external_resource(RegionInstanceImpl *inst)
     {
-      // TODO: clean up surface/texture objects
-      MemSpecificCudaArray *ms = inst->metadata.find_mem_specific<MemSpecificCudaArray>();
-      if(ms) {
-        ms->array = 0;
-      }
+      // nothing to clean up
     }
 
     // for re-registration purposes, generate an ExternalInstanceResource *
@@ -2131,17 +2126,25 @@ namespace Realm {
       return reinterpret_cast<void *>(offset);
     }
 
-    // GPUFBMemory supports ExternalCudaMemoryResource and
-    //  ExternalCudaArrayResource
+    // GPUDynamicFBMemory supports ExternalCudaMemoryResource, and
+    //  ExternalCudaArrayResource as long as the memory is not bound to a network
     bool GPUDynamicFBMemory::attempt_register_external_resource(RegionInstanceImpl *inst,
                                                                 size_t &inst_offset,
                                                                 std::string &reason)
     {
+      const uint64_t piece_types = piece_types_in_layout(*inst->metadata.layout);
+      const uint64_t array_pieces = uint64_t(1) << PieceLayoutTypes::CudaArrayLayoutType;
+
       {
         ExternalCudaMemoryResource *res =
             dynamic_cast<ExternalCudaMemoryResource *>(inst->metadata.ext_resource);
         if(res) {
-          // automatic success
+          if((piece_types & array_pieces) != 0) {
+            reason = "a layout with CudaArrayLayoutPieces describes a CUDA array, which "
+                     "needs an ExternalCudaArrayResource, not an "
+                     "ExternalCudaMemoryResource";
+            return false;
+          }
           inst_offset = res->base; // "offsets" are absolute in dynamic fbmem
           return true;
         }
@@ -2151,7 +2154,29 @@ namespace Realm {
         ExternalCudaArrayResource *res =
             dynamic_cast<ExternalCudaArrayResource *>(inst->metadata.ext_resource);
         if(res) {
-          // automatic success
+          // The transfer planner chooses paths from the source and destination
+          //  memories alone, and a network-bound memory is one that remote
+          //  transfers reach by address (UCX registers this memory on demand
+          //  for GPUDirect RDMA, unless -ucx:bindcuda 0) - a CUDA array has no
+          //  address, so it can't live here then.  Supporting this needs a
+          //  separate, never-bound memory for arrays, created only when an
+          //  array is first registered so that it doesn't change machine
+          //  queries for everyone else, and Realm can't create memories after
+          //  startup yet - see src/realm/RUNTIME_MEMORY_CREATION.md.
+          if((segment != nullptr) && !segment->networks.empty()) {
+            reason = "this memory is bound to a network (UCX registers it for "
+                     "GPUDirect RDMA), which reaches instances in it by address, and a "
+                     "CUDA array has no linear address - CUDA arrays are not supported "
+                     "with a network that binds GPU memory yet; run with "
+                     "-ucx:bindcuda 0 to use them (remote copies to and from GPU "
+                     "memory are then staged through host memory)";
+            return false;
+          }
+          if((piece_types & ~array_pieces) != 0) {
+            reason = "an ExternalCudaArrayResource must be described by a layout made "
+                     "only of CudaArrayLayoutPieces";
+            return false;
+          }
           inst_offset = 0;
           CUarray array = reinterpret_cast<CUarray>(res->array);
           inst->metadata.add_mem_specific(new MemSpecificCudaArray(array));
@@ -2172,6 +2197,15 @@ namespace Realm {
       if(ms) {
         ms->array = 0;
       }
+    }
+
+    uint64_t GPUDynamicFBMemory::layout_piece_types(void) const
+    {
+      // the GPU channels handle CUDA arrays as well as linear instances
+      //  (whether a given array may be placed here is up to
+      //  attempt_register_external_resource)
+      return (uint64_t(1) << PieceLayoutTypes::AffineLayoutType) |
+             (uint64_t(1) << PieceLayoutTypes::CudaArrayLayoutType);
     }
 
     // for re-registration purposes, generate an ExternalInstanceResource *
@@ -2263,8 +2297,8 @@ namespace Realm {
         ExternalCudaPinnedHostResource *res =
             dynamic_cast<ExternalCudaPinnedHostResource *>(inst->metadata.ext_resource);
         if(res) {
-          if(!external_buffer_is_registered(res->base, inst->metadata.layout->bytes_used,
-                                            reason)) {
+          if(!external_buffer_in_storage(res->base, inst->metadata.layout->bytes_used,
+                                         reason)) {
             return false;
           }
           // offset relative to our base
@@ -4260,13 +4294,6 @@ namespace Realm {
           // Make sure each gpu knows that this is a pinned sysmem it can use
           for(GPU *gpu : gpus) {
             gpu->pinned_sysmems.insert(mem_impl->me);
-            // a gpu without pageable access reaches this memory only through
-            //  the registration, so external buffers put in the memory must
-            //  lie within it
-            if(!gpu->info->pageable_access_supported ||
-               (config->cfg_pageable_access == 0)) {
-              mem_impl->device_registered = true;
-            }
           }
         }
       }

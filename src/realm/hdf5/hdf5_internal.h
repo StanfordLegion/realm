@@ -85,6 +85,9 @@ namespace Realm {
                                                       size_t &inst_offset,
                                                       std::string &reason);
       virtual void unregister_external_resource(RegionInstanceImpl *inst);
+
+      // instances here are HDF5 datasets, described by HDF5LayoutPieces
+      virtual uint64_t layout_piece_types(void) const;
     };
 
     class HDF5Request : public Request {

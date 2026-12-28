@@ -1294,8 +1294,8 @@ namespace Realm {
       {
         ExternalHipMemoryResource *res =
             static_cast<ExternalHipMemoryResource *>(inst->metadata.ext_resource);
-        if(!external_buffer_is_registered(res->base, inst->metadata.layout->bytes_used,
-                                          reason)) {
+        if(!external_buffer_in_storage(res->base, inst->metadata.layout->bytes_used,
+                                       reason)) {
           return false;
         }
         inst_offset =
@@ -1641,8 +1641,8 @@ namespace Realm {
         ExternalHipPinnedHostResource *res =
             dynamic_cast<ExternalHipPinnedHostResource *>(inst->metadata.ext_resource);
         if(res) {
-          if(!external_buffer_is_registered(res->base, inst->metadata.layout->bytes_used,
-                                            reason)) {
+          if(!external_buffer_in_storage(res->base, inst->metadata.layout->bytes_used,
+                                         reason)) {
             return false;
           }
           // offset relative to our base
@@ -3122,9 +3122,6 @@ namespace Realm {
               log_gpu.info() << "memory " << (*it)->me
                              << " successfully registered with GPU " << gpus[i]->proc->me;
               gpus[i]->pinned_sysmems.insert((*it)->me);
-              // the gpu reaches this memory only through the registration, so
-              //  external buffers put in the memory must lie within it
-              (*it)->device_registered = true;
             } else {
               log_gpu.warning()
                   << "GPU #" << i << " has no mapping for registered memory ("

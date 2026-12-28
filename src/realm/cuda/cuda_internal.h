@@ -633,8 +633,8 @@ namespace Realm {
 
       virtual void *get_direct_ptr(off_t offset, size_t size);
 
-      // GPUFBMemory supports ExternalCudaMemoryResource and
-      //  ExternalCudaArrayResource
+      // GPUFBMemory supports ExternalCudaMemoryResource (CUDA arrays go in the
+      //  GPU's GPUDynamicFBMemory)
       virtual bool attempt_register_external_resource(RegionInstanceImpl *inst,
                                                       size_t &inst_offset,
                                                       std::string &reason);
@@ -675,12 +675,17 @@ namespace Realm {
 
       virtual void *get_direct_ptr(off_t offset, size_t size);
 
-      // GPUDynamicFBMemory supports ExternalCudaMemoryResource and
-      //  ExternalCudaArrayResource
+      // GPUDynamicFBMemory supports ExternalCudaMemoryResource, and
+      //  ExternalCudaArrayResource as long as the memory is not bound to a
+      //  network
       virtual bool attempt_register_external_resource(RegionInstanceImpl *inst,
                                                       size_t &inst_offset,
                                                       std::string &reason);
       virtual void unregister_external_resource(RegionInstanceImpl *inst);
+
+      // instances here are linear (affine pieces) or CUDA arrays
+      //  (CudaArrayLayoutPieces)
+      virtual uint64_t layout_piece_types(void) const;
 
       // for re-registration purposes, generate an ExternalInstanceResource *
       //  (if possible) for a given instance, or a subset of one

@@ -117,6 +117,11 @@ namespace Realm {
       // nothing to do here
     }
 
+    uint64_t HDF5Memory::layout_piece_types(void) const
+    {
+      return uint64_t(1) << PieceLayoutTypes::HDF5LayoutType;
+    }
+
     MemoryImpl::AllocationResult
     HDF5Memory::allocate_storage_immediate(RegionInstanceImpl *inst,
                                            bool need_alloc_result, bool poisoned,

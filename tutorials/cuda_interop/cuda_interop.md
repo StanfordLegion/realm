@@ -181,6 +181,8 @@ RegionInstance::create_external_instance(
     layout.clone(), cuda_array_external_resource, ProfilingRequestSet());
 ```
 
+The memory that `suggested_memory()` names is the GPU's `GPU_DYNAMIC_MEM`.  A CUDA array has no linear address, so it can't be placed in a memory that a network reaches by address.  UCX registers GPU memory for GPUDirect RDMA by default, so with UCX, creating a CUDA array instance fails unless you run with `-ucx:bindcuda 0`.  Fills, reductions and gather/scatter copies that involve a CUDA array are not supported yet.
+
 ## Data Movement
 
 Now that we have allocated memory for the data, let us fill it in.  The logic on how to do this with Realm is exactly the same as in previous tutorials:
