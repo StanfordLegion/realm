@@ -551,6 +551,20 @@ SCENARIOS = [
     #  TriggerCountPositive must say so.
     ("a generation driven to zero by the relaxed guard (must be violated)",
      "BarrierArrive.tla", "DipNoRaise.cfg", "MCDip", "TriggerCountPositive"),
+    # RULINGS.md P5's NON-VACUITY WITNESS, both sides of it.  The pair replaces
+    #  a witness that was never wired, was violated for the wrong reason when
+    #  it was, and was paired with a mutation that rewrote the property it was
+    #  judged by - all three recorded on the invariant in MCReadmitAlter.tla.
+    #  'localTotal' is the tree-counted total and no mutation of the gate can
+    #  redefine it, which is what makes these two rows evidence.
+    ("P5: node 2 really does get back into the tree (must be violated)",
+     "BarrierArrive.tla", "ReadmitReach.cfg", "MCReadmitAlter",
+     "Node2NeverFullTree"),
+    ("P5: ... and it is the FLOOR'S EXPIRY that puts it there (must hold)",
+     "BarrierArrive.tla", "ReadmitReach.cfg", "MCReadmitAlter", "clean",
+     [(r"""TsGated(m, g) == /\ myTs[m][g] # 0
+                 /\ myTsGen[m] > watermark""",
+       r"""TsGated(m, g) == myTs[m][g] # 0""")]),
 ]
 
 LIVENESS = [
@@ -765,11 +779,24 @@ def run_liveness(name, specfile, cfg, module):
     return ("XX", v)
 
 
-def run_scenario(name, specfile, cfg, module, expect):
-    """Run the UNMUTATED spec and check it gives the stated outcome.  'clean'
-    means no violation; anything else names an invariant that MUST be violated,
-    whose counterexample is the proof the scenario reaches what it claims."""
+def run_scenario(name, specfile, cfg, module, expect, edits=None):
+    """Run the spec and check it gives the stated outcome.  'clean' means no
+    violation; anything else names an invariant that MUST be violated, whose
+    counterexample is the proof the scenario reaches what it claims.
+
+    'edits' is normally None - these rows exist to say what the SHIPPED spec
+    does.  A row may carry edits when the claim is about what a mutation makes
+    a witness do rather than about what it makes a property catch: a witness
+    that must be VIOLATED on the shipped spec and must HOLD once a rule is
+    deleted is a two-sided proof that the rule is load-bearing, and unlike a
+    CATCH row it cannot be satisfied by a mutation that merely rewrites the
+    property it is checked against (see MCReadmitAlter.tla, note (c))."""
     spec = open(os.path.join(HERE, specfile)).read()
+    for old, new in (edits or []):
+        n = spec.count(old)
+        if n != 1:
+            return ("EDIT-FAIL", "pattern matches %d sites (need exactly 1)" % n)
+        spec = spec.replace(old, new, 1)
     v, catcher = run_tlc(specfile, spec, cfg, module, CTRL_TIMEOUT)
     if catcher == ERRORED:
         return ("XX", v)
@@ -895,8 +922,11 @@ def main():
         #  claims makes everything checked on it vacuous, and that is the more
         #  useful thing to learn first.
         print("== scenarios (no mutation: what the shipped spec does) ==")
-        for name, specfile, cfg, module, expect in SCENARIOS:
-            tag, verdict = run_scenario(name, specfile, cfg, module, expect)
+        for row in SCENARIOS:
+            name, specfile, cfg, module, expect = row[:5]
+            edits = row[5] if len(row) > 5 else None
+            tag, verdict = run_scenario(name, specfile, cfg, module, expect,
+                                        edits)
             if tag != "OK":
                 failures += 1
             print("  %-8s %-13s %-40s %s" % (tag, module, verdict, name),

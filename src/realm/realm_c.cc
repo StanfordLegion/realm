@@ -1133,6 +1133,20 @@ realm_status_t realm_barrier_create(realm_runtime_t runtime, unsigned expected_a
   return REALM_SUCCESS;
 }
 
+// RULINGS.md C1 / M-31 - A GENERATION-0 HANDLE IS NOT A PHASE, and that is
+//  checkable at the call.  Barrier generations are 1-based: generation 0 is
+//  the state before the first phase, which is why get_previous_phase returns
+//  NO_BARRIER rather than a handle naming it.  A handle carrying generation 0
+//  can only be hand-built, and naming it is misuse - the local, synchronous
+//  kind C1 says returns a status.  arrive, alter_arrival_count and
+//  get_result have rejected it since round 9; destroy and advance did not,
+//  and advance SYNTHESISED GENERATION 1 from it and reported success (round
+//  10, AP-3).
+static inline bool c_gen_zero(realm_barrier_t barrier)
+{
+  return Realm::ID(barrier.id).barrier_generation() == 0;
+}
+
 realm_status_t realm_barrier_destroy(realm_runtime_t runtime, realm_barrier_t barrier,
                                      realm_event_t *event)
 {
@@ -1147,6 +1161,9 @@ realm_status_t realm_barrier_destroy(realm_runtime_t runtime, realm_barrier_t ba
   }
   if(runtime_impl->nodes == nullptr ||
      Realm::ID(barrier.id).barrier_creator_node() >= runtime_impl->num_nodes) {
+    return REALM_BARRIER_ERROR_INVALID_BARRIER;
+  }
+  if(c_gen_zero(barrier)) {
     return REALM_BARRIER_ERROR_INVALID_BARRIER;
   }
 
@@ -1175,6 +1192,16 @@ realm_status_t realm_barrier_advance(realm_runtime_t runtime, realm_barrier_t ba
   if(next_barrier == nullptr) {
     return REALM_BARRIER_ERROR_INVALID_BARRIER;
   }
+  // The same node-range check every other barrier call makes.  Without it a
+  //  handle naming a node that does not exist was advanced and reported
+  //  success (round 10, AP-5).
+  if(runtime_impl->nodes == nullptr ||
+     Realm::ID(barrier.id).barrier_creator_node() >= runtime_impl->num_nodes) {
+    return REALM_BARRIER_ERROR_INVALID_BARRIER;
+  }
+  if(c_gen_zero(barrier)) {
+    return REALM_BARRIER_ERROR_INVALID_BARRIER;
+  }
 
   Realm::Barrier b_cxx;
   b_cxx.id = barrier.id;
@@ -1199,6 +1226,13 @@ realm_status_t realm_barrier_get_previous_phase(realm_runtime_t runtime,
     return status;
   }
   if(prev_barrier == nullptr) {
+    return REALM_BARRIER_ERROR_INVALID_BARRIER;
+  }
+  if(runtime_impl->nodes == nullptr ||
+     Realm::ID(barrier.id).barrier_creator_node() >= runtime_impl->num_nodes) {
+    return REALM_BARRIER_ERROR_INVALID_BARRIER;
+  }
+  if(c_gen_zero(barrier)) {
     return REALM_BARRIER_ERROR_INVALID_BARRIER;
   }
 

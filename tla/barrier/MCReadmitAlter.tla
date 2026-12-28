@@ -102,10 +102,43 @@ ReadmittedAfterRaise ==
 \*  states and the property held for the wrong reason entirely.
 \*
 \*  Checking THIS invariant must FAIL, and the counterexample is the proof that
-\*  the state is reachable: node 2 making an arrival at generation 2 that is
-\*  counted in the tree rather than sent around it.  A run in which it passes
-\*  means the expiry is no longer wired into the transition relation and
-\*  ReadmittedAfterRaise has gone back to being true by definition.
-NeverBackInTree == localTotal[2][2] = 0
+\*  the state is reachable.  A run in which it passes means the expiry is no
+\*  longer wired into the transition relation and ReadmittedAfterRaise has gone
+\*  back to being true by definition.
+\*
+\* ROUND 10 FOUND THREE THINGS WRONG WITH THE FIRST VERSION OF THIS, and all
+\* three are worth recording because each is a different way a witness can be
+\* useless.
+\*
+\*  (a) IT WAS NEVER WIRED.  It appeared in no .cfg and in no battery row, so
+\*      it had never been evaluated once.  A witness nobody runs is a comment.
+\*      It is now checked by the ReadmitReach.cfg rows in battery.py's
+\*      SCENARIOS list, which also state the outcome each must give.
+\*
+\*  (b) IT WAS TRUE FOR THE WRONG REASON WHEN WIRED.  It read
+\*      'localTotal[2][2] = 0' and was violated in 4 steps even with 'Arrive'
+\*      decoupled from the gate entirely.  Every AlterOp is optional and may be
+\*      issued at any point, so node 2 can make its generation-2 arrival BEFORE
+\*      it ever raises generation 1: at that moment it has no floor, the
+\*      arrival is an ordinary tree arrival, and 'localTotal[2][2]' is 1
+\*      without re-admission having happened at all.  The repair is to ask for
+\*      TWO tree arrivals from node 2 at generation 2, which is the quota
+\*      MCPlan2 gives it: node 2 owes one base arrival per generation and ONE
+\*      MORE from the raise, so a second arrival at generation 2 requires the
+\*      raise to have been issued (hence a floor at generation 1) and the floor
+\*      to have expired (hence re-admission).  Neither half can be skipped.
+\*
+\*  (c) THE MUTATION PAIRED WITH IT WAS TAUTOLOGICAL.  The battery row deletes
+\*      the expiry from 'TsGated', and 'ReadmittedAfterRaise' is written in
+\*      terms of 'Bypassing', which is DEFINED by TsGated - so the mutation
+\*      rewrites the property as well as the transition relation, and its
+\*      violation says nothing about where the expiry is used.  This witness is
+\*      written purely in terms of 'localTotal', which no mutation of the gate
+\*      can redefine, and it is checked on BOTH arms: it must be violated on
+\*      the shipped spec (the state is reachable) and must HOLD once the expiry
+\*      is deleted (node 2 never gets back into the tree).  That pair is the
+\*      proof; the ReadmittedAfterRaise row above is retained as a statement of
+\*      the property, not as evidence.
+Node2NeverFullTree == localTotal[2][2] < 2
 
 =============================================================================

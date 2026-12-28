@@ -285,6 +285,21 @@ TEST_F(CBarrierTest, CreateReductionBarrierSuccess)
 
 // --- realm_barrier_destroy ---
 
+// A REAL GENERATION-0 HANDLE for an existing barrier, which is a DIFFERENT
+//  THING FROM REALM_NO_BARRIER and the thing three of the tests below meant to
+//  be testing.  Round 9 changed get_previous_phase(generation 1) to return
+//  NO_BARRIER instead of clamping to a handle naming generation 0, and the
+//  three tests that obtained their generation-0 handle that way silently
+//  became duplicates of the NO_BARRIER case sitting immediately above them -
+//  leaving the case they were written for untested (round 10, E10-02).  A
+//  generation-0 handle can only be built by hand, so the tests build one.
+static realm_barrier_t gen0_handle(realm_barrier_t b)
+{
+  const ID id(b.id);
+  return realm_barrier_t{
+      ID::make_barrier(id.barrier_creator_node(), id.barrier_barrier_idx(), 0).id, 0ULL};
+}
+
 TEST_F(CBarrierTest, DestroyValidation)
 {
   realm_runtime_t runtime = *runtime_impl;
@@ -306,6 +321,11 @@ TEST_F(CBarrierTest, DestroyValidation)
   EXPECT_EQ(realm_barrier_destroy(runtime, bad_node, NULL),
             REALM_BARRIER_ERROR_INVALID_BARRIER);
 
+  // RULINGS.md L1 - destruction names the LAST generation anybody arrived at,
+  //  and nobody arrives at generation 0.  This used to be accepted silently.
+  EXPECT_EQ(realm_barrier_destroy(runtime, gen0_handle(barrier), NULL),
+            REALM_BARRIER_ERROR_INVALID_BARRIER);
+
   EXPECT_EQ(realm_barrier_destroy(runtime, barrier, NULL), REALM_SUCCESS);
 }
 
@@ -323,6 +343,14 @@ TEST_F(CBarrierTest, AdvanceValidationAndSemantics)
   EXPECT_EQ(realm_barrier_advance(runtime, REALM_NO_BARRIER, &next),
             REALM_BARRIER_ERROR_INVALID_BARRIER);
   EXPECT_EQ(realm_barrier_advance(runtime, barrier, nullptr),
+            REALM_BARRIER_ERROR_INVALID_BARRIER);
+  // Both used to be accepted: 'bad_node' because this call made no node-range
+  //  check at all, and the generation-0 handle because advancing it
+  //  SYNTHESISED generation 1 and reported success (round 10, AP-3/AP-5).
+  realm_barrier_t adv_bad_node{ID::make_barrier(5, 0, 1).id, 0ULL};
+  EXPECT_EQ(realm_barrier_advance(runtime, adv_bad_node, &next),
+            REALM_BARRIER_ERROR_INVALID_BARRIER);
+  EXPECT_EQ(realm_barrier_advance(runtime, gen0_handle(barrier), &next),
             REALM_BARRIER_ERROR_INVALID_BARRIER);
 
   // Advancing clears timestamp
@@ -405,6 +433,15 @@ TEST_F(CBarrierTest, GetPreviousPhaseValidationAndSemantics)
   EXPECT_EQ(realm_barrier_get_previous_phase(runtime, b0, &b0_again),
             REALM_BARRIER_ERROR_INVALID_BARRIER);
 
+  // ... AND THE HAND-BUILT GENERATION-0 HANDLE IS REJECTED TOO, which is the
+  //  case the NO_BARRIER test above does not cover.  'bad_node' likewise: this
+  //  call made no node-range check (round 10, AP-5).
+  EXPECT_EQ(realm_barrier_get_previous_phase(runtime, gen0_handle(b1), &b0_again),
+            REALM_BARRIER_ERROR_INVALID_BARRIER);
+  realm_barrier_t prev_bad_node{ID::make_barrier(5, 0, 1).id, 0ULL};
+  EXPECT_EQ(realm_barrier_get_previous_phase(runtime, prev_bad_node, &b0_again),
+            REALM_BARRIER_ERROR_INVALID_BARRIER);
+
   // Trigger gens 1 and 2 so BarrierImpl releases its Generation tracker
   ASSERT_REALM(realm_barrier_arrive(runtime, b1, 2, REALM_NO_EVENT, nullptr, 0));
   ASSERT_REALM(realm_barrier_arrive(runtime, b2_altered, 3, REALM_NO_EVENT, nullptr, 0));
@@ -467,9 +504,10 @@ TEST_F(CBarrierTest, AlterArrivalCountValidation)
   EXPECT_EQ(realm_barrier_alter_arrival_count(runtime, bad_node, 1, &out),
             REALM_BARRIER_ERROR_INVALID_BARRIER);
 
-  // Gen 0 cannot be altered by non-zero delta
-  realm_barrier_t b0 = REALM_NO_BARRIER;
-  ASSERT_REALM(realm_barrier_get_previous_phase(runtime, b, &b0));
+  // Gen 0 cannot be altered by non-zero delta.  A REAL generation-0 handle:
+  //  get_previous_phase now answers NO_BARRIER, which is tested separately
+  //  above, so taking b0 from it tested nothing here.
+  const realm_barrier_t b0 = gen0_handle(b);
   EXPECT_EQ(realm_barrier_alter_arrival_count(runtime, b0, 1, &out),
             REALM_BARRIER_ERROR_INVALID_BARRIER);
   // ... BUT A ZERO DELTA SUCCEEDS, even here.  RULINGS.md Z1: a zero call does
@@ -604,11 +642,11 @@ TEST_F(CBarrierTest, ArriveValidation)
       realm_barrier_arrive(runtime, red, 1, REALM_NO_EVENT, nullptr, sizeof(long long)),
       REALM_BARRIER_ERROR_INVALID_REDUCTION);
 
-  // Gen 0 cannot be arrived on
-  realm_barrier_t b0 = REALM_NO_BARRIER;
-  ASSERT_REALM(realm_barrier_get_previous_phase(runtime, plain, &b0));
-  EXPECT_EQ(realm_barrier_arrive(runtime, b0, 1, REALM_NO_EVENT, nullptr, 0),
-            REALM_BARRIER_ERROR_INVALID_BARRIER);
+  // Gen 0 cannot be arrived on - a REAL generation-0 handle, for the reason
+  //  given on gen0_handle().
+  EXPECT_EQ(
+      realm_barrier_arrive(runtime, gen0_handle(plain), 1, REALM_NO_EVENT, nullptr, 0),
+      REALM_BARRIER_ERROR_INVALID_BARRIER);
 
   // Reduction value on plain barrier rejected on owner
   long long v = 7;
@@ -658,10 +696,12 @@ TEST_F(CBarrierTest, GetResultValidationAndReductionLifecycle)
   EXPECT_EQ(realm_barrier_get_result(runtime, b1, &result, sizeof(result), nullptr),
             REALM_ERROR_INVALID_PARAMETER);
 
-  realm_barrier_t b0 = REALM_NO_BARRIER;
-  ASSERT_REALM(realm_barrier_get_previous_phase(runtime, b1, &b0));
-  EXPECT_EQ(realm_barrier_get_result(runtime, b0, &result, sizeof(result), &ready),
-            REALM_BARRIER_ERROR_INVALID_BARRIER);
+  // A REAL generation-0 handle, for the reason given on gen0_handle().  Under
+  //  -DNDEBUG this call used to read out-of-bounds heap memory for it and
+  //  report a triggered result (round 10, R10-06).
+  EXPECT_EQ(
+      realm_barrier_get_result(runtime, gen0_handle(b1), &result, sizeof(result), &ready),
+      REALM_BARRIER_ERROR_INVALID_BARRIER);
 
   // Not yet triggered -> ready == 0
   ASSERT_REALM(realm_barrier_get_result(runtime, b1, &result, sizeof(result), &ready));

@@ -326,8 +326,14 @@ struct CounterSnap {
   // RULINGS.md P4/P5: quiet runs that cleared a non-zero gathering backoff
   unsigned long long forgot;
   // the SLACK VALVE, which is now the only thing preventing the stranding
-  //  that rule 8.1's membership set used to prevent - see run_valveleaf
+  //  that rule 8.1's membership set used to prevent - see run_valveleaf.  BOTH
+  //  HALVES: 'slack' is the receipt-time test in check_bypass_slack_locked and
+  //  'slack_install' the one the plan switch makes, and round 10's exhaustive
+  //  check (CO1_AdmitBypass, 1.49M states) found each INDIVIDUALLY NECESSARY.
+  //  A probe that watches only one of them calls a run in which the other
+  //  saved it a run that never reached the hazard.
   unsigned long long slack;
+  unsigned long long slack_install;
 };
 
 // what the R4-03 gathering probes judge: the retirement count, the declaration
@@ -468,11 +474,11 @@ static CounterSnap snap(Barrier b)
   BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
   AutoLock<> lock(impl->mutex);
   const BarrierImpl::BarrierCounters &c = impl->counters;
-  return CounterSnap{c.flush_episodes,         c.plan_rebuilds,
-                     c.plan_rebuilds_declined, c.gathering_declared,
-                     c.reports_received,       c.owner_valve_flushes,
-                     c.ts_arrivals_received,   c.reloc_arrivals_received,
-                     c.backoff_forgotten,      c.slack_valve_flushes};
+  return CounterSnap{
+      c.flush_episodes,       c.plan_rebuilds,           c.plan_rebuilds_declined,
+      c.gathering_declared,   c.reports_received,        c.owner_valve_flushes,
+      c.ts_arrivals_received, c.reloc_arrivals_received, c.backoff_forgotten,
+      c.slack_valve_flushes,  c.slack_install_flushes};
 }
 
 ////////////////////////////////////////////////////////////////////////
@@ -1536,7 +1542,19 @@ struct RlArgs {
 static void rl_arr(const void *data, size_t, const void *, size_t, Processor)
 {
   const RlArgs &a = *static_cast<const RlArgs *>(data);
-  at_gen(a.b, a.gen).arrive(1);
+  // EVERY ARRIVAL ON A REDUCTION BARRIER CARRIES A VALUE, and 'a.red' is how
+  //  the caller says this barrier has a reduction operator.  Ignoring it sent
+  //  200 count-only arrivals to REDOP_SUM on variant 1 - an ILLEGAL program
+  //  that passed, because 'legacy_fold' accepts a count-only arrival on a
+  //  reduction barrier without complaint (round 10, E10-01/R10-06).  A probe
+  //  about the departure hysteresis has no business also being a probe for
+  //  whether the reduction path notices missing values.
+  if(a.red != 0) {
+    int one = 1;
+    at_gen(a.b, a.gen).arrive(1, Event::NO_EVENT, &one, sizeof(one));
+  } else {
+    at_gen(a.b, a.gen).arrive(1);
+  }
 }
 
 static void rl_counters(const void *data, size_t, const void *, size_t, Processor)
@@ -3183,19 +3201,27 @@ static void run_valveleaf(void)
 
   const CounterSnap end = snap(b);
   print_owner_counters(b, "valveleaf");
-  if(end.slack == 0) {
-    printf("valveleaf: INCOMPLETE - the run completed but the slack valve never"
-           " fired, so this did not exercise it.  Completion alone proves nothing"
-           " here: a run that never reaches the stranding also completes, which is"
-           " how barrier_scale_test's P_SLACK came to pass with the valve deleted"
-           " (round 9, R9-08)\n");
+  // EITHER HALF COUNTS.  This used to demand 'slack' alone, and the run that
+  //  reached the hazard through the PLAN SWITCH instead - which is the other
+  //  half of the same valve, and one round 10 proved individually necessary -
+  //  was reported as a run that had not exercised anything.  Observed on this
+  //  branch at 8 ranks: slack_valve=0 with slack_install=1, reported INCOMPLETE
+  //  while the valve had in fact done its job.
+  const unsigned long long fired = end.slack + end.slack_install;
+  if(fired == 0) {
+    printf("valveleaf: INCOMPLETE - the run completed but NEITHER half of the"
+           " slack valve fired, so this did not exercise it.  Completion alone"
+           " proves nothing here: a run that never reaches the stranding also"
+           " completes, which is how barrier_scale_test's P_SLACK came to pass"
+           " with the valve deleted (round 9, R9-08)\n");
     fflush(stdout);
     exit(7);
   }
   printf("valveleaf: PASS - %llu slack-valve flush(es) over %d generations with a"
-         " leaf's raise outstanding: the valve broke the stranding that rule 8.1's"
-         " membership set used to prevent\n",
-         end.slack, G);
+         " leaf's raise outstanding (%llu at receipt, %llu at the plan switch):"
+         " the valve broke the stranding that rule 8.1's membership set used to"
+         " prevent\n",
+         fired, G, end.slack, end.slack_install);
   fflush(stdout);
 }
 
@@ -3239,9 +3265,21 @@ static HistResult hist_run(int N, int hiccups, const char *tag)
 
   for(int g = 1; g <= G; g++) {
     // a HICCUP is a one-off deviation that keeps the total constant: rank 1
-    //  takes rank 2's arrival for this generation only.
+    //  takes rank 2's arrival for this generation only.  Ranks 1 and 2 are the
+    //  OWNER'S OWN CHILDREN at radix 2, so each one's subtree total moves and
+    //  the owner sees the deviation.
     const bool hic = (g < warm) && (hiccups > 0) && (((g - 1) % STRIDE) == 0);
     // the PERMANENT change moves an arrival between a different pair, for good
+    //
+    // ... AND THE PAIR HAS TO CROSS A SUBTREE.  This used to move the arrival
+    //  from rank 4 to rank 3, which at radix 2 are BOTH CHILDREN OF RELAY 1:
+    //  the two moves cancel inside that relay, its subtree total is unchanged,
+    //  it reports at quota exactly as before and the owner never learns
+    //  anything happened.  N was therefore 0 in both runs - on HEAD and with
+    //  the fix deleted alike - and the comparison that is this probe's whole
+    //  purpose was between two zeroes (round 10, E10-02).  The secondary
+    //  'forgotten' check was the only thing with teeth.  Rank 3 is under relay
+    //  1 and rank 5 under relay 2, so the change is visible at the owner.
     const bool chg = (g >= change);
     at_gen(b, g).arrive(1); // the owner inline
     for(int r = 1; r < N; r++) {
@@ -3252,7 +3290,7 @@ static HistResult hist_run(int N, int hiccups, const char *tag)
         cnt = 0;
       } else if(chg && (r == 3)) {
         cnt = 2;
-      } else if(chg && (r == 4)) {
+      } else if(chg && (r == 5)) {
         cnt = 0;
       }
       if(cnt > 0) {
@@ -3589,6 +3627,35 @@ static void run_recovery(void)
          G, settle, last_flush, (last_flush == 0) ? 0 : (last_flush - settle + 1));
   fflush(stdout);
 
+  // A SWITCH THAT COST NOTHING AT ALL DID NOT HAPPEN, and THAT is the failure
+  //  mode this probe could not see.  N == 0 is reported for two very different
+  //  runs: one that settled inside the sampling lag (good), and one in which
+  //  the owner never noticed the pattern change at all - which is exactly how
+  //  'hist' came to compare two zeroes for a whole round, because its pair of
+  //  ranks were siblings under one relay and their moves cancelled before the
+  //  owner saw them (round 10, E10-02).  Ranks 1 and 2 are the owner's OWN
+  //  children at radix 2, so the change must be visible here; if the flush
+  //  count never moves across the switch at all, the shape of the probe has
+  //  drifted and nothing it reports means anything.
+  //
+  //  Measured across the whole window rather than per generation, because the
+  //  per-generation attribution is only accurate to one generation (see the
+  //  sampling note above): a flush for the switch generation itself may be
+  //  counted in the sample before it, which is why N == 0 is a legitimate
+  //  result and not in itself suspicious.
+  if(settle >= 2) {
+    const unsigned long long across = flush_at[G] - flush_at[settle - 2];
+    if(across == 0) {
+      printf("recovery: INCOMPLETE - the pattern switch at generation %d produced"
+             " no flush episode anywhere in generations %d-%d, so the owner never"
+             " saw it.  A probe that measures how long recovery takes cannot run"
+             " on a change that needs no recovery\n",
+             settle, settle - 1, G);
+      fflush(stdout);
+      exit(7);
+    }
+  }
+
   // RECOVERY MUST HAPPEN.  No bound is asserted - P4 fixes no value - but a
   //  run still flushing at the end never settled, which P1 forbids whatever N
   //  is.  The last quarter is the quiet window.
@@ -3602,7 +3669,8 @@ static void run_recovery(void)
   }
   printf("recovery: PASS - settled %d repetition(s) after the switch, quiet from"
          " generation %d\n",
-         (last_flush == 0) ? 0 : (last_flush - settle + 1), last_flush + 1);
+         (last_flush == 0) ? 0 : (last_flush - settle + 1),
+         (last_flush == 0) ? settle : (last_flush + 1));
   fflush(stdout);
 }
 
@@ -3966,6 +4034,107 @@ static void run_arronly(void)
   printf("arronly: PASS - %.2f reports/gen, %.2f ts/gen: an arrival-only rank is"
          " back in the tree, and rank 1 pulled the watermark to get there\n",
          rpg, tpg);
+  fflush(stdout);
+}
+
+// overpred (R2-04) - A REBUILD THAT WOULD OVER-PREDICT MUST BE DECLINED, AND
+// THE COST OF NOT DECLINING IT IS A HANG.
+//
+// build_new_plan_locked refuses to install a plan whose predicted total
+// exceeds what its FIRST generation will actually wait for.  Round 10 deleted
+// that refusal and every test in this file still passed, while a legal
+// eight-rank program hung for ever at the generation the alteration named
+// (CO-4).  A guard whose removal nothing notices is not a guarded guard, so
+// this is that program, in tree.
+//
+// THE SHAPE, and every number in it matters:
+//
+//   - The barrier expects N+1, and the extra arrival is rank 1's: ranks 0 and
+//     2..6 arrive once each, rank 1 arrives three times, rank 7 never arrives.
+//     That is 1 + 3 + 5 + 0 = N+1 at eight ranks.
+//   - At generation 15 rank 7 LOWERS generation 21 by one, and from generation
+//     21 rank 4 stops arriving.  A lowering is itself an arrival (rule 9), so
+//     the count and the arrivals stay in step: expected(21..) = N and the
+//     ranks supply exactly N.  Nothing here is oversized and nothing is
+//     illegal - a lowering needs no arrival on the returned handle.
+//   - At generation 19 ranks 2 and 3 swap one arrival, which keeps the total
+//     constant but deviates from the plan.  That is what makes the owner
+//     DECLARE A GATHERING for generation 20, and the gathering sees complete
+//     evidence summing to N+1 while generation 21 - the first generation the
+//     new plan would cover - expects only N.
+//
+// Without the decline that plan is installed, the relay holding rank 4's old
+// quota waits for an arrival that will never be made, and generation 21 never
+// triggers.  The probe therefore FAILS BY TIMING OUT, which 'watch' reports -
+// and it also checks the counter, because a run that never reached the
+// gathering would complete for a reason that says nothing.
+static void run_overpred(void)
+{
+  const int N = num_ranks();
+  require_radix(2, "overpred");
+  const int alt_g = 15, target_g = 21;
+  const int G = (opt_gens > 0) ? opt_gens : 30;
+  if((N < 8) || (G < target_g + 5)) {
+    printf("overpred: SKIP - needs at least 8 ranks and %d generations\n", target_g + 5);
+    fflush(stdout);
+    exit(77);
+  }
+  Barrier b = Barrier::create_barrier(N + 1);
+
+  for(int g = 1; g <= G; g++) {
+    Barrier bg = at_gen(b, g);
+    if(g == alt_g) {
+      // rank 7 lowers generation 21 by one.  Nothing is arrived on the
+      //  returned handle: event.h's LOWERING rule says none is owed.
+      arrive_on(7, at_gen(b, target_g), 0, 0, /*alter=*/-1);
+    }
+    bg.arrive(1); // the owner, inline
+    for(int r = 1; r < N; r++) {
+      int c = 1;
+      if(r == 1) {
+        c = 3;
+      } else if(r == 7) {
+        c = 0;
+      } else if((r == 4) && (g >= target_g)) {
+        c = 0;
+      }
+      if(g == (target_g - 2)) {
+        // the one-generation deviation that makes the owner gather
+        if(r == 2) {
+          c += 1;
+        } else if(r == 3) {
+          c -= 1;
+        }
+      }
+      if(c > 0) {
+        arrive_on(r, bg, c);
+      }
+    }
+    if(!watch(bg, "overpred", 30)) {
+      printf("overpred: FAIL - stalled at generation %d.  A plan gathered at"
+             " generation %d predicts the pre-alteration total of %d while"
+             " generation %d expects %d; installing it leaves a relay waiting on"
+             " a quota no arrival can reach (R2-04)\n",
+             g, target_g - 1, N + 1, target_g, N);
+      fflush(stdout);
+      exit(3);
+    }
+  }
+  const GatherSnap end = gsnap(b);
+  printf("overpred: N=%d gens=%d over_predict_declines=%llu declined=%llu"
+         " rebuilds=%llu\n",
+         N, G, end.overpred, end.declined, end.rebuilds);
+  fflush(stdout);
+  if(end.overpred == 0) {
+    printf("overpred: INCOMPLETE - the run completed but no rebuild was ever"
+           " declined for over-predicting, so it did not reach the case it"
+           " exists for.  Completion alone proves nothing here\n");
+    fflush(stdout);
+    exit(7);
+  }
+  printf("overpred: PASS - %llu over-predicting rebuild(s) declined; generation"
+         " %d triggered\n",
+         end.overpred, target_g);
   fflush(stdout);
 }
 
@@ -4969,6 +5138,8 @@ static const ModeInfo MODES[] = {
     {"arronly", 4, false, "P5/M-05 an ARRIVAL-ONLY rank must get the tree back too"},
     {"pullstag", 4, false,
      "P1/M-21 arrival-only ranks must not storm the owner every 64 generations"},
+    {"overpred", 8, false,
+     "R2-04 an over-predicting rebuild must be declined, or a legal run hangs"},
     {"relocswitch", 4, false,
      "R7-03b relocation that STARTS mid-run must not strand the mover's parent"},
     // both are pure local contract checks: no traffic, no second rank
@@ -5061,6 +5232,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_arronly();
   } else if(mode == "pullstag") {
     run_pullstag();
+  } else if(mode == "overpred") {
+    run_overpred();
   } else if(mode == "relocswitch") {
     run_relocswitch();
   } else if(mode == "remoteprecond") {
