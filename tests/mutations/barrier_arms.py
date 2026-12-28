@@ -100,6 +100,7 @@ ARMS = {
             """    if(total > expected) {
       counters.plan_rebuilds_declined++;
       counters.over_predict_declines++;
+      repeat_plan_hash = 0; // see the partial-evidence branch above
       log_barrier.info() << "declining barrier plan rebuild (would over-predict): " << me
                          << " sum=" << total << " expected=" << expected;
       return;
@@ -145,6 +146,22 @@ ARMS = {
                " the hash slots that armed it leaves the state"
                " self-contradictory: the second slot still describes an"
                " oscillation that has not happened for a hundred generations.",
+    },
+    "noabsorb": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """    if(step_took_effect || step_opens_next) {""",
+            """    if(step_opens_next) {""",
+        )],
+        "probe": "farfut -variant 1",
+        "expect": "FAIL (step_retirements stays 0 across the coalescing drain)",
+        "why": "RULINGS.md M-30, and the hole a hostile read of the M-30 change"
+               " found.  The drain advances the watermark as far as the"
+               " completed generations reach, in one critical section; if it"
+               " steps over the generation an alteration names, the prune folds"
+               " the step away and the look-ahead test finds nothing.  A"
+               " POSITIVE alteration has no other backstop, because the quota"
+               " comparison beside it only trips on a plan that OVER-predicts.",
     },
     "floorrev": {
         "file": BARRIER_CC,

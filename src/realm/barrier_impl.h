@@ -1486,6 +1486,13 @@ namespace Realm {
       //     firing impossible to attribute.
       uint64_t slack_valve_flushes = 0;   // check_bypass_slack_locked, on credit
       uint64_t slack_install_flushes = 0; // the over_slack flush at plan switch
+      // M-30: plans retired because an alteration's step reached the watermark
+      //  or the generation about to open.  Separate from
+      //  'plan_rebuilds_declined', which many paths share: this is the only
+      //  counter that can tell a probe whether the retirement rule 9 no longer
+      //  does eagerly actually happened, and a drain that coalesces several
+      //  generations is the case where it silently did not.
+      uint64_t step_retirements = 0;
 
       // has anything at all happened worth reporting?
       bool any(void) const;
@@ -1644,9 +1651,14 @@ namespace Realm {
 
     // The record count at which THIS node pulls a watermark:
     //  RECLAIM_PULL_THRESHOLD + (my_node_id % RECLAIM_STAGGER_J).  Reads
-    //  nothing but constants and this node's id, so it needs no lock; it is a
-    //  function rather than a constant so that the pull site and the departure
-    //  site cannot disagree about the threshold.
+    //  nothing but constants and this node's id, so it needs no lock.
+    //
+    // USED ONLY WHERE THE QUESTION IS "IS IT TIME TO ASK".  The departure
+    //  path's backlog guard asks a different question - "do I hold records
+    //  only a watermark can free" - whose answer cannot depend on a node id,
+    //  and it uses the bare constant.  An earlier version of this comment
+    //  claimed the two sites must agree; they must not, and the reason is
+    //  written at that site.
     static size_t reclaim_pull_threshold(void);
 
     // RULE 8.1 - the timestamp an arrival's gate should carry for 'gen', which
@@ -1657,10 +1669,16 @@ namespace Realm {
     // ARRIVAL_PROTOCOL section 8.8 - retention.  Fold the alteration steps at
     //  or below the watermark into the floor and drop the ts_floor breakpoints
     //  no arrival can name any more.
-    void prune_alter_state_locked(gen_t watermark);
+    //  Returns TRUE if it absorbed at least one step with a non-zero delta,
+    //  i.e. if the count this barrier expects changed as the watermark moved.
+    //  retire_at_count_step_locked needs that answer and cannot recover it
+    //  afterwards, because the entry has been folded away by then.
+    bool prune_alter_state_locked(gen_t watermark);
     // R2-04 - retire the live plan before a generation whose expected count
     //  drops, so a plan is never left over-predicting a generation it governs.
-    void retire_at_count_step_locked(PendingSends &sends);
+    //  'step_took_effect' is prune_alter_state_locked's answer for the prune
+    //  that ran immediately before this, in the same critical section.
+    void retire_at_count_step_locked(bool step_took_effect, PendingSends &sends);
     // R3-07 - the owner's bypass-slack valve: flush a generation whose
     //  bypassed arrivals have eaten past what the live plan left for them.
     void check_bypass_slack_locked(gen_t gen, Generation &g, PendingSends &sends);

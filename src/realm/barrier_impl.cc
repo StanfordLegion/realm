@@ -258,19 +258,25 @@ namespace Realm {
     //  (REALM_BARRIER_ERROR_INVALID_REDUCTION); only C++ let it through.
     //
     //  Checked here rather than in bytedup: by then the caller is off the
-    //  stack and the message cannot name what it did wrong.  Also checked
-    //  BEFORE the zero-count return below, because a null pointer with a size
-    //  is malformed whatever the count - the caller has made a mistake about
-    //  its own arguments, and Z1 is about doing nothing, not about accepting
-    //  anything.
-    if((reduce_value_size > 0) && (reduce_value == 0)) {
-      log_barrier.fatal() << "barrier arrive() with a reduction size but no value: "
-                          << *this << " size=" << reduce_value_size
-                          << " - a non-zero size says there is a value to copy and the"
-                          << " pointer is null.  Pass both or neither; see arrive() in"
-                          << " event.h";
-      abort();
-    }
+    //  stack and the message cannot name what it did wrong.
+    //
+    //  BELOW THE ZERO-COUNT RETURN, and the first version of this had it
+    //  above.  The argument for putting it above was that a null pointer with
+    //  a size is malformed whatever the count.  Two things say otherwise, and
+    //  they are the reasons Z1 exists:
+    //
+    //    - Z1 is unconditional.  "A zero call does nothing, ALWAYS - including
+    //      on a generation that has already triggered, on a destroyed barrier,
+    //      and on NO_BARRIER", and the dead-handle check is placed below the
+    //      zero test for exactly this reason.  A zero count never reads the
+    //      value, so there is nothing malformed to act on.  The shape this
+    //      aborted is the one Z1 was written to bless: a wrapper that computes
+    //      a share and calls arrive(n, ev, n ? &v : nullptr, sizeof v).
+    //    - IT MADE C AND C++ DISAGREE ABOUT WHAT IS LEGAL.  realm_barrier_arrive
+    //      returns on count == 0 before it looks at the pointer, so the same
+    //      call returned REALM_SUCCESS in C and aborted in C++.  C1 permits the
+    //      two bindings to differ about how failure is REPORTED and nothing
+    //      else; C2 says they may not differ about semantics.
     // RULINGS.md Z1 - A ZERO COUNT DOES NOTHING, ALWAYS, and that is tested
     //  BEFORE the dead-handle check deliberately.  A zero call touches no
     //  state, so it cannot be a use-after-free; the model is free(nullptr),
@@ -294,6 +300,19 @@ namespace Realm {
       //  free(nullptr) - an allocator does not warn you for that.  Warning
       //  about a correct program trains callers to silence the log.
       return;
+    }
+
+    // ... and now that a real arrival is in hand, a size with no value is a
+    //  mistake about the caller's own arguments.  'bytedup' would read
+    //  'reduce_value_size' bytes from the null pointer and SIGSEGV, with the
+    //  caller already off the stack (R10-06).
+    if((reduce_value_size > 0) && (reduce_value == 0)) {
+      log_barrier.fatal() << "barrier arrive() with a reduction size but no value: "
+                          << *this << " size=" << reduce_value_size
+                          << " - a non-zero size says there is a value to copy and the"
+                          << " pointer is null.  Pass both or neither; see arrive() in"
+                          << " event.h";
+      abort();
     }
 
     reject_dead_barrier_use_locked(*this, "arrival");
@@ -1175,8 +1194,30 @@ namespace Realm {
   //  ones they pass (they erase as they go), and the two below free whatever
   //  is LEFT.  What is left is not hypothetical - a node that is not a
   //  subscriber frees nothing until it learns a watermark, which is the whole
-  //  reason B01's reclaim pull exists, so a barrier torn down or recycled
-  //  while such a node holds a backlog reaches here with the backlog intact.
+  //  reason B01's reclaim pull exists, so a barrier torn down while such a
+  //  node holds a backlog reaches here with the backlog intact.
+  //
+  // TWO HONEST NOTES, both from a hostile read of this change.
+  //
+  //  THE COPY IN init() CANNOT RUN TODAY.  init() is reached only from
+  //  DefaultElementConstructor::construct on freshly constructed storage;
+  //  DynamicTableFreeList::alloc_entry does not call it, free_entry is never
+  //  called for barriers anywhere, and destroy_barrier says so in terms
+  //  ("NOTHING IS RECYCLED YET").  So that loop iterates zero times, and
+  //  calling it a correctness fix overstates it: it is the correct thing for
+  //  the day recycling lands and provably a no-op until then.  WHOEVER LANDS
+  //  RECYCLING MUST ALSO GIVE init() THE LOCK - it takes none at all, and these
+  //  records are reached under 'mutex' by every *_locked method, every inbound
+  //  handler and show_event_waiters.
+  //
+  //  A GENERATION MAY STILL HOLD LOCAL WAITERS HERE.  Nothing drains
+  //  'local_waiters' at shutdown, so at table teardown this deletes records
+  //  with a non-empty list.  IntrusiveList's destructor asserts the list is
+  //  empty under DEBUG_REALM_LISTS, which is commented out today - so the
+  //  waiters are silently dropped, exactly as they were when the whole record
+  //  leaked.  A build that enables that macro will assert here.  Waking those
+  //  waiters would be wrong (the runtime is going away), so the right fix is
+  //  for shutdown to account for them, not for this destructor to.
   BarrierImpl::~BarrierImpl(void)
   {
     dump_counters("destroyed");
@@ -1200,7 +1241,7 @@ namespace Realm {
             gap_pulls | reports_received | notifies_received | reports_gated |
             ts_arrivals_received | owner_valve_flushes | reclaim_pulls |
             late_arrivals_dropped | gathering_failed_retirements | slack_valve_flushes |
-            slack_install_flushes |
+            slack_install_flushes | step_retirements |
             // round 9 found five counters that never reached this expression,
             //  so a barrier whose ONLY activity they recorded reported itself
             //  as untouched and dump_counters stayed silent about it.  Every
@@ -1267,7 +1308,8 @@ namespace Realm {
                        << " gathering_failed_retirements="
                        << counters.gathering_failed_retirements
                        << " slack_valve_flushes=" << counters.slack_valve_flushes
-                       << " slack_install_flushes=" << counters.slack_install_flushes;
+                       << " slack_install_flushes=" << counters.slack_install_flushes
+                       << " step_retirements=" << counters.step_retirements;
   }
 
 #ifdef DEBUG_REALM
@@ -2303,10 +2345,14 @@ namespace Realm {
       //  path runs right up to it.
       //
       //  The deferred half is the test in retire_at_count_step_locked, which
-      //  runs on the trigger path with the watermark one short of 'apply_gen'
-      //  and is derived from 'alter_steps' rather than remembered in a flag -
-      //  so a plan BUILT between here and there is retired too, and nothing
-      //  has to survive a rebuild, a decline or a reset to make it happen.
+      //  runs on the trigger path and is derived from 'alter_steps' rather than
+      //  remembered in a flag - so a plan BUILT between here and there is
+      //  retired too, and nothing has to survive a rebuild, a decline or a
+      //  reset to make it happen.  It has two arms, because one generation's
+      //  worth of look-ahead is not enough on its own: a drain that coalesces
+      //  several generations into one critical section steps straight over
+      //  'apply_gen', so the prune's own report that it absorbed a step is the
+      //  backstop.  See the comment there.
       if(apply_gen <= (watermark + 1)) {
         retire_plan_locked(sends);
       }
@@ -2364,7 +2410,8 @@ namespace Realm {
   // R2-04 / M-30 - retire the live plan when the NEXT generation is where an
   //  alteration takes effect.  Called on the trigger path, after the watermark
   //  has moved, so 'generation.load() + 1' is the generation about to open.
-  void BarrierImpl::retire_at_count_step_locked(PendingSends &sends)
+  void BarrierImpl::retire_at_count_step_locked(bool step_took_effect,
+                                                PendingSends &sends)
   {
     REALM_BARRIER_ASSERT_LOCKED();
     if(!cur_plan.inplan && cur_plan.kids.empty()) {
@@ -2384,10 +2431,38 @@ namespace Realm {
     //  raises expected(), so the quota comparison below never trips on it -
     //  and it needs the retirement as much as a negative one does: the ranks
     //  the raise obliges may not be in the live plan at all.
-    if(alter_steps.count(generation.load() + 1) != 0) {
+    // TWO WAYS THE COUNT CAN HAVE MOVED, AND BOTH ARE NEEDED.
+    //
+    //   'step_took_effect' - the prune just absorbed a step, i.e. the watermark
+    //      has REACHED the generation an alteration named.  This is the only
+    //      one that survives a drain which coalesces several generations into
+    //      one critical section: the loop advances the watermark past
+    //      'apply_gen', the prune folds that entry away, and by the time this
+    //      runs there is nothing left in 'alter_steps' to find.  A positive
+    //      alteration has no other backstop - the quota comparison below never
+    //      trips on one, because a raise only increases 'expected' - so without
+    //      this the plan was never retired at all and went on under-predicting
+    //      for the rest of the barrier's life.
+    //
+    //   the step at 'generation + 1' - the alteration's generation is the one
+    //      ABOUT TO OPEN, which is one generation earlier and therefore better:
+    //      the invalidation goes out before any arrival for it can be
+    //      aggregated under a quota that no longer fits.
+    //
+    //  The first is a backstop for the second, not a replacement: it fires one
+    //  generation late, and a generation that ran eager is cheaper than a
+    //  generation that stranded.  Both test the VALUE, not just the presence of
+    //  an entry: a +k and a -k naming the same generation leave an entry of 0,
+    //  and a plan that still fits must not be retired.
+    const gen_t next_gen = generation.load() + 1;
+    const std::map<gen_t, int64_t>::const_iterator step = alter_steps.find(next_gen);
+    const bool step_opens_next = (step != alter_steps.end()) && (step->second != 0);
+    if(step_took_effect || step_opens_next) {
       counters.plan_rebuilds_declined++; // same signal: the plan stopped fitting
+      counters.step_retirements++;       // ... and attributable, unlike that one
       log_barrier.info() << "retiring barrier plan at an alteration step: " << me
-                         << " gen=" << (generation.load() + 1);
+                         << " gen=" << next_gen
+                         << (step_took_effect ? " (absorbed)" : " (next)");
       retire_plan_locked(sends);
       return;
     }
@@ -2454,10 +2529,27 @@ namespace Realm {
     }
   }
 
-  void BarrierImpl::prune_alter_state_locked(gen_t watermark)
+  bool BarrierImpl::prune_alter_state_locked(gen_t watermark)
   {
     REALM_BARRIER_ASSERT_LOCKED();
+    // ... AND SAY WHETHER A STEP WENT.  The caller on the trigger path has to
+    //  retire the live plan at the generation an alteration takes effect at,
+    //  and a step is absorbed here EXACTLY when the watermark reaches that
+    //  generation - so this is the one place that always sees it.  Asking
+    //  'alter_steps' afterwards cannot: the entry is gone by then, which is
+    //  precisely how a drain that coalesces several generations into one
+    //  critical section stepped over the retirement (found by a hostile read
+    //  of the M-30 change, and the hole was named in this file's own comments).
+    //
+    //  A ZERO step does not count.  A +k and a -k naming the same future
+    //  generation leave an entry whose value is 0: the count never changes, so
+    //  the live plan still fits and retiring it would buy an
+    //  invalidate-and-reinstall broadcast for nothing.
+    bool absorbed_nonzero = false;
     while(!alter_steps.empty() && (alter_steps.begin()->first <= watermark)) {
+      if(alter_steps.begin()->second != 0) {
+        absorbed_nonzero = true;
+      }
       alter_floor += alter_steps.begin()->second;
       alter_steps.erase(alter_steps.begin());
     }
@@ -2493,6 +2585,7 @@ namespace Realm {
           ts_floor.upper_bound(watermark);
       ts_floor.erase(ts_floor.begin(), it);
     }
+    return absorbed_nonzero;
   }
 
   // B01 - RECLAMATION FOR A NODE THAT NEVER CONSULTS.  Records are freed only
@@ -3315,6 +3408,22 @@ namespace Realm {
     //  and that flush is exactly what makes the gathering complete.
     if((tree_arrivals > 0) && (gathered != tree_arrivals)) {
       counters.plan_rebuilds_declined++;
+      // THE REPEAT WATCH DOES NOT SURVIVE A GATHERING THAT CAME BACK WITH
+      //  SOMETHING ELSE.  'repeat_plan_hash' means "the gathering immediately
+      //  before this one proposed exactly this plan", which is the whole reason
+      //  a second match counts as a confirmation.  The install path and the
+      //  identical-plan path both maintain it; these DECLINE paths return
+      //  before the hash block and did not, so a watch armed for plan A
+      //  survived any number of gatherings that found something different and
+      //  the next single gathering of A matched it and installed A on sight.
+      //  Three gatherings, A proposed by the first and the third, and the
+      //  two-gathering confirmation fired anyway.
+      //
+      //  NOT cleared on the "did not gather at all" path above: there the owner
+      //  declined to LOOK, so there is no intervening proposal to break the
+      //  chain, and clearing there would make the confirmation unreachable
+      //  whenever the backoff is armed.
+      repeat_plan_hash = 0;
       log_barrier.info() << "declining barrier plan rebuild (partial evidence): " << me
                          << " gen=" << (generation.load()) << " gathered=" << gathered
                          << " of " << tree_arrivals;
@@ -3421,6 +3530,7 @@ namespace Realm {
     //  only a bypassing node yields gathered > 0 with total == 0, and returning
     //  above skipped the decline, the declaration, and this clear.
     if(total <= 0) {
+      repeat_plan_hash = 0; // see the partial-evidence branch above
       return;
     }
 
@@ -3448,6 +3558,7 @@ namespace Realm {
     if(total > expected) {
       counters.plan_rebuilds_declined++;
       counters.over_predict_declines++;
+      repeat_plan_hash = 0; // see the partial-evidence branch above
       log_barrier.info() << "declining barrier plan rebuild (would over-predict): " << me
                          << " sum=" << total << " expected=" << expected;
       return;
@@ -4329,9 +4440,21 @@ namespace Realm {
     if(has_waiters_locked()) {
       return;
     }
-    if(generations.size() >= reclaim_pull_threshold()) {
-      // B01 - a node holding a backlog of generation records is NOT idle: leaving
-      // would freeze its watermark and the backlog with it.
+    // B01 - a node holding a backlog of generation records is NOT idle: leaving
+    //  would freeze its watermark and the backlog with it.
+    //
+    // THE BARE CONSTANT HERE, NOT THE STAGGERED THRESHOLD, and the difference
+    //  is deliberate.  The pull site asks "is it time to ASK for a watermark",
+    //  which is what the per-node offset exists to spread.  This asks "do I
+    //  hold records only a watermark can free", and the answer does not depend
+    //  on my node id: using the staggered value raised this bar by up to
+    //  RECLAIM_STAGGER_J - 1, so a node with a backlog in
+    //  [RECLAIM_PULL_THRESHOLD, threshold) departed where it previously
+    //  stayed, and once departed it is told no watermark and never mints the
+    //  record that would make it pull.  Up to 31 records then survive for the
+    //  life of the barrier.  Found by a hostile read of this change, not by a
+    //  probe - the residue is bounded and invisible from outside.
+    if(generations.size() >= RECLAIM_PULL_THRESHOLD) {
       return;
     }
 
@@ -4362,6 +4485,17 @@ namespace Realm {
     //  last arrival, the watermark climbs past it, and once it is K + stagger
     //  generations clear the test below fires exactly as it always did.  No
     //  timer, and nothing to poll.
+    //
+    //  ONE RESIDUE, STATED RATHER THAN FIXED: the origin is a generation
+    //  number with no bound relative to the watermark, so a rank that arrives
+    //  once at generation 1000 and then goes silent holds its place in the
+    //  subscriber set until the watermark reaches 1000 - receiving a
+    //  notification per generation it does not need.  That is on the
+    //  'departs less often' side, so it cannot strand anything, and the rank
+    //  did genuinely oblige itself at that generation; bounding it would mean
+    //  recording the watermark AT the arrival instead, which reads 0 on a node
+    //  that has never been told one and departs it immediately - the failure
+    //  this fix exists to prevent.
     //
     //  SATURATING, because the origin can be ABOVE the watermark: these are
     //  unsigned generation numbers and a node is normally arriving at
@@ -4978,7 +5112,7 @@ namespace Realm {
     //  drains.  The real requirement is the narrow one on the declaration -
     //  never query below the generation the prune last absorbed through - and
     //  every caller satisfies it today.
-    prune_alter_state_locked(trigger_gen);
+    const bool step_took_effect = prune_alter_state_locked(trigger_gen);
 
     // R2-04 - BOUND THE LIVE PLAN'S LIFETIME.  A plan is checked against the
     //  count at its first generation; a decrease recorded for a LATER one
@@ -4993,7 +5127,7 @@ namespace Realm {
     //  alteration step - positive or negative - starts at the generation about
     //  to open, which is what lets rule 9's own retirement stay behind for an
     //  alteration naming a far-future generation.
-    retire_at_count_step_locked(sends);
+    retire_at_count_step_locked(step_took_effect, sends);
 
     // RULE 5 - the plan switch, in the SAME critical section as the trigger
     //  that motivated it (section 12: "count comparison and the plan switch
@@ -6398,6 +6532,24 @@ namespace Realm {
       //  they go.
       ts_floor.erase(ts_floor.upper_bound(barrier_gen), ts_floor.end());
       ts_floor[barrier_gen] = ts;
+
+      // RULE 8 / RULINGS.md P1 - ALTERING IS PARTICIPATING TOO.  'last_arrive_gen'
+      //  is the departure hysteresis's second origin (see
+      //  consider_departure_locked), and adjust_arrival is the only other place
+      //  that writes it - so an alteration, which does not go through
+      //  adjust_arrival at all, was invisible to it.  That matters most for a
+      //  NEGATIVE alteration, which rule 9 makes an ARRIVAL: a rank whose only
+      //  participation is a decrement every generation was judged permanently
+      //  idle and departed exactly as it did before the fix, which is the same
+      //  storm one case over.  A positive one is participation as well - it
+      //  obliges this node to arrive on the handle it just received.
+      //
+      //  'barrier_gen' and not the watermark, for the same reason as the
+      //  arrival site: the generation named is what says how far ahead this
+      //  node has got, and the test downstream saturates.
+      if(barrier_gen > last_arrive_gen) {
+        last_arrive_gen = barrier_gen;
+      }
 
       // step 4 - RULE 8.3, eager flush for every affected open generation
       enter_flush_from_locked(barrier_gen, sends);

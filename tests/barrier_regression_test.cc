@@ -346,6 +346,9 @@ struct GatherSnap {
   //  the fix from the threshold - see run_arronly.
   unsigned long long floor_pulls;
   unsigned long long declared_for;
+  // M-30: plans retired because an alteration's step reached the watermark or
+  //  the generation about to open.  Attributable, unlike 'declined'.
+  unsigned long long step_retirements;
   unsigned backoff;
 };
 
@@ -372,6 +375,7 @@ static GatherSnap gsnap(Barrier b)
   g.overpred = c.over_predict_declines;
   g.floor_pulls = c.floor_pulls;
   g.declared_for = impl->gather_declared_for;
+  g.step_retirements = c.step_retirements;
   g.backoff = impl->gather_backoff;
   return g;
 }
@@ -3852,8 +3856,109 @@ static void run_relocall(void)
 // then twenty more, over which the owner must record no flush episode and no
 // plan rebuild whatsoever.  Pre-fix that window contains exactly one rebuild
 // and the flush episodes that gather it.
+// farfut -variant 1 (M-30, and the hole a hostile read of it found) - THE
+// RETIREMENT MUST SURVIVE A DRAIN THAT STEPS OVER THE GENERATION.
+//
+// M-30 moved rule 9's plan retirement off the call and onto the trigger path,
+// where it fires when the generation an alteration NAMES is the one about to
+// open.  One generation of look-ahead is not enough on its own: the drain in
+// check_triggers_locked advances the watermark as far as the completed
+// generations reach, in ONE critical section, and coalescing several triggers
+// that way is explicitly supported.  If the drain steps from below the named
+// generation to at or above it, the prune folds the step away and the
+// look-ahead test finds nothing - and for a POSITIVE alteration there is no
+// other backstop, because the quota comparison beside it only trips when a
+// plan OVER-predicts and a raise can only make it under-predict.  The plan then
+// stays live and under-predicting for the rest of the barrier's life.
+//
+// This builds that interleaving deliberately: every rank arrives at the named
+// generation FIRST, then the generations below it are filled in with the
+// earliest completed LAST, so a single arrival completes the whole span.
+//
+// THE ORACLE IS 'step_retirements', a counter of its own.  A probe for this
+// cannot use the flush rate - the owner's slack valve covers for an
+// under-predicting plan, which is why there is no hang to see - and it cannot
+// use 'plan_rebuilds_declined', which half a dozen paths share.
+static void run_farfut_coalesce(void)
+{
+  const int N = num_ranks();
+  const int W = 10;        // warm generations: a plan is installed and settled
+  const int G_alt = W + 5; // the generation the raise names
+  require_radix(2, "farfut");
+  Barrier b = Barrier::create_barrier(N);
+
+  for(int g = 1; g <= W; g++) {
+    for(int r = 0; r < N; r++) {
+      arrive_on(r, at_gen(b, g), 1);
+    }
+    if(!watch(at_gen(b, g), "farfut", 30)) {
+      printf("farfut: FAIL - stalled warming up at generation %d\n", g);
+      fflush(stdout);
+      exit(3);
+    }
+  }
+
+  const GatherSnap pre = gsnap(b);
+
+  // rank 1 raises generation G_alt by one and makes BOTH of the arrivals the
+  //  raise obliges (k+1 = 2) on the handle it returned - RULINGS.md A2.  It
+  //  still owes its base arrival there, so the raise is legal (A5).
+  arrive_on(1, at_gen(b, G_alt), 2, /*use_ts=*/1, /*alter=*/1);
+  // every other rank arrives at G_alt too, so that generation is COMPLETE
+  //  while the watermark is still at W and cannot trigger yet.
+  for(int r = 0; r < N; r++) {
+    if(r != 1) {
+      arrive_on(r, at_gen(b, G_alt), 1);
+    }
+  }
+
+  // fill the span above the watermark, HIGHEST FIRST, so nothing can trigger
+  //  until the last one lands
+  for(int g = G_alt - 1; g >= W + 2; g--) {
+    for(int r = 0; r < N; r++) {
+      arrive_on(r, at_gen(b, g), 1);
+    }
+  }
+  // ... and now generation W+1, whose completion drains the whole span in one
+  //  critical section
+  for(int r = 0; r < N; r++) {
+    arrive_on(r, at_gen(b, W + 1), 1);
+  }
+  if(!watch(at_gen(b, G_alt), "farfut", 60)) {
+    printf("farfut: FAIL - stalled draining generations %d-%d\n", W + 1, G_alt);
+    fflush(stdout);
+    exit(3);
+  }
+
+  const GatherSnap end = gsnap(b);
+  printf("farfut: coalesced drain %d-%d (raise names %d) step_retirements=%llu"
+         " declined=%llu rebuilds=%llu\n",
+         W + 1, G_alt, G_alt, end.step_retirements - pre.step_retirements,
+         end.declined - pre.declined, end.rebuilds - pre.rebuilds);
+  fflush(stdout);
+  if(end.step_retirements == pre.step_retirements) {
+    printf("farfut: FAIL - the drain advanced the watermark from %d to %d in one"
+           " critical section, stepping over the generation the raise names, and"
+           " the plan was never retired.  A raise cannot be caught by the quota"
+           " comparison (it makes a plan UNDER-predict), so the live plan now"
+           " under-predicts every later generation for the life of the barrier"
+           " (RULINGS.md M-30)\n",
+           W, G_alt);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("farfut: PASS - %llu step retirement(s) across a drain that coalesced"
+         " generations %d-%d\n",
+         end.step_retirements - pre.step_retirements, W + 1, G_alt);
+  fflush(stdout);
+}
+
 static void run_farfut(void)
 {
+  if(variant == 1) {
+    run_farfut_coalesce();
+    return;
+  }
   const int N = num_ranks();
   const int G = (opt_gens > 0) ? opt_gens : 60;
   // NOT named FAR: that is a legacy Windows macro (windef.h defines it empty
@@ -5347,7 +5452,8 @@ static const ModeInfo MODES[] = {
     {"relocall", 4, false,
      "measures what relocation costs when every rank defers on the owner"},
     {"farfut", 4, false,
-     "R8-03 a far-future raise must not flush every generation until it lands"},
+     "R8-03 a far-future raise must not flush every generation until it lands"
+     " ('-variant 1': M-30, the retirement survives a coalescing drain)"},
     {"allalter", 4, false,
      "P5 an alteration must not cost a rank the fast path for ever"},
     {"arronly", 4, false, "P5/M-05 an ARRIVAL-ONLY rank must get the tree back too"},
