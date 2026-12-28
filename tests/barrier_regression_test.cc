@@ -5128,20 +5128,43 @@ static void run_planreturn_compare(void)
     fflush(stdout);
     exit(7);
   }
-  // +1 of slack for the sampling lag, which is one generation either way
+  // THE ORACLE IS THE EPISODE COUNT, NOT N, and that is a correction.  N is a
+  //  generation INDEX measured with a one-generation-wide uncertainty (see the
+  //  note in ret_run), so it needs a generation of slack - and the difference
+  //  this probe is about is exactly one gathering, which that slack then
+  //  swallows.  Measured on this branch: with the fix the return and the move
+  //  to a new pattern both settle at N = 1, and WITHOUT it the return is N = 2
+  //  against 1 - a real difference the comparison called acceptable.
+  //
+  //  'across' counts flush EPISODES over the whole window either side of the
+  //  change, so the sampling lag does not enter it: an extra confirming
+  //  gathering is an extra episode wherever it is attributed.  Both runs are
+  //  in one process and the change is deterministic, so the comparison is
+  //  strict - a return that costs MORE episodes than a move to a brand-new
+  //  pattern is the history making N larger, which is what P5 forbids.
+  if(back.across > fresh.across) {
+    printf("planreturn: FAIL - returning to an earlier pattern cost %llu flush"
+           " episode(s) against %llu for a move to a brand-new one (N = %d"
+           " against %d).  RULINGS.md P5: the history is not allowed to make N"
+           " larger for it, and the only history that differs between these two"
+           " runs is the owner's second plan-hash slot\n",
+           back.across, fresh.across, back.n, fresh.n);
+    fflush(stdout);
+    exit(5);
+  }
+  // ... and N is still checked, with its slack, because a return that settles
+  //  in the same number of episodes but many more generations is also a
+  //  regression and the episode count alone would miss it.
   if(back.n > (fresh.n + 1)) {
-    printf("planreturn: FAIL - returning to an earlier pattern took %d generations"
-           " to settle against %d for a move to a brand-new one.  RULINGS.md P5:"
-           " the history is not allowed to make N larger for it, and the only"
-           " history that differs between these two runs is the owner's second"
-           " plan-hash slot\n",
+    printf("planreturn: FAIL - returning took %d generations to settle against %d"
+           " for a move to a brand-new one, on equal flush episodes\n",
            back.n, fresh.n);
     fflush(stdout);
     exit(5);
   }
-  printf("planreturn: PASS - returning settled in %d generation(s) against %d for"
-         " a move to a new pattern\n",
-         back.n, fresh.n);
+  printf("planreturn: PASS - returning cost %llu flush episode(s) and settled in"
+         " %d generation(s), against %llu and %d for a move to a new pattern\n",
+         back.across, back.n, fresh.across, fresh.n);
   fflush(stdout);
 }
 
