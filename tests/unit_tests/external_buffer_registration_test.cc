@@ -40,8 +40,12 @@
 #include "test_mock.h"
 
 #include <gtest/gtest.h>
+#include <filesystem>
+#include <fstream>
 #include <initializer_list>
 #include <memory>
+#include <random>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -300,13 +304,44 @@ TEST_F(ExternalBufferRegistrationTest, DeferredCreationInExtSysmem)
   EXPECT_EQ(inst->metadata.inst_offset, reinterpret_cast<uintptr_t>(elsewhere_.data()));
 }
 
+// a path in the temporary directory that is unique to this run of this test
+//  (tests may run in parallel processes)
+static std::filesystem::path scratch_path(const char *tag)
+{
+  std::random_device rd;
+  std::ostringstream name;
+  name << "realm_extbuf_" << tag << "_" << std::hex << rd() << rd();
+  return std::filesystem::temp_directory_path() / name.str();
+}
+
+// a file that exists for the life of the test (not /dev/null, which Windows
+//  doesn't have)
+class ScratchFile {
+public:
+  ScratchFile()
+    : path_(scratch_path("file"))
+  {
+    std::ofstream(path_, std::ios::binary) << "realm";
+  }
+  ~ScratchFile()
+  {
+    std::error_code ec;
+    std::filesystem::remove(path_, ec);
+  }
+  std::string name() const { return path_.string(); }
+
+private:
+  std::filesystem::path path_;
+};
+
 TEST_F(ExternalBufferRegistrationTest, DeferredFileCreationOpensFile)
 {
   // file memories used to refuse every deferred external creation
+  ScratchFile file;
   FileMemory file_mem(runtime_.get(),
                       ID::make_memory(/*owner=*/0, /*mem_idx=*/1).convert<Memory>());
   RegionInstanceImpl *inst = create_deferred(
-      file_mem, new ExternalFileResource("/dev/null", REALM_FILE_READ_ONLY), 1024);
+      file_mem, new ExternalFileResource(file.name(), REALM_FILE_READ_ONLY), 1024);
   ASSERT_EQ(inst->metadata.inst_offset, 0u);
   EXPECT_NE(inst->metadata.find_mem_specific<FileMemory::OpenFileInfo>(), nullptr);
   file_mem.unregister_external_resource(inst); // closes the file
@@ -315,12 +350,14 @@ TEST_F(ExternalBufferRegistrationTest, DeferredFileCreationOpensFile)
 TEST_F(ExternalBufferRegistrationTest, PoisonedDeferredFileCreationIsCancelled)
 {
   // ...and treated a poisoned precondition as a failure, which aborts when no
-  //  profiling response was requested, rather than as a cancellation
+  //  profiling response was requested, rather than as a cancellation - the
+  //  file doesn't exist, so trying to open it would abort the test too
   FileMemory file_mem(runtime_.get(),
                       ID::make_memory(/*owner=*/0, /*mem_idx=*/1).convert<Memory>());
   RegionInstanceImpl *inst = create_deferred(
-      file_mem, new ExternalFileResource("/dev/null", REALM_FILE_READ_ONLY), 1024,
-      true /*poisoned*/);
+      file_mem,
+      new ExternalFileResource(scratch_path("missing").string(), REALM_FILE_READ_ONLY),
+      1024, true /*poisoned*/);
   EXPECT_EQ(inst->metadata.inst_offset, RegionInstanceImpl::INSTOFFSET_FAILED);
   EXPECT_EQ(inst->metadata.find_mem_specific<FileMemory::OpenFileInfo>(), nullptr);
 }
