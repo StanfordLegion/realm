@@ -124,3 +124,42 @@ TEST(BarrierPlanTest, PeakExpectedCountIsTheBaseWhenNothingWasAltered)
   EXPECT_EQ(peak, 7);
   EXPECT_EQ(at, 0u);
 }
+
+// A RECYCLED SLOT MUST NOT INHERIT THE PREVIOUS BARRIER'S GENERATION RECORDS.
+//
+// 'generations' owns its Generation objects.  The trigger drain and the
+// watermark publication free the records they pass, but a node that is not a
+// subscriber is never told a watermark and so frees nothing - which is the
+// whole reason B01's reclaim pull exists.  A barrier torn down or recycled
+// while such a node holds a backlog therefore reaches init() with the backlog
+// intact, and nothing freed it: the records survived into the next life of the
+// slot, carrying the old barrier's counts, flush flag and bypassed-arrival map
+// under generation numbers the new barrier reaches again.
+//
+// This is a unit test rather than a probe because the state it is about is
+// invisible from outside: a leak shows up as memory and a stale record shows
+// up as a wrong count much later, in a run that looks like something else.
+TEST(BarrierPlanTest, InitFreesTheRecordsLeftByThePreviousLifeOfTheSlot)
+{
+  const NodeID owner = Network::my_node_id;
+  BarrierImpl barrier;
+  seed(barrier, owner, 4);
+
+  // the backlog a non-subscriber accumulates: records minted and never freed
+  {
+    AutoLock<> al(barrier.mutex);
+    for(BarrierImpl::gen_t g = 1; g <= 8; g++) {
+      BarrierImpl::Generation *rec = barrier.get_generation_locked(g);
+      ASSERT_NE(rec, nullptr);
+      rec->flushing = true; // something a new barrier must not inherit
+    }
+    EXPECT_EQ(barrier.generations.size(), 8u);
+  }
+
+  // the slot is handed to a new barrier
+  seed(barrier, owner, 2);
+
+  EXPECT_TRUE(barrier.generations.empty())
+      << "init() left " << barrier.generations.size()
+      << " generation record(s) from the previous life of this slot";
+}

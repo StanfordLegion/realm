@@ -649,8 +649,15 @@ def classify(out, rc, err):
             line = line.strip()
             if not line:
                 continue
+            # R10-04 (T10-04): 'StackOverflowError' and the other
+            #  java.lang.Error subclasses are not Exceptions and do not start
+            #  with 'Error:', so neither this nor the 'broken' test below saw
+            #  them - a deep-recursion failure reported the stderr tail, and a
+            #  killed run that had also blown the stack was reported as
+            #  'bounded clean'.  An Error is not a bound.
             if line.startswith("Error:") or line.startswith("***") or (
-                    "Exception" in line) or ("OutOfMemory" in line):
+                    "Exception" in line) or ("OutOfMemory" in line) or (
+                    "StackOverflowError" in line) or line.startswith("java.lang."):
                 best = line
         return best
 
@@ -693,7 +700,9 @@ def run_tlc(specfile, spec, cfg, module, timeout):
             #  as a healthy control - so an OOM control passed the gate and
             #  every mutation measured against it meant nothing.
             d = depth_of(out)
-            broken = ("OutOfMemory" in (out + errtxt)) or ("Exception" in (out + errtxt))
+            both = out + errtxt
+            broken = any(m in both for m in ("OutOfMemory", "Exception",
+                                             "StackOverflowError", "java.lang.Error"))
             if broken or (d == 0):
                 return ("ERROR killed at depth %d after %ds%s"
                         % (d, timeout, " (out of memory / exception)" if broken else

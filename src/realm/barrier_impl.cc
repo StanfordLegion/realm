@@ -1170,9 +1170,21 @@ namespace Realm {
     //  allocated on demand and so has nothing to clear up front.
   }
 
+  // THE GENERATION RECORDS ARE OWNED BY THIS MAP, and three places have to
+  //  give them back: the trigger drain and the watermark publication free the
+  //  ones they pass (they erase as they go), and the two below free whatever
+  //  is LEFT.  What is left is not hypothetical - a node that is not a
+  //  subscriber frees nothing until it learns a watermark, which is the whole
+  //  reason B01's reclaim pull exists, so a barrier torn down or recycled
+  //  while such a node holds a backlog reaches here with the backlog intact.
   BarrierImpl::~BarrierImpl(void)
   {
     dump_counters("destroyed");
+    for(std::map<gen_t, Generation *>::iterator it = generations.begin();
+        it != generations.end(); ++it) {
+      delete it->second;
+    }
+    generations.clear();
     delete[] poisoned_generations;
   }
 
@@ -1314,6 +1326,17 @@ namespace Realm {
     owner = _init_owner;
     gen_subscribed.store(0);
     first_generation = /*free_generation =*/0;
+    // A RECYCLED SLOT MUST NOT INHERIT THE PREVIOUS BARRIER'S RECORDS, and
+    //  this is a correctness statement rather than a leak one: a surviving
+    //  record carries the old barrier's counts, its flush flag and its
+    //  bypassed-arrival map, all keyed by a generation number the new barrier
+    //  will reach again.  Nothing freed them here, and the destructor did not
+    //  either, so a node holding a backlog when the slot was reused kept it.
+    for(std::map<gen_t, Generation *>::iterator git = generations.begin();
+        git != generations.end(); ++git) {
+      delete git->second;
+    }
+    generations.clear();
     // decision Q3 - the poison array is per-lifetime.  A stale entry would make
     //  has_triggered() report the NEW barrier's generation poisoned.
     delete[] poisoned_generations;
