@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+# Copyright 2026 Stanford University, NVIDIA Corporation
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""THE SECOND ARM.  One catalogue of source mutations, each paired with the
+probe it must break.
+
+WHY THIS EXISTS.  "The test suite passes" says nothing about whether any test
+would NOTICE the guard being removed, and on this barrier it repeatedly did
+not: a probe measured a rate that recovered for a different reason, an
+invariant was true by definition, an oracle compared two zeroes.  Every claim
+of the form "X guards Y" in this branch's history was made by building the arm
+below, running the probe against it, and reporting both numbers.  This file is
+that list, so the claims can be re-checked rather than believed.
+
+It is a CATALOGUE, not a runner: applying an arm needs a build, and a build of
+Realm needs a machine.  `--check` is the part that runs anywhere, and it is the
+part that rots - an edit that moves code out from under an anchor silently
+turns an arm into one that cannot be applied, and an arm that cannot be applied
+is a guard with no second arm again.  Run `--check` in the same breath as
+clang-format.
+
+  python3 tests/mutations/barrier_arms.py --check [--src DIR]
+      every anchor must match its file exactly once.  Exit 1 if not.
+  python3 tests/mutations/barrier_arms.py --list
+      the arms, their probes and the expected verdicts.
+  python3 tests/mutations/barrier_arms.py --apply ARM --src DIR
+      apply one arm to a COPY of the tree (never the working tree you build
+      from by habit - these are deliberate defects).
+
+ARMS ARE DELIBERATE DEFECTS.  Several of them hang rather than fail, which is
+the point: a stranding is the failure mode the aggregation tree's guards exist
+to prevent, and a hang is what it looks like from outside.  Run them under a
+timeout.
+"""
+
+import argparse
+import os
+import sys
+
+BARRIER_CC = "src/realm/barrier_impl.cc"
+EVENT_CC = "src/realm/event_impl.cc"
+
+# name -> dict(file, edits=[(old, new)], probe, expect, why)
+#
+#   'probe'  - the in-tree mode(s) that must notice.  A probe that PASSES on an
+#              arm has not demonstrated anything about that guard.
+#   'expect' - what the probe does on the arm.  "FAIL" is an oracle firing;
+#              "HANG" is the generation never triggering, which `watch` reports
+#              as a stall (exit 3) or the job's timeout kills (124).
+ARMS = {
+    "nodepguard": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """    const gen_t active_wm =
+        (last_arrive_gen > last_consult_wm) ? last_arrive_gen : last_consult_wm;""",
+            """    const gen_t active_wm = last_consult_wm;""",
+        )],
+        "probe": "pullstag",
+        "expect": "FAIL (about G/64 pulls and G/64 departure requests per rank)",
+        "why": "RULINGS.md P1/M-27.  The departure hysteresis measures idleness"
+               " as 'how long since the APPLICATION asked this barrier"
+               " anything', which for a rank that only ever arrives reads 'for"
+               " ever'.  Without an arrival counting as activity, B01's"
+               " bookkeeping pull makes such a rank a member and the hysteresis"
+               " throws the membership away in the same critical section,"
+               " for the life of the barrier.",
+    },
+    "eagerretire": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """      if(apply_gen <= (watermark + 1)) {
+        retire_plan_locked(sends);
+      }""",
+            """      retire_plan_locked(sends);""",
+        )],
+        "probe": "farfut",
+        "expect": "FAIL (one flush episode and one plan rebuild inside the"
+                  " warm window after the far-future raise)",
+        "why": "RULINGS.md M-30.  expected() is unchanged below the generation"
+               " an alteration names, so the live plan still describes the"
+               " generations in between and they are owed the fast path."
+               "  Retiring at the call charges them a rebuild for nothing.",
+    },
+    "noovpred": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """    if(total > expected) {
+      counters.plan_rebuilds_declined++;
+      counters.over_predict_declines++;
+      log_barrier.info() << "declining barrier plan rebuild (would over-predict): " << me
+                         << " sum=" << total << " expected=" << expected;
+      return;
+    }""",
+            """    (void)expected;""",
+        )],
+        "probe": "overpred",
+        "expect": "HANG at the generation the alteration names",
+        "why": "R2-04.  A plan gathered before a decrement takes effect"
+               " predicts the pre-alteration total; installing it leaves a"
+               " relay below a subtree quota no arrival can reach, and a relay"
+               " below quota goes silent.  Round 10 deleted this and EVERY"
+               " in-tree test still passed, which is why 'overpred' exists.",
+    },
+    "noforget": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """        } else if(++conforming_run >= GATHER_BACKOFF_FORGET) {""",
+            """        } else if(++conforming_run >= (GATHER_BACKOFF_FORGET * 1000000u)) {""",
+        )],
+        "probe": "hist",
+        "expect": "FAIL (the with-history run takes materially longer to"
+                  " settle, and 'forgotten' stays 0)",
+        "why": "RULINGS.md P5's closing sentence.  The gathering backoff"
+               " doubles on a gathering that reproduces a known plan and is"
+               " cleared only by one that finds a new plan - which, after a"
+               " permanent change, is exactly the gathering it delays.",
+    },
+    "nohashclear": {
+        "file": BARRIER_CC,
+        "edits": [
+            ("""            repeat_plan_hash = 0;
+            counters.identical_plans_skipped++;""",
+             """            counters.identical_plans_skipped++;"""),
+            ("""          prev_plan_hash = 0;
+          repeat_plan_hash = 0;""",
+             """          (void)0;"""),
+        ],
+        "probe": "planreturn -variant 1",
+        "expect": "FAIL (a RETURN to an earlier pattern settles more slowly"
+                  " than a move to a brand-new one)",
+        "why": "RULINGS.md P5 / R10-04.  Forgetting the backoff while keeping"
+               " the hash slots that armed it leaves the state"
+               " self-contradictory: the second slot still describes an"
+               " oscillation that has not happened for a hundred generations.",
+    },
+    "floorrev": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """    if(((generations.size() >= reclaim_pull_threshold()) || floor_may_have_expired) &&
+       (member == MEMBER_NO) && !pull_outstanding) {""",
+            """    if((generations.size() >= reclaim_pull_threshold()) &&
+       (member == MEMBER_NO) && !pull_outstanding) {""",
+        )],
+        "probe": "arronly",
+        "expect": "FAIL (floor_pulls=0 and the tree collapsed - 0.00"
+                  " reports/gen against ~N-1 bypassed arrivals/gen)",
+        "why": "RULINGS.md P5 / M-05.  A rank that only arrives is never told a"
+               " watermark, so its arrival floor never expires and every later"
+               " arrival bypasses the tree for good.  The probe runs FEWER"
+               " generations than the record-count threshold on purpose, so"
+               " that path cannot rescue it and the arms cannot agree.",
+    },
+    "novalve": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """    if((g.ts_acc + static_cast<int64_t>(cur_plan.subtree_quota)) > expected_locked(gen)) {""",
+            """    if(false && ((g.ts_acc + static_cast<int64_t>(cur_plan.subtree_quota)) >
+                 expected_locked(gen))) {""",
+        )],
+        "probe": "valveleaf",
+        "expect": "HANG",
+        "why": "R3-07.  With rule 8.1's membership set deleted, the owner's"
+               " slack valve is the ONLY thing that stops a bypassing leaf"
+               " stranding its relay.  No in-tree test failed without it until"
+               " 'valveleaf' was written - barrier_scale_test's own slack phase"
+               " passes with the valve deleted.",
+    },
+}
+
+
+def load(path):
+    with open(path, "r") as f:
+        return f.read()
+
+
+def check(src):
+    bad = 0
+    for name in sorted(ARMS):
+        arm = ARMS[name]
+        path = os.path.join(src, arm["file"])
+        if not os.path.exists(path):
+            print("  MISSING  %-14s %s" % (name, path))
+            bad += 1
+            continue
+        text = load(path)
+        for i, (old, new) in enumerate(arm["edits"]):
+            n = text.count(old)
+            if n != 1:
+                print("  ANCHOR   %-14s edit %d matches %d sites (need 1)"
+                      % (name, i, n))
+                print("           first line: %s" % old.strip().splitlines()[0][:90])
+                bad += 1
+            else:
+                text = text.replace(old, new, 1)
+        if all(load(path).count(o) == 1 for o, _ in arm["edits"]):
+            print("  ok       %-14s -> %s" % (name, arm["probe"]))
+    print("----")
+    print("arms: %d  broken: %d" % (len(ARMS), bad))
+    return 1 if bad else 0
+
+
+def listing():
+    for name in sorted(ARMS):
+        arm = ARMS[name]
+        print("%s\n  file:   %s\n  probe:  %s\n  expect: %s\n  why:    %s\n"
+              % (name, arm["file"], arm["probe"], arm["expect"], arm["why"]))
+    return 0
+
+
+def apply_arm(src, name):
+    if name not in ARMS:
+        sys.exit("unknown arm %r - try --list" % name)
+    arm = ARMS[name]
+    path = os.path.join(src, arm["file"])
+    text = load(path)
+    for old, new in arm["edits"]:
+        n = text.count(old)
+        if n != 1:
+            sys.exit("arm %s: anchor matches %d sites (need 1)" % (name, n))
+        text = text.replace(old, new, 1)
+    with open(path, "w") as f:
+        f.write(text)
+    print("applied %s to %s (%d edit(s)) - %s must %s"
+          % (name, path, len(arm["edits"]), arm["probe"], arm["expect"]))
+    return 0
+
+
+def main():
+    here = os.path.dirname(os.path.abspath(__file__))
+    default_src = os.path.abspath(os.path.join(here, "..", ".."))
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--src", default=default_src,
+                    help="the Realm source tree (default: the one this file is in)")
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--list", action="store_true")
+    ap.add_argument("--apply", metavar="ARM")
+    a = ap.parse_args()
+    if a.list:
+        return listing()
+    if a.apply:
+        return apply_arm(a.src, a.apply)
+    if a.check or True:
+        return check(a.src)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
