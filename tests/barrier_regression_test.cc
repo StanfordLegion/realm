@@ -4724,6 +4724,79 @@ static void run_remoteprecond(void)
 //  review rounds while MAX_PHASES itself was being argued over (R5-10(a)).
 //
 // This is a pure function of the handle: no runtime traffic, no other rank.
+// zeroval (RULINGS.md Z1, C1/C2) - A ZERO COUNT DOES NOTHING, WHATEVER ELSE
+// THE CALL CARRIES, AND IT DOES IT IN BOTH BINDINGS.
+//
+// The check that refuses a reduction size with a null value was added this
+// round, and the first version of it sat ABOVE arrive()'s zero-count return -
+// so arrive(0, ev, nullptr, sizeof v) ABORTED.  Two things make that wrong,
+// and this probe pins both:
+//
+//   - Z1 is unconditional.  A zero count never reads the value, so there is
+//     nothing malformed for it to act on, and the shape it aborted is the one
+//     Z1 exists to bless: a wrapper that computes a share and calls
+//     arrive(n, ev, n ? &v : nullptr, sizeof v) with n == 0.
+//   - realm_barrier_arrive returns on count == 0 BEFORE it looks at the
+//     pointer, so the same call returned REALM_SUCCESS in C and aborted in
+//     C++.  RULINGS.md C1 lets the two bindings differ about how failure is
+//     REPORTED and nothing else; C2 says they may not differ about semantics.
+//
+// A PROBE AND NOT A UNIT TEST, because the thing to demonstrate is that the
+// process SURVIVES the call and the barrier still works afterwards, which
+// needs a live runtime.  One rank, no traffic - it runs in ctest.
+static void run_zeroval(void)
+{
+  Barrier b = Barrier::create_barrier(1);
+  long long v = 7;
+
+  // every zero-count shape Z1 names, none of which may do anything at all
+  UserEvent ue = UserEvent::create_user_event();
+  at_gen(b, 1).arrive(0, ue, nullptr, sizeof(v)); // a size with no value
+  at_gen(b, 1).arrive(0, Event::NO_EVENT, nullptr, sizeof(v));
+  at_gen(b, 1).arrive(0, Event::NO_EVENT, &v, sizeof(v)); // a value, discarded
+  at_gen(b, 1).arrive(0);
+  Barrier::NO_BARRIER.arrive(0, Event::NO_EVENT, nullptr, sizeof(v));
+  Barrier::NO_BARRIER.arrive(0);
+  ue.trigger(); // the gate on the deferred one: it must gate nothing
+
+  // NOTHING HAPPENED, which is the claim.  The barrier still expects its one
+  //  arrival, so it has not triggered; then the real arrival completes it.
+  if(at_gen(b, 1).has_triggered()) {
+    printf("zeroval: FAIL - generation 1 triggered on zero-count arrivals alone,"
+           " so one of them satisfied an arrival.  RULINGS.md Z1: a zero call"
+           " does nothing\n");
+    fflush(stdout);
+    exit(5);
+  }
+  at_gen(b, 1).arrive(1);
+  if(!watch(at_gen(b, 1), "zeroval", 30)) {
+    printf("zeroval: FAIL - generation 1 never triggered after its one real"
+           " arrival, so a zero-count call consumed state it must not touch\n");
+    fflush(stdout);
+    exit(3);
+  }
+
+  // ... and a zero DELTA likewise, on a live handle and on NO_BARRIER
+  Barrier h = at_gen(b, 2).alter_arrival_count(0);
+  if(h.id != at_gen(b, 2).id) {
+    printf("zeroval: FAIL - a zero delta did not return the handle unchanged\n");
+    fflush(stdout);
+    exit(5);
+  }
+  Barrier::NO_BARRIER.alter_arrival_count(0);
+
+  at_gen(b, 2).arrive(1);
+  if(!watch(at_gen(b, 2), "zeroval", 30)) {
+    printf("zeroval: FAIL - generation 2 never triggered, so the zero delta"
+           " changed the count\n");
+    fflush(stdout);
+    exit(3);
+  }
+  printf("zeroval: PASS - six zero-count arrivals and two zero deltas, including"
+         " a reduction size with a null value, did nothing and cost nothing\n");
+  fflush(stdout);
+}
+
 static void run_advpast(void)
 {
   Barrier b = Barrier::create_barrier(1);
@@ -5489,6 +5562,8 @@ static const ModeInfo MODES[] = {
      "R7-03b relocation that STARTS mid-run must not strand the mover's parent"},
     // both are pure local contract checks: no traffic, no second rank
     {"advpast", 1, false, "B1 advancing past the last phase returns NO_BARRIER"},
+    {"zeroval", 1, false,
+     "Z1 a zero count does nothing, including with a size and a null value"},
     {"redbig", 1, true, "D6 a count above INT_MAX with a reduction value aborts"},
     {"zerocount", 1, true, "rule 9 an alteration may not drive the count to zero"},
     {"zerocreate", 1, true, "create_barrier()'s count must be positive"},
@@ -5587,6 +5662,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_remoteprecond();
   } else if(mode == "advpast") {
     run_advpast();
+  } else if(mode == "zeroval") {
+    run_zeroval();
   } else if(mode == "redbig") {
     run_redbig();
   } else if(mode == "zerocreate") {

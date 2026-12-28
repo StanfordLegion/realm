@@ -204,6 +204,26 @@ TEST_F(CBarrierTest, ZeroCallsOnADeadHandleAreNoOps)
             REALM_SUCCESS);
   EXPECT_EQ(realm_barrier_alter_arrival_count(runtime, barrier, 0, &out), REALM_SUCCESS);
   EXPECT_EQ(out.id, barrier.id); // a zero delta returns the handle unchanged
+
+  // ... ON NO_BARRIER TOO, which Z1 names explicitly and nothing tested.  The
+  //  model is free(NULL): a zero call touches no state, so there is no handle
+  //  for it to be invalid against.
+  EXPECT_EQ(
+      realm_barrier_arrive(runtime, REALM_NO_BARRIER, 0, REALM_NO_EVENT, nullptr, 0),
+      REALM_SUCCESS);
+  out = REALM_NO_BARRIER;
+  EXPECT_EQ(realm_barrier_alter_arrival_count(runtime, REALM_NO_BARRIER, 0, &out),
+            REALM_SUCCESS);
+
+  // ... AND WHATEVER ELSE THE CALL CARRIES.  A zero count never reads the
+  //  value, so a size with a null pointer is not a mistake it can act on - and
+  //  the C++ side briefly ABORTED on this exact call while C returned success,
+  //  which is a divergence about what is LEGAL rather than about how failure is
+  //  reported.  This is the shape Z1 exists to bless: a wrapper that computes a
+  //  share and calls arrive(n, ev, n ? &v : nullptr, sizeof v).
+  EXPECT_EQ(realm_barrier_arrive(runtime, barrier, 0, REALM_NO_EVENT, nullptr,
+                                 sizeof(long long)),
+            REALM_SUCCESS);
 }
 
 TEST_F(CBarrierTest, CreateZeroExpectedArrivals)

@@ -421,8 +421,12 @@ set_target_properties(barrier_regression_test PROPERTIES ENABLE_EXPORTS TRUE)
 
 # Modes that reach what they probe at the rank count ctest runs locally.
 # crossgen guards the rule-9 change: it needs one rank, so CI runs it too
+# 'zeroval' is here for the same reason as 'advpast': one rank, no traffic, and
+#  it pins a contract rule that a change to the arrival path broke once already
+#  this round (RULINGS.md Z1 - a zero count does nothing, WHATEVER else the call
+#  carries, and the C and C++ bindings must agree about that).
 set(_barrier_regression_local bigcount poisoncap reclaimlead selfchain deferalter
-                              advpast crossgen)
+                              advpast crossgen zeroval)
 foreach(_m IN LISTS _barrier_regression_local)
   add_test(
     NAME barrier_regression_${_m}
