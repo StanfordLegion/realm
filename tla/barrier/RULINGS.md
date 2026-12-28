@@ -63,6 +63,30 @@ radix-r tree is O(log_r N) because no process handles more than r. So
 "no process may handle Omega(N) messages per generation" is not a second rule
 to check; it is the thing that MAKES latency linear.
 
+**A PROCESS THAT CONSULTS ON A PERIOD MUST STOP LEAVING AND REJOINING.**
+(M-32, 2026-12-28.) The departure hysteresis removes a process from the
+owner's notification set once it has been silent for K generations, and doubles
+K when the process comes back — so that a process which keeps coming back
+converges to staying subscribed. The doubling used to be armed only when the
+return landed within a fixed 64-generation window of the departure, which has
+an unbounded failure mode: a process consulting on any period LONGER than the
+window departs and returns for ever, because the backoff can only grow if the
+detector fires and the detector can only fire if the backoff has already grown.
+Round 10 measured 68 subscribes and 61 departures over 400 generations at 8
+ranks with a period of 80, with all N-1 processes doing it in the same
+generation.
+
+**Any return is churn now, whatever the gap.** K then passes any period after
+about four cycles and the process stops asking. The maintainer's ruling asked
+for *"a simple solution that slightly errs on the side of remaining subscribed
+longer, since changing the notification pattern is expensive, but just sending
+some extra notifications generally doesn't cost too much."* The cost is
+bounded and pruning still happens: a process that genuinely went idle and
+returns once in a long while has its K doubled too, so it stays subscribed for
+at most `DEPART_K_MAX` generations of silence before departing again. The only
+processes never pruned are those that keep returning inside their own K, which
+is the correct steady state for a process that is genuinely using the barrier.
+
 **HOUSEKEEPING IS NOT EXEMPT.** (M-27, 2026-12-28.) A message nobody is
 waiting on still contributes its serialized step to the process that handles
 it, so the rule covers protocol bookkeeping exactly as it covers arrivals.
@@ -102,14 +126,47 @@ with identical harness traffic):
 | event layer, every arrival deferred on an OWNER-hosted event | +3 | +7 | +15 |
 | event layer, deferred on a NEIGHBOUR's event | +1 | +1 | +1 |
 
-Two separate gaps, both open:
+One gap, now closed by a scope ruling, and one withdrawal:
 
-  - **A precondition hosted AT THE OWNER costs the owner N-1 event-layer
-    subscribes per generation** (R9-11). Barrier aggregation stays intact -
-    the barrier layer is flat at the radix - so this is purely the event
-    layer, and it is exactly the case R5-10(c)'s relocation used to forward.
-    Retiring that forward moved the fan-in between layers rather than
-    removing it. A precondition on a NEIGHBOUR costs nothing.
+  - **THE EVENT LAYER IS OUT OF SCOPE, and R9-11 is not a defect.** (M-34,
+    2026-12-28.) A program in which every process defers its arrival on the
+    SAME event, hosted on the barrier's owner, costs the owner N-1 event-layer
+    subscribes per generation when a fresh event is minted each generation.
+    Barrier aggregation stays intact - the barrier layer is flat at the radix -
+    so this is entirely the event layer. The maintainer's ruling: *"The
+    non-scalable behavior where all nodes are subscribing to the owner node's
+    precondition event is outside the barrier implementation and therefore not
+    in scope for the rule that I gave you."* The pattern is unusual, and the
+    client-side form dominates any fix Realm could make: if every process gates
+    on one shared event, ONE process arriving with count N on it removes both
+    the subscribes and the extra hop, and needs nothing from the runtime.
+
+    **AND THE FORWARD IS NOT COMING BACK.** Realm used to hand a deferred
+    arrival to the node hosting its precondition, so that when the event fired
+    the arrival was issued there - one hop after the trigger instead of two.
+    Round 5's review item 10(c) is about that behaviour; it was retired in
+    round 8, and there are three independent reasons not to restore it:
+
+      1. **It destroys aggregation.** An arrival issued by the host is credited
+         there, so as far as the plan is concerned the original process never
+         arrived. Measured at 8 ranks with every process deferring on an
+         owner-hosted event: fan-in 7.00 of a possible 7, zero reports, zero
+         timestamped arrivals. No tree at all.
+      2. **It is not stable across generations.** A precondition that is
+         sometimes already triggered and sometimes not alternates the arrival
+         between "issued locally and counted in the tree" and "relocated and
+         counted somewhere else", so the evidence the owner gathers never
+         settles and no plan can fit.
+      3. **A conditional forward cannot be decided locally.** The stranding
+         half is - a process knows whether a live plan gives it a quota - but
+         the EVIDENCE half is not: the owner declares its gathering generation
+         one generation ahead and a process does not know which generation that
+         is, so "no pattern here, forwarding is free" can be wrong by the time
+         that generation is gathered. The result is plan churn rather than a
+         hang, and an install is an invalidate-and-reinstall broadcast, which
+         P4's measured curve says costs more than the hop saves.
+
+    A precondition on a NEIGHBOUR costs nothing either way.
   - **WITHDRAWN: M-23, the drift ruling. The measurement behind it was
     start-up cost.** (2026-12-28.) It reported the owner handling up to 9.80
     messages per generation at a lead of 16, and the maintainer ruled that
@@ -534,6 +591,34 @@ on `h1` and two on `h2`" are legal. The rule is `k+1` arrivals on the
 returned handle or on one descended from it; either split satisfies the
 happens-before relationship that makes the raise safe. `event.h` must state
 the rule, not one example of it.
+
+**AT THE GENERATION THE RAISE NAMES.** A raise is persistent, so it adds an
+arrival at its own generation and at every generation after it. The `k+1` rule
+is about the obligations at the generation the handle names; the recurring
+obligations at later generations may use any handle. A generation-5 arrival
+cannot be "on" a generation-1 handle in any case — advancing clears the
+timestamp, and forcing it would be released as above the gate window.
+
+**IT BINDS THE ALTERING PROCESS TOO.** (M-33, 2026-12-28.) A process that
+raises and then makes the arrivals itself must still make them on the handle it
+got back. It is tempting to argue otherwise, and the argument is sound for the
+implementation as it stands: an altering process cannot escape its own arrival
+floor, so every arrival it makes at or above its earliest outstanding
+alteration already carries that floor's timestamp, and the per-node chain
+orders its alterations among themselves — so the owner holds all of them until
+every alteration has been applied, whatever the network does to the message
+order.
+
+**That is not something a client may rely on, and the contract says so in
+terms.** `event.h`: *"Realm does not derive ordering from scheduling, and the
+rules below are the whole of what it does derive: a handle's timestamp, and
+nothing else."* The arrival floor is a mechanism of this implementation; a
+future one need not have it. The maintainer's ruling: *"the client needs to be
+able to reason about what is safe independently of the implementation ... The
+semantics of the interface should be something the client can reason about
+independently of any particular implementation."* A test that leans on the
+floor is testing the implementation rather than the contract — `gatephase`
+variant 1 did, and was corrected.
 
 **A3. A decrement on a reduction barrier is AN ARRIVAL WITHOUT A VALUE.**
 (Q8-08.) The "every arrival carries a value" rule does not apply to it.

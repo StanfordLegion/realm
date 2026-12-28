@@ -654,6 +654,22 @@ namespace Realm {
      * and the alterer's own reserved arrival with them, as above, and none
      * are.
      *
+     * THE RULE APPLIES TO YOU TOO WHEN YOU KEEP THE HANDLE. If you raise and
+     * then make the added arrivals yourself, make them on the handle you got
+     * back. It may appear to work without that - a process that has an
+     * alteration outstanding has its later arrivals ordered behind it by
+     * machinery you cannot see - but that machinery is not part of this
+     * contract and a future implementation need not have it. The ordering
+     * Realm derives is the handle's timestamp and nothing else, as stated
+     * above, so the handle is the only thing you may rely on.
+     *
+     * AT THE GENERATION THIS HANDLE NAMES. A raise is persistent, so it adds
+     * an arrival here and at every generation after. The `k + 1` rule is about
+     * the obligations at THIS generation; the recurring ones later may be made
+     * on any handle, and in fact must be - advancing clears the timestamp, so
+     * a later generation's arrival cannot carry this branch even if you want
+     * it to.
+     *
      * BUT A GENERATION STILL NEEDS ONE REAL ARRIVAL. A decrement stands in for
      * an arrival; it cannot be the only one a generation ever gets. Cancelling
      * the last outstanding arrival drives the count to zero, and a count of

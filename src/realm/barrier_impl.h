@@ -877,9 +877,14 @@ namespace Realm {
     //  feed-forward.  Sized for spike smoothing, not for asymptotics: the
     //  subscribe path is already O(N) unicast.
     static constexpr unsigned DEPART_STAGGER_J = 32;
-    // "shortly after having left", in generations: a re-subscribe this soon
-    //  after a departure request is CHURN, and doubles K.
-    static constexpr gen_t DEPART_CHURN_WINDOW = 64;
+    // THERE IS NO CHURN WINDOW.  There was one - "a re-subscribe within 64
+    //  generations of a departure request is churn" - and it is deleted
+    //  (M-32): a process consulting on a fixed period LONGER than the window
+    //  departed and returned for ever, because the backoff that exists for
+    //  that case could only grow if the detector fired and the detector could
+    //  only fire if the backoff had already grown.  Any return is churn now.
+    //  See judge_rejoin_locked for what that costs and why it is the right
+    //  side to err on.
 
     // THE IDLE COUNTER'S FIRST ORIGIN, measured as the WATERMARK DELTA since
     //  this node last consulted the barrier (the other origin is
@@ -1336,7 +1341,7 @@ namespace Realm {
       //     doubles K, so the counter and the adaptation share one signal.
       uint64_t departs_sent = 0;
       uint64_t leave_rejoin_cycles = 0;
-      uint64_t churn_backoffs = 0; // rejoins inside DEPART_CHURN_WINDOW
+      uint64_t churn_backoffs = 0; // rejoins, each of which doubles depart_K
 
       // --- OWNER SIDE.  'subscribe_fan_in' is the last unaggregated O(N) path
       //     in the design, so it is the one to watch for the escape hatch.
@@ -1775,7 +1780,7 @@ namespace Realm {
 
     // this node is going from "not a member" back to wanting in.  If it had
     //  asked to leave, that is a leave->rejoin cycle; one that lands inside
-    //  DEPART_CHURN_WINDOW generations is CHURN and doubles K - measured on an
+    //  ANY return is CHURN and doubles K - measured on an
     //  honest clock, which is what splits these three.  The rule-6 sites call
     //  note_rejoin_locked() and judge immediately: their local watermark is
     //  current, because the node learned of its removal from the removal

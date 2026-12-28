@@ -2643,10 +2643,12 @@ namespace Realm {
       //  neither evidence that the node still cares about the barrier nor a
       //  rejoin to judge for churn.  Judging it as one ratcheted 'depart_K'
       //  from 8 to 1024 for any arrival-only rank running two or more
-      //  generations ahead (RECLAIM_PULL_THRESHOLD and DEPART_CHURN_WINDOW are
-      //  both 64, so the reply's watermark is always inside the churn window),
-      //  after which the rank stayed subscribed and received a notification for
-      //  nearly every generation - exactly the cost B01's pull exists to avoid.
+      //  generations ahead - at the time, the reply's watermark was always
+      //  inside the 64-generation churn window - after which the rank stayed
+      //  subscribed and received a notification for nearly every generation.
+      //  (The window is gone now, M-32, so EVERY return doubles K; this guard
+      //  matters more for it, not less, because a bookkeeping pull must not be
+      //  counted as a return at all.)
       member = MEMBER_PENDING;
       pull_outstanding = true;
       pull_deferred = false;
@@ -4314,40 +4316,61 @@ namespace Realm {
   // A node that had asked to leave wants back in.  This is the first metric
   //  IMPLEMENTATION_PLAN section 5 asks for ("leave->rejoin cycles per
   //  barrier; near zero is the expectation"), and it is the same signal the
-  //  adaptation uses: a rejoin within DEPART_CHURN_WINDOW generations means K
-  //  was too small for this barrier's access pattern, so K doubles.
+  //  adaptation uses: a node that comes back has told us K was too small for
+  //  this barrier's access pattern, so K doubles.
   //
   // 'last_depart_wm' is the guard, so a node that has never asked to leave -
   //  including one subscribing for the very first time - is never counted.
   //
-  // THE CLOCK MATTERS.  A departed node receives no notifications, so its own
-  //  watermark froze at the depart point; judging a voluntary-consult rejoin
-  //  against generation.load() reads a delta of ~1 no matter how long the node
-  //  was really gone, calls every return churn, and ratchets K to DEPART_K_MAX
-  //  in a handful of episodes - after which a legitimately idle-then-returning
-  //  node never departs again.  So the judgment is split from the bookkeeping:
-  //  the rule-6 sites judge immediately (their clock IS current - the removal
-  //  notification they just processed carried it), while action C defers to
-  //  the subscribe reply's watermark via 'rejoin_judge_pending'.
+  // ANY RETURN IS CHURN, WHATEVER THE GAP (M-32).  This used to require the
+  //  return to land within DEPART_CHURN_WINDOW generations of the departure,
+  //  on the reasoning that a node which stays away longer is not churning and
+  //  must not be penalised.  That reasoning has one failure mode and it is
+  //  unbounded: a process that CONSULTS on a fixed period LONGER than the
+  //  window departs and returns for ever, N-1 of them in the same generation,
+  //  because the backoff that exists for exactly this case can only grow if
+  //  the detector fires and the detector can only fire if the backoff has
+  //  already grown.  Round 10 measured 68 subscribes and 61 departures over
+  //  400 generations at 8 ranks with a period of 80 (PF-6).
+  //
+  //  Dropping the window converges for EVERY period: K doubles on each return
+  //  (8, 16, 32, 64, 128...) until K plus the stagger exceeds the period, at
+  //  which point the node is never eligible to depart again - about four
+  //  cycles, whatever the period is.
+  //
+  //  WHAT IT COSTS, and why that is the right side to err on: a node that
+  //  genuinely went idle and comes back once in a long while now has K doubled
+  //  too, so it stays in the subscriber set for up to DEPART_K_MAX generations
+  //  of silence before departing again.  That is notifications it does not
+  //  need - and a notification is a multicast whose first-hop count is bounded
+  //  by the radix, while a subscribe and a departure are unicasts the owner
+  //  handles one after another.  Pruning still happens, on a longer timescale;
+  //  it does not stop happening.  The maintainer's ruling: a solution that
+  //  errs on the side of remaining subscribed longer, because changing the
+  //  notification set is expensive and extra notifications generally are not.
+  //
+  // THE CLOCK NO LONGER DECIDES ANYTHING, and the machinery that made it
+  //  honest is kept for a different reason.  A departed node receives no
+  //  notifications, so its own watermark froze at the depart point; judging the
+  //  GAP against generation.load() read a delta of ~1 however long the node was
+  //  really gone, which is why action C defers its judgment to the subscribe
+  //  reply's watermark via 'rejoin_judge_pending' (T4-06).  With no gap to
+  //  measure that no longer matters - but 'rejoin_judge_pending' also keeps
+  //  the episode COUNT at one per episode, which it still has to do, so it
+  //  stays.  'now_wm' survives for the log line only.
   void BarrierImpl::judge_rejoin_locked(gen_t now_wm)
   {
     REALM_BARRIER_ASSERT_LOCKED();
     if(last_depart_wm == 0) {
       return;
     }
-    // T4-06: the test is "came back QUICKLY", i.e. the owner's watermark has
-    //  moved LESS than the window since this node asked to leave.  (An earlier
-    //  comment here had the sense inverted.)  A node that stays away longer
-    //  than the window is not churning and must not be penalised.
-    if((now_wm - last_depart_wm) <= DEPART_CHURN_WINDOW) {
-      counters.churn_backoffs++;
-      if(depart_K < DEPART_K_MAX) {
-        depart_K = ((depart_K * 2) < DEPART_K_MAX) ? (depart_K * 2) : DEPART_K_MAX;
-      }
-      log_barrier.info() << "barrier departure churn: " << me << " wm=" << now_wm
-                         << " asked_to_leave_at=" << last_depart_wm
-                         << " new_K=" << depart_K;
+    counters.churn_backoffs++;
+    if(depart_K < DEPART_K_MAX) {
+      depart_K = ((depart_K * 2) < DEPART_K_MAX) ? (depart_K * 2) : DEPART_K_MAX;
     }
+    log_barrier.info() << "barrier departure churn: " << me << " wm=" << now_wm
+                       << " asked_to_leave_at=" << last_depart_wm
+                       << " new_K=" << depart_K;
     last_depart_wm = 0;
     rejoin_judge_pending = false;
   }

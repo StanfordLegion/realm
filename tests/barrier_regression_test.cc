@@ -144,6 +144,8 @@ enum
   RPC_FIRE,
   RPC_RECV,
   PS_JUDGE,
+  PW_WAIT,
+  PW_JUDGE,
 };
 
 enum
@@ -1032,23 +1034,35 @@ static void run_gatewin(void)
 
 struct GpArgs {
   Barrier b;
-  int step;
+  int step;  // 1 = carry the alteration's timestamp, 2 = a plain handle
+  int count; // how many arrivals to make
 };
 
+// THERE IS NO LONGER A STEP THAT WALKS BACKWARDS, and that is the point.  It
+//  used to take the handle A gave it, step back four phases to generation 1
+//  with the timestamp preserved, and arrive there - so an arrival at an
+//  EARLIER generation carried a later generation's alteration branch.
+//
+//  get_previous_phase CLEARS the timestamp precisely to stop that, and the
+//  comment there says why (R5-11): handle_gate_locked records the first
+//  generation a timestamp is seen at and releases the gate ABOVE it, so a
+//  branch carried back sets the window at the earlier generation and the
+//  arrival at the alteration's OWN generation - the one that has to hold it -
+//  is then released UNGATED.  This task assigned the timestamp by hand and so
+//  reached around that.
+//
+//  The program did not trigger early, but only because generation 1's arrival
+//  was gated and generations trigger in order; the arrival that the rule is
+//  about was doing nothing.  Round 10 called it illegal and the maintainer
+//  agreed.
 static void gp_task(const void *data, size_t, const void *, size_t, Processor)
 {
   const GpArgs &a = *static_cast<const GpArgs *>(data);
   Barrier h = a.b;
-  if(a.step != 2) {
+  if(a.step == 1) {
     h.timestamp = (Barrier::timestamp_t)my_ts.load();
   }
-  if(a.step == 0) {
-    // B: back from gen 5 to gen 1 on the handle A gave it, and arrive there
-    for(int i = 0; i < 4; i++) {
-      h = h.get_previous_phase();
-    }
-    h.arrive(1);
-  } else {
+  for(int i = 0; i < a.count; i++) {
     h.arrive(1);
   }
 }
@@ -1059,27 +1073,31 @@ static void run_gatephase(void)
   const int G = (opt_gens > 0) ? opt_gens : 10;
   Barrier b = Barrier::create_barrier(N);
   if(variant == 0) {
-    // A = rank N-1 alters gen 5 (+1) while gen 1 is open and gives the handle
-    //  to B = rank 1.  B makes its gen-1 base arrival on that handle (via
-    //  get_previous_phase) and, from gen 5 on, the added arrival on it too.
+    // A = rank N-1 raises generation 5 by one while generation 1 is open and
+    //  gives the handle to B = rank 1, which makes the arrivals the raise
+    //  obliges.  A +1 raise obliges k+1 = 2 arrivals ON THE RETURNED HANDLE AT
+    //  THE GENERATION IT NAMES (RULINGS.md A2), and B owes exactly 2 there -
+    //  its base arrival plus the added one - so both go on the handle.
+    //
+    // The raise is PERSISTENT, so B owes 2 at every later generation too; the
+    //  contract says those may use any handle, and they do.  B's arrivals
+    //  BELOW generation 5 are ordinary arrivals on ordinary handles: they are
+    //  not what holds the raise, and carrying the branch back to them is what
+    //  this variant used to do wrongly (see gp_task).
     const int A = N - 1, B = 1;
     arrive_on(A, at_gen(b, 5), 0, 0, 1, B); // alter only; handle to B
     for(int g = 1; g <= G; g++) {
       Barrier bg = at_gen(b, g);
       for(int r = 0; r < N; r++) {
-        if((r == B) && (g == 1)) {
-          GpArgs a{at_gen(b, 5), 0};
-          cpu(B).spawn(GP_TASK, &a, sizeof(a)).wait();
-          continue;
+        if((r == B) && (g >= 5)) {
+          continue; // B's arrivals for this generation are made below
         }
         arrive_on(r, bg, 1);
       }
       if(g >= 5) {
-        // step 1 stamps the alteration's timestamp; step 2 does not.  The
-        //  handle belongs to gen 5, so only gen 5 may carry it - the raise is
-        //  persistent, so B still owes the extra arrival later, but on a plain
-        //  handle.
-        GpArgs a{bg, (g == 5) ? 1 : 2};
+        // generation 5 carries the branch on BOTH of B's arrivals; later
+        //  generations use a plain handle
+        GpArgs a{bg, (g == 5) ? 1 : 2, 2};
         cpu(B).spawn(GP_TASK, &a, sizeof(a)).wait();
       }
       if(!watch(bg, "gatephase")) {
@@ -1087,19 +1105,43 @@ static void run_gatephase(void)
       }
     }
   } else {
-    // A = rank N-1 alters gen 5 (T1), arrives at gen 5 once, then alters gen
-    //  1 (T2, chained on T1) and arrives at gen 5 again.  Persistent counts:
-    //  gens 1-4 N+1 (T2), gens 5+ N+2.  A makes all of the extra arrivals.
+    // A = rank N-1 raises generation 5 (T1) and then generation 1 (T2, chained
+    //  on T1), and makes every added arrival itself.  Persistent counts: gens
+    //  1-4 expect N+1 (T2), gens 5+ expect N+2 (both).
+    //
+    // THE RULE BINDS THE ALTERING PROCESS TOO (M-33), and this variant used to
+    //  assume otherwise: it made one arrival on T1's handle and the rest on
+    //  plain ones, on the reasoning that A cannot escape its OWN ARRIVAL FLOOR
+    //  - every arrival it makes at or above its earliest outstanding
+    //  alteration carries that floor's timestamp automatically, and the
+    //  per-node chain orders T2 behind T1, so the owner holds all of them
+    //  until both alterations have been applied.  That reasoning is sound for
+    //  THIS implementation and is not something a client may rely on: event.h
+    //  says the only thing Realm derives ordering from is "a handle's
+    //  timestamp, and nothing else", and a future implementation need not have
+    //  a floor at all.  A test that depends on it is testing the
+    //  implementation rather than the contract.
+    //
+    // So each raise gets its k+1 = 2 arrivals on its own handle, at the
+    //  generation it names: two on T1's handle at generation 5, two on T2's
+    //  handle at generation 1.  A owes 3 at generation 5 (base, T1's, T2's),
+    //  so the third is an ordinary arrival - the contract lets later
+    //  obligations use any handle, and the third one here is not what holds
+    //  either raise.
     const int A = N - 1;
-    arrive_on(A, at_gen(b, 5), 1, 1, 1); // T1, then one arrival ON T1's handle
-    arrive_on(A, b, 0, 0, 1);            // T2 for gen 1
-    arrive_on(A, at_gen(b, 5), 2);       // two more at gen 5 (floor T2)
+    // T1 first, with BOTH of its arrivals, before T2 overwrites the handle the
+    //  harness remembers
+    arrive_on(A, at_gen(b, 5), 2, /*use_ts=*/1, /*alter=*/1);
+    // then T2, chained on T1, with both of ITS arrivals at generation 1
+    arrive_on(A, b, 2, /*use_ts=*/1, /*alter=*/1);
     for(int g = 1; g <= G; g++) {
       Barrier bg = at_gen(b, g);
       for(int r = 0; r < N; r++) {
         int c = 1;
         if(r == A) {
-          c = (g < 5) ? 2 : ((g == 5) ? 0 : 3);
+          // gen 1: both already made on T2's handle.  gen 5: two already made
+          //  on T1's handle, one left.  Otherwise the persistent obligations.
+          c = (g == 1) ? 0 : ((g < 5) ? 2 : ((g == 5) ? 1 : 3));
         }
         if(c > 0) {
           arrive_on(r, bg, c);
@@ -1751,6 +1793,80 @@ static void ps_judge(const void *data, size_t, const void *, size_t, Processor)
     printf("pullstag: FAIL - rank %d still holds %zu generation records, at or"
            " above the pull threshold: it is not being pruned by notifications\n",
            Network::my_node_id, records);
+    fflush(stdout);
+    exit(5);
+  }
+}
+
+// A PURELY PERIODIC CONSUMER: waits at one generation and nothing else.  Quiet
+//  on purpose - 'pwait' spawns one of these per checkpoint per rank, and a
+//  print per wake would bury the verdict.
+static void pw_wait(const void *data, size_t, const void *, size_t, Processor)
+{
+  const RlArgs &a = *static_cast<const RlArgs *>(data);
+  bool p = false;
+  at_gen(a.b, a.gen).wait_faultaware(p);
+}
+
+// RULINGS.md M-32 - JUDGED ON THE CONSULTING RANK.  'departs_sent' and
+//  'churn_backoffs' are incremented where the departure is decided, which is
+//  never the owner (consider_departure_locked returns immediately there).
+static void pw_judge(const void *data, size_t, const void *, size_t, Processor)
+{
+  const RlArgs &a = *static_cast<const RlArgs *>(data);
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(a.b);
+  uint64_t departs = 0, backoffs = 0, rejoins = 0;
+  unsigned k = 0;
+  {
+    AutoLock<> lock(impl->mutex);
+    departs = impl->counters.departs_sent;
+    backoffs = impl->counters.churn_backoffs;
+    rejoins = impl->counters.leave_rejoin_cycles;
+    k = impl->depart_K;
+  }
+  // 'a.gen' carries the checkpoint period, 'a.red' the generation count
+  const int cycles = (a.red > 0) ? (a.red / ((a.gen > 0) ? a.gen : 1)) : 0;
+  printf("pwait: rank %d period=%d gens=%d departs=%llu churn_backoffs=%llu"
+         " leave_rejoin=%llu depart_K=%u (one per checkpoint would be ~%d)\n",
+         Network::my_node_id, a.gen, a.red, (unsigned long long)departs,
+         (unsigned long long)backoffs, (unsigned long long)rejoins, k, cycles);
+  fflush(stdout);
+
+  // THE BACKOFF MUST HAVE OUTGROWN THE PERIOD.  K doubles from 8 on every
+  //  return, so it passes a period of 80 after four of them; the departures
+  //  then stop because the eligibility threshold exceeds the period.  The
+  //  allowance is generous - twice the doublings it should need - because what
+  //  is being tested is CONVERGENCE, not the exact count.
+  const uint64_t allowance = 8;
+  if(departs > allowance) {
+    printf("pwait: FAIL - rank %d asked to leave %llu times over %d generations"
+           " while consulting every %d, which is about one per checkpoint: the"
+           " departure backoff never outgrew the period, so this rank and every"
+           " other one leave and rejoin the subscriber set for the life of the"
+           " barrier.  All N-1 of them do it in the same generation, which is"
+           " the Omega(N) burst at the owner RULINGS.md P1 forbids (round 10,"
+           " PF-6; M-32 is the ruling that any return counts as churn)\n",
+           Network::my_node_id, (unsigned long long)departs, a.red, a.gen);
+    fflush(stdout);
+    exit(5);
+  }
+  // ... AND IT MUST HAVE GOT THERE BY BACKING OFF, not by never departing at
+  //  all.  A rank that never asked to leave has not exercised the adaptation,
+  //  and this probe would pass on code that simply never departs.
+  if((departs == 0) || (backoffs == 0)) {
+    printf("pwait: INCOMPLETE - rank %d made %llu departure request(s) and"
+           " recorded %llu churn backoff(s), so it never reached the"
+           " leave-and-return cycle this probe is about.  Raise -gens or lower"
+           " the period\n",
+           Network::my_node_id, (unsigned long long)departs,
+           (unsigned long long)backoffs);
+    fflush(stdout);
+    exit(7);
+  }
+  if(k <= BarrierImpl::DEPART_K_INITIAL) {
+    printf("pwait: FAIL - rank %d ended with depart_K=%u, so the returns were"
+           " not judged as churn at all\n",
+           Network::my_node_id, k);
     fflush(stdout);
     exit(5);
   }
@@ -4232,6 +4348,74 @@ static void run_arronly(void)
   fflush(stdout);
 }
 
+// pwait (RULINGS.md P1/M-32, round 10 PF-6) - A PROCESS THAT CONSULTS ON A
+// PERIOD MUST STOP LEAVING AND REJOINING.
+//
+// The shape: the OWNER supplies every arrival, and the other ranks never
+// arrive at all - they only ever WAIT, at one generation in every 'period'.
+// Between checkpoints each of them looks idle to the departure hysteresis,
+// which is correct, so it asks to leave; at the next checkpoint it consults
+// again and comes back.
+//
+// WHY THE PERIOD IS ABOVE 64.  The backoff that exists to stop that cycle used
+// to be armed only when the return landed within 64 generations of the
+// departure.  For any period longer than that, the return was judged clean, K
+// stayed at its initial value, and the cycle repeated for the life of the
+// barrier - N-1 ranks leaving and rejoining together, which is 2(N-1) unicasts
+// at the owner per period, for ever.  The window is deleted (M-32): any return
+// doubles K, so K passes the period after about four cycles and the ranks stop
+// asking.
+//
+// THE ORACLE IS THE DEPARTURE COUNT ON A CONSULTING RANK, and it is checked
+// from both sides: few enough departures to show the backoff outgrew the
+// period, and at least one departure AND one backoff to show the cycle was
+// reached at all.  Without the second half this probe would pass on an
+// implementation that simply never departs, which is a different bug.
+static void run_pwait(void)
+{
+  const int N = num_ranks();
+  const int period = (variant > 0) ? variant : 80; // > the 64-generation window
+  const int G = (opt_gens > 0) ? opt_gens : (period * 15);
+  if(N < 2) {
+    printf("pwait: SKIP - needs at least 2 ranks\n");
+    fflush(stdout);
+    exit(77);
+  }
+  // ONE arrival per generation, and the owner makes it: the other ranks are
+  //  pure consumers, which is the case the departure hysteresis is about.
+  Barrier b = Barrier::create_barrier(1);
+  std::vector<Event> pending;
+
+  for(int g = 1; g <= G; g++) {
+    if((g % period) == 0) {
+      for(int r = 1; r < N; r++) {
+        RlArgs w{b, g, 0};
+        pending.push_back(cpu(r).spawn(PW_WAIT, &w, sizeof(w)));
+      }
+      // let the waits register before the generation triggers, or the rank
+      //  consults a generation that has already gone and never subscribes
+      usleep(2000);
+    }
+    at_gen(b, g).arrive(1);
+    if(!watch(at_gen(b, g), "pwait", 60)) {
+      printf("pwait: FAIL - stalled at generation %d\n", g);
+      fflush(stdout);
+      exit(3);
+    }
+  }
+  Event::merge_events(pending).wait();
+
+  printf("pwait: N=%d gens=%d period=%d checkpoints=%d\n", N, G, period, G / period);
+  fflush(stdout);
+  // judged on rank 1, which owns those counters - see pw_judge
+  RlArgs ja{b, period, G};
+  cpu(1).spawn(PW_JUDGE, &ja, sizeof(ja)).wait();
+  printf("pwait: PASS - a rank consulting every %d generations stopped asking to"
+         " leave\n",
+         period);
+  fflush(stdout);
+}
+
 // overpred (R2-04) - A REBUILD THAT WOULD OVER-PREDICT MUST BE DECLINED, AND
 // THE COST OF NOT DECLINING IT IS A HANG.
 //
@@ -5581,6 +5765,9 @@ static const ModeInfo MODES[] = {
      "P1/M-21 arrival-only ranks must not storm the owner every 64 generations"},
     {"overpred", 8, false,
      "R2-04 an over-predicting rebuild must be declined, or a legal run hangs"},
+    {"pwait", 2, false,
+     "P1/M-32 a process consulting on a period must stop leaving and rejoining"
+     " ('-variant P' sets the period)"},
     {"relocswitch", 4, false,
      "R7-03b relocation that STARTS mid-run must not strand the mover's parent"},
     // both are pure local contract checks: no traffic, no second rank
@@ -5679,6 +5866,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_pullstag();
   } else if(mode == "overpred") {
     run_overpred();
+  } else if(mode == "pwait") {
+    run_pwait();
   } else if(mode == "relocswitch") {
     run_relocswitch();
   } else if(mode == "remoteprecond") {
@@ -5771,6 +5960,8 @@ int main(int argc, char **argv)
                {RL_COUNTERS, rl_counters},
                {ARR_JUDGE, arr_judge},
                {PS_JUDGE, ps_judge},
+               {PW_WAIT, pw_wait},
+               {PW_JUDGE, pw_judge},
                {AM_LOOP, am_loop},
                {AM_LEAD, am_lead},
                {HY_ARRIVE, hy_arrive},

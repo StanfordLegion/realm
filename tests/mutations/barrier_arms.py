@@ -163,6 +163,29 @@ ARMS = {
                " POSITIVE alteration has no other backstop, because the quota"
                " comparison beside it only trips on a plan that OVER-predicts.",
     },
+    "churnwindow": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """    counters.churn_backoffs++;
+    if(depart_K < DEPART_K_MAX) {""",
+            """    if((now_wm - last_depart_wm) > 64) {
+      last_depart_wm = 0;
+      rejoin_judge_pending = false;
+      return;
+    }
+    counters.churn_backoffs++;
+    if(depart_K < DEPART_K_MAX) {""",
+        )],
+        "probe": "pwait",
+        "expect": "FAIL (about one departure per checkpoint, for ever)",
+        "why": "RULINGS.md M-32.  The departure backoff used to be armed only"
+               " when the return landed within 64 generations of the"
+               " departure, so a process consulting on ANY longer period left"
+               " and rejoined the notification set for the life of the"
+               " barrier - the backoff could only grow if the detector fired,"
+               " and the detector could only fire if the backoff had already"
+               " grown.  All N-1 processes do it in the same generation.",
+    },
     "floorrev": {
         "file": BARRIER_CC,
         "edits": [(

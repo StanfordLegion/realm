@@ -556,13 +556,17 @@ static void worker_task(const void *args, size_t arglen, const void *userdata,
       //  so its watermark delta since the last consultation crosses the
       //  departure eligibility threshold - DEPART_K_INITIAL(8) plus a
       //  node_id%DEPART_STAGGER_J(32) stagger, so at most 39 - somewhere
-      //  mid-window, and it asks to leave.  The two window sizes bracket
-      //  DEPART_CHURN_WINDOW(64): with W=128 the rejoin at the next
-      //  checkpoint lands MORE than 64 generations after the depart, the
-      //  cycle is clean, K stays 8, and it repeats every window; with W=64
-      //  the rejoin is churn, K doubles until the threshold outgrows the
-      //  window, and the rank correctly stops asking.  (Constants from
-      //  barrier_impl.h, restated here because that header is not public.)
+      //  mid-window, and it asks to leave.  The two window sizes used to
+      //  bracket a 64-generation churn window: with W=128 the rejoin landed
+      //  MORE than 64 generations after the depart, the cycle was judged
+      //  clean, K stayed 8, and IT REPEATED EVERY WINDOW FOR EVER - which is
+      //  the defect round 10 reported as PF-6, driven by this phase and
+      //  asserted by nothing, because this phase's only oracle is that it
+      //  completes.  The window is deleted (M-32) and any return doubles K, so
+      //  both arms now converge after about four cycles.  The two sizes are
+      //  kept because they still exercise a checkpoint period above and below
+      //  the old boundary, and 'pwait' in barrier_regression_test.cc is the
+      //  probe that actually CHECKS the convergence.
       const int W = ((R % 2) == 0) ? 64 : 128;
       do_wait = ((g % W) == (W - 1));
       if(do_wait) {
