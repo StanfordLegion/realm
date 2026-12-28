@@ -608,6 +608,23 @@ CTRL_TIMEOUT = int(os.environ.get("TLA_CTRL_TIMEOUT", "900"))
 LIVE_TIMEOUT = int(os.environ.get("TLA_LIVE_TIMEOUT", "3600"))
 
 
+def states_of(out):
+    """The distinct-state count TLC reports, or 0 if it did not report one.
+
+    Worth printing beside a verdict: it is the one number that distinguishes an
+    EXHAUSTIVE run from a bounded one at a glance, and this battery spent a
+    round reporting a must-hold row that had only ever reached "no violation
+    found in 900 seconds" - which run_scenario refused, correctly, but which
+    nothing in the output made visible until it did.
+    """
+    for line in out.splitlines():
+        if "distinct states found" in line:
+            for tok in line.replace(",", "").split():
+                if tok.isdigit():
+                    return int(tok)
+    return 0
+
+
 def depth_of(out):
     d = 0
     for line in out.splitlines():
@@ -672,7 +689,7 @@ def classify(out, rc, err):
     return ("ERROR rc=%s %s" % (rc, hint[:100]), ERRORED)
 
 
-def run_tlc(specfile, spec, cfg, module, timeout):
+def run_tlc(specfile, spec, cfg, module, timeout, stats=None):
     with tempfile.TemporaryDirectory(prefix="battery_") as d:
         os.makedirs(os.path.join(d, "jtmp"))
         shutil.copy(os.path.join(HERE, cfg), d)
@@ -712,6 +729,9 @@ def run_tlc(specfile, spec, cfg, module, timeout):
                         % (d, timeout, " (out of memory / exception)" if broken else
                            " having explored nothing"), ERRORED)
             return ("bounded clean to depth %d (%ds)" % (d, timeout), None)
+        if stats is not None:
+            stats["states"] = states_of(r.stdout)
+            stats["depth"] = depth_of(r.stdout)
         return classify(r.stdout, r.returncode, r.stderr)
 
 
@@ -810,16 +830,19 @@ def run_scenario(name, specfile, cfg, module, expect, edits=None):
         if n != 1:
             return ("EDIT-FAIL", "pattern matches %d sites (need exactly 1)" % n)
         spec = spec.replace(old, new, 1)
-    v, catcher = run_tlc(specfile, spec, cfg, module, CTRL_TIMEOUT)
+    stats = {}
+    v, catcher = run_tlc(specfile, spec, cfg, module, CTRL_TIMEOUT, stats)
+    size = (" (%s distinct states)" % format(stats.get("states", 0), ",")
+            if stats.get("states") else "")
     if catcher == ERRORED:
         return ("XX", v)
     if expect == "clean":
         if v == "not caught":
-            return ("OK", "clean")
+            return ("OK", "clean" + size)
         return ("XX", v + " - expected a clean run")
     # a REQUIRED violation, by the named invariant and no other
     if catcher == expect:
-        return ("OK", "violated %s, as it must" % expect)
+        return ("OK", ("violated %s, as it must" % expect) + size)
     if v == "not caught":
         return ("XX", "NOT violated - %s held, so the scenario never reached "
                       "what it claims to reach and anything checked on it is "
