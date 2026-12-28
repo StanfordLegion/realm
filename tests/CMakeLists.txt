@@ -440,6 +440,68 @@ foreach(_m IN LISTS _barrier_regression_local)
   list(APPEND _integ_extra_tests barrier_regression_${_m})
 endforeach()
 
+# ---- THE MULTI-RANK BARRIER PROBES -----------------------------------------
+#
+# Everything that guards the scalable arrival protocol is about what one
+#  PROCESS can see of another's arrivals: a relay going silent, a plan that
+#  cannot describe the traffic, a watermark only the owner knows.  None of it
+#  is reachable with one rank and extra cpu threads, so until now none of it ran
+#  in CI at all - and a probe that skips is not coverage ("SKIPPED is not
+#  evidence of anything").
+#
+# These run on their OWN rank count rather than TEST_PROCESSORS, deliberately:
+#  raising that would move every integration test in the suite to 4 ranks, and
+#  the only thing being asked for here is more ranks for these ten.
+#
+# MEASURED BEFORE BEING REGISTERED, in the shape a CI runner actually has - N
+#  processes sharing N cores, one Realm cpu thread each, rather than the
+#  node-per-rank shape a cluster gives.  All ten pass at 4, 6 and 8 ranks, and
+#  each takes about five seconds including MPI startup.  That matters because
+#  every one of these fails by HANGING, which is exactly what an oversubscribed
+#  runner makes a healthy run look like.
+#
+# RADIX 2 IS NOT OPTIONAL.  Several of these check a report RATE, and
+#  require_radix() exits 4 - a failure, not a skip - at any other radix, because
+#  at the default radix of 8 an 8-rank tree is owner-to-all and a healthy run
+#  gives the rate those oracles treat as a collapsed tree.
+set(BARRIER_MULTIRANK_RANKS
+    4
+    CACHE STRING "Ranks for the multi-rank barrier probes (>= 4; 6 and 8 also pass)"
+)
+set(_barrier_regression_multirank
+    pwait arronly allalter farfut recovery relocall planreturn pullstag cycleN
+    relocswitch
+)
+if(MPIEXEC_EXECUTABLE AND (BARRIER_MULTIRANK_RANKS GREATER_EQUAL 4))
+  # OpenMPI REFUSES to start more ranks than it sees slots for, and a CI runner
+  #  may have fewer cores than this asks for.  Detect it rather than guess: the
+  #  flag is an error on MPICH, so it cannot simply be passed unconditionally.
+  set(_barrier_mr_preflags ${MPIEXEC_PREFLAGS})
+  execute_process(
+    COMMAND "${MPIEXEC_EXECUTABLE}" --version
+    OUTPUT_VARIABLE _mpiexec_version ERROR_VARIABLE _mpiexec_version
+    RESULT_VARIABLE _mpiexec_version_rc
+  )
+  if((_mpiexec_version_rc EQUAL 0) AND (_mpiexec_version MATCHES "Open ?MPI"))
+    list(APPEND _barrier_mr_preflags "--oversubscribe")
+  endif()
+  foreach(_m IN LISTS _barrier_regression_multirank)
+    add_test(
+      NAME barrier_regression_mr_${_m}
+      COMMAND ${CMAKE_TEST_LAUNCHER} "${MPIEXEC_EXECUTABLE}" ${MPIEXEC_NUMPROC_FLAG}
+              ${BARRIER_MULTIRANK_RANKS} ${_barrier_mr_preflags}
+              $<TARGET_FILE:barrier_regression_test> ${MPIEXEC_POSTFLAGS} -mode ${_m}
+              -ll:cpu 1 -ll:barrier_plan_radix 2
+    )
+    set_tests_properties(
+      barrier_regression_mr_${_m}
+      PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 RESOURCE_LOCK
+                 "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+    )
+    list(APPEND _integ_extra_tests barrier_regression_mr_${_m})
+  endforeach()
+endif()
+
 # The poison cap's overflow side: exceeding REALM_BARRIER_POISON_LIMIT is a
 #  deliberate abort, so the test passes only when the run FAILS.
 # '-gens 0' asks the probe for LIMIT+1 generations, so neither this
