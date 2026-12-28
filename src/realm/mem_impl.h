@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -43,6 +43,7 @@ namespace Realm {
   }; // namespace Config
 
   class RegionInstanceImpl;
+  class InstanceLayoutGeneric;
   class NetworkModule;
   class NetworkSegment;
   class ByteArray;
@@ -136,10 +137,46 @@ namespace Realm {
                             TimeLimit work_until);
 
     // helpers used by the above when an instance being allocated or released
-    //  is using an external resource
+    //  is using an external resource - a failed registration sets 'reason' to
+    //  a description of why, for the error message
     virtual bool attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                    size_t &inst_offset);
+                                                    size_t &inst_offset,
+                                                    std::string &reason);
     virtual void unregister_external_resource(RegionInstanceImpl *inst);
+
+    // every path that creates an external instance (immediately or after a
+    //  precondition) uses this to register the instance's resource, which
+    //  logs why if the memory refuses it
+    AllocationResult register_external_instance(RegionInstanceImpl *inst,
+                                                size_t &inst_offset);
+
+    // a memory with storage of its own shares that storage as a whole - with
+    //  networks, with GPUs that pin it, and with other processes on this node
+    //  (shared memory, CUDA IPC) - and transfers reach every instance in the
+    //  memory through those shared views of it, so an external buffer
+    //  [buf_base, buf_base + buf_bytes) may only be placed in such a memory if
+    //  it lies inside the memory's storage - returns false and sets 'reason' if
+    //  not (a memory with no storage of its own, like the one -ll:ext_sysmem
+    //  creates, shares nothing and accepts any buffer)
+    bool external_buffer_in_storage(uintptr_t buf_base, size_t buf_bytes,
+                                    std::string &reason);
+
+    // the types of layout pieces (see PieceLayoutTypes) that instances in this
+    //  memory may use, as a mask with bit 'type' set for each - the default is
+    //  affine pieces only.  The transfer planner picks paths from the source
+    //  and destination memories alone, so every channel that claims a path to
+    //  or from this memory must handle every type in the mask.
+    virtual uint64_t layout_piece_types(void) const;
+
+    // checks that every piece of 'layout' is of a type this memory holds -
+    //  returns false and sets 'reason' if not
+    bool layout_is_supported(const InstanceLayoutGeneric &layout,
+                             std::string &reason) const;
+
+    // the check that starts every creation: if this memory cannot hold an
+    //  instance with the layout 'inst' was given, it logs why, notifies the
+    //  instance that its allocation failed, and returns false
+    bool accept_instance_layout(RegionInstanceImpl *inst);
 
     // for re-registration purposes, generate an ExternalInstanceResource *
     //  (if possible) for a given instance, or a subset of one
@@ -458,7 +495,8 @@ namespace Realm {
 
     // LocalCPUMemory supports ExternalMemoryResource
     virtual bool attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                    size_t &inst_offset);
+                                                    size_t &inst_offset,
+                                                    std::string &reason);
     virtual void unregister_external_resource(RegionInstanceImpl *inst);
 
     // for re-registration purposes, generate an ExternalInstanceResource *
@@ -500,7 +538,8 @@ namespace Realm {
                            span<const FieldID> fields, bool read_only);
 
     virtual bool attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                    size_t &inst_offset);
+                                                    size_t &inst_offset,
+                                                    std::string &reason);
     virtual void unregister_external_resource(RegionInstanceImpl *inst);
 
   public:
@@ -535,7 +574,8 @@ namespace Realm {
 
     // FileMemory supports ExternalFileResource
     virtual bool attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                    size_t &inst_offset);
+                                                    size_t &inst_offset,
+                                                    std::string &reason);
     virtual void unregister_external_resource(RegionInstanceImpl *inst);
 
     // the 'mem_specific' data for a file instance contains OpenFileInfo

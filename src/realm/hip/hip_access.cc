@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -31,8 +31,9 @@ namespace Realm {
 
   // helper routine used by both ExternalHipMemoryResource and
   //  ExternalHipArrayResource(not implemented) - chooses an appropriate memory for
-  //  external instances on a given gpu (by device id)
-  static Memory select_fbmem_for_external_instance(int hip_device_id)
+  //  an external buffer [base, base + bytes) on a given gpu (by device id)
+  static Memory select_fbmem_for_external_instance(int hip_device_id, uintptr_t base,
+                                                   size_t bytes)
   {
     Hip::HipModule *mod = get_runtime()->get_module<Hip::HipModule>("hip");
     assert(mod);
@@ -72,17 +73,15 @@ namespace Realm {
         fbmem = *it;
     }
 
-    // don't choose an fbmem that's registered with any network - our
-    //  pointer won't be in the bound address range, which can cause
-    //  slowness or crashes from dynamic registration attempts
+    // a normal fb shares its storage as a whole (with networks and with other
+    //  processes), so it can only take a buffer that lies inside that storage
     if(fbmem) {
-      if(!fbmem->segment || fbmem->segment->networks.empty()) {
+      std::string reason;
+      if(fbmem->external_buffer_in_storage(base, bytes, reason)) {
         return fbmem->me;
-      } else {
-        log_gpu.info() << "memory " << fbmem->me
-                       << " is unsuitable for external instances because it is "
-                          "registered with one or more networks";
       }
+      log_gpu.info() << "memory " << fbmem->me
+                     << " is unsuitable for this external instance: " << reason;
     }
 
     return Memory::NO_MEMORY;
@@ -142,7 +141,7 @@ namespace Realm {
   // returns the suggested memory in which this resource should be created
   Memory ExternalHipMemoryResource::suggested_memory() const
   {
-    return select_fbmem_for_external_instance(hip_device_id);
+    return select_fbmem_for_external_instance(hip_device_id, base, size_in_bytes);
   }
 
   ExternalInstanceResource *ExternalHipMemoryResource::clone(void) const
@@ -201,15 +200,15 @@ namespace Realm {
     // do we have a cuda module and does it have a zcmem?
     Hip::HipModule *mod = get_runtime()->get_module<Hip::HipModule>("hip");
     if(mod && mod->zcmem) {
-      // can't use the zcmem if it's registered and we aren't in the segment
-      if(mod->zcmem->segment && mod->zcmem->segment->is_registered() &&
-         !mod->zcmem->segment->in_segment(base, size_in_bytes)) {
-        log_gpu.info() << "memory " << mod->zcmem->me
-                       << " is unsuitable for external instances because it is "
-                          "registered with one or more networks";
-      } else {
+      // the zcmem shares its storage as a whole (with networks, and with
+      //  other processes through IPC or fabric handles), so it can only take
+      //  a buffer that lies inside that storage
+      std::string reason;
+      if(mod->zcmem->external_buffer_in_storage(base, size_in_bytes, reason)) {
         return mod->zcmem->me;
       }
+      log_gpu.info() << "memory " << mod->zcmem->me
+                     << " is unsuitable for this external instance: " << reason;
     }
 
     // fall through to ExternalMemoryResource, which should suggest a normal

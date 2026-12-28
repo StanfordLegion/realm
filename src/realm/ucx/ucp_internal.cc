@@ -2417,6 +2417,9 @@ namespace Realm {
       ucp_rkey_h rkey;
       ucs_status_t status;
 
+      // on-demand registered destinations have no rkey and go through am rndv
+      assert(dest_payload_rdma_info->has_rkey);
+
       req = make_request(ucp_msg_hdr.rdma_payload_size);
       CHKERR_JUMP(req == nullptr, "failed to make am request", log_ucp, err);
 
@@ -2528,8 +2531,10 @@ namespace Realm {
           ret = send_slow_path(ep, act_payload_size, 0);
         }
       } else if((internal->config.am_wra_mode == AM_WITH_REMOTE_ADDR_MODE_AUTO ||
-                 internal->config.am_wra_mode == AM_WITH_REMOTE_ADDR_MODE_AM)) {
-        // have remote buffer info and am mode is not rma
+                 internal->config.am_wra_mode == AM_WITH_REMOTE_ADDR_MODE_AM) ||
+                !dest_payload_rdma_info->has_rkey) {
+        // have remote buffer info and am mode is not rma, or the destination
+        //  is registered on demand and has no rkey to put with
         // send with am rndv
         // TODO: use rma if source buffer is GPU, and
         //       use am rndv if source buffer is host.

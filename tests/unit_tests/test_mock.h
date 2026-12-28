@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -157,8 +157,8 @@ public:
                                       buffer.size(), read_only);
   }
 
-  bool attempt_register_external_resource(RegionInstanceImpl *inst,
-                                          size_t &inst_offset) override
+  bool attempt_register_external_resource(RegionInstanceImpl *inst, size_t &inst_offset,
+                                          std::string &reason) override
   {
     return true;
   }

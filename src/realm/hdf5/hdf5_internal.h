@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -82,8 +82,12 @@ namespace Realm {
 
       // HDF5Memory supports ExternalHDF5Resource
       virtual bool attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                      size_t &inst_offset);
+                                                      size_t &inst_offset,
+                                                      std::string &reason);
       virtual void unregister_external_resource(RegionInstanceImpl *inst);
+
+      // instances here are HDF5 datasets, described by HDF5LayoutPieces
+      virtual uint64_t layout_piece_types(void) const;
     };
 
     class HDF5Request : public Request {

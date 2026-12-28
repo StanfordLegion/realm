@@ -28,6 +28,8 @@
 #include "realm/activemsg.h"
 #include "realm/transfer/transfer.h"
 
+#include <sstream>
+
 namespace Realm {
 
   Logger log_malloc("malloc");
@@ -134,6 +136,10 @@ namespace Realm {
     NodeID target = ID(me).memory_owner_node();
     assert(target == Network::my_node_id);
 
+    if(!accept_instance_layout(inst)) {
+      return ALLOC_INSTANT_FAILURE;
+    }
+
     // check precondition on allocation
     bool alloc_poisoned = false;
     AllocationResult result;
@@ -147,14 +153,7 @@ namespace Realm {
       }
 
       if(inst->metadata.ext_resource != 0) {
-        // hopefully this memory can handle this kind of external resource
-        if(attempt_register_external_resource(inst, inst_offset)) {
-          result = ALLOC_INSTANT_SUCCESS;
-        } else {
-          log_inst.warning() << "attempt to register unsupported external resource: mem="
-                             << me << " resource=" << *(inst->metadata.ext_resource);
-          result = ALLOC_INSTANT_FAILURE;
-        }
+        result = register_external_instance(inst, inst_offset);
       } else {
         // attempt immediate allocation (this will notify as needed on
         //  its own)
@@ -296,10 +295,27 @@ namespace Realm {
   }
 
   bool MemoryImpl::attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                      size_t &inst_offset)
+                                                      size_t &inst_offset,
+                                                      std::string &reason)
   {
     // nothing supported in base memory implementation
+    reason = "this memory does not support external instances";
     return false;
+  }
+
+  MemoryImpl::AllocationResult
+  MemoryImpl::register_external_instance(RegionInstanceImpl *inst, size_t &inst_offset)
+  {
+    assert(inst->metadata.ext_resource != nullptr);
+    // hopefully this memory can handle this kind of external resource
+    std::string reason;
+    if(attempt_register_external_resource(inst, inst_offset, reason)) {
+      return ALLOC_INSTANT_SUCCESS;
+    }
+    log_inst.warning() << "cannot register external resource "
+                       << *(inst->metadata.ext_resource) << " in mem " << me << ": "
+                       << reason;
+    return ALLOC_INSTANT_FAILURE;
   }
 
   void MemoryImpl::unregister_external_resource(RegionInstanceImpl *inst)
@@ -637,6 +653,108 @@ namespace Realm {
 
   NetworkSegment *MemoryImpl::get_network_segment() { return segment; }
 
+  bool MemoryImpl::external_buffer_in_storage(uintptr_t buf_base, size_t buf_bytes,
+                                              std::string &reason)
+  {
+    // nothing ever accesses an empty buffer, and a memory with no storage of
+    //  its own has nothing it shares
+    if((buf_bytes == 0) || (size == 0)) {
+      return true;
+    }
+
+    // we don't ask which ways this memory's storage is shared (network
+    //  registration, GPU pinning, shared memory or CUDA IPC with other
+    //  processes on this node): they all cover exactly this storage, and any
+    //  of them can reach the instance
+    const uintptr_t mem_base = reinterpret_cast<uintptr_t>(get_direct_ptr(0, size));
+    if((mem_base != 0) && (buf_base >= mem_base) && ((buf_base - mem_base) <= size) &&
+       (buf_bytes <= (size - (buf_base - mem_base)))) {
+      return true;
+    }
+
+    std::ostringstream oss;
+    oss << "the buffer [" << reinterpret_cast<void *>(buf_base) << ", "
+        << reinterpret_cast<void *>(buf_base + buf_bytes)
+        << ") is outside this memory's storage [" << reinterpret_cast<void *>(mem_base)
+        << ", " << reinterpret_cast<void *>(mem_base + size)
+        << "), which is shared as a whole (with networks, GPUs or other processes), so "
+           "an external buffer here must lie inside it - create the instance in the "
+           "memory that the resource's suggested_memory() names instead (for host "
+           "buffers, that needs -ll:ext_sysmem 1, the default)";
+    reason = oss.str();
+    return false;
+  }
+
+  uint64_t MemoryImpl::layout_piece_types(void) const
+  {
+    return uint64_t(1) << PieceLayoutTypes::AffineLayoutType;
+  }
+
+  // names for the types of layout pieces in error messages
+  static void print_piece_layout_types(std::ostream &os, uint64_t types)
+  {
+    bool first = true;
+    for(unsigned type = 0; type < 64; type++) {
+      if((types & (uint64_t(1) << type)) == 0) {
+        continue;
+      }
+      if(!first) {
+        os << ", ";
+      }
+      first = false;
+      switch(type) {
+      case PieceLayoutTypes::AffineLayoutType:
+        os << "affine";
+        break;
+      case 2: // PieceLayoutTypes::HDF5LayoutType, defined by the hdf5 module
+        os << "HDF5 dataset";
+        break;
+      case 3: // PieceLayoutTypes::CudaArrayLayoutType, defined by the cuda module
+        os << "CUDA array";
+        break;
+      default:
+        os << "type " << type;
+        break;
+      }
+    }
+    if(first) {
+      os << "no";
+    }
+  }
+
+  bool MemoryImpl::layout_is_supported(const InstanceLayoutGeneric &layout,
+                                       std::string &reason) const
+  {
+    const uint64_t used = piece_types_in_layout(layout);
+    const uint64_t supported = layout_piece_types();
+    if((used & ~supported) == 0) {
+      return true;
+    }
+
+    std::ostringstream oss;
+    oss << "the layout uses ";
+    print_piece_layout_types(oss, used & ~supported);
+    oss << " pieces, but this memory only holds instances made of ";
+    print_piece_layout_types(oss, supported);
+    oss << " pieces (an instance with a non-affine layout must be created in the memory "
+           "that its external resource's suggested_memory() names)";
+    reason = oss.str();
+    return false;
+  }
+
+  bool MemoryImpl::accept_instance_layout(RegionInstanceImpl *inst)
+  {
+    std::string reason;
+    if(layout_is_supported(*(inst->metadata.layout), reason)) {
+      return true;
+    }
+    log_inst.warning() << "cannot create instance " << inst->me << " in mem " << me
+                       << ": " << reason;
+    inst->notify_allocation(ALLOC_INSTANT_FAILURE, RegionInstanceImpl::INSTOFFSET_FAILED,
+                            TimeLimit::responsive());
+    return false;
+  }
+
   bool MemoryImpl::get_local_addr(off_t offset, LocalAddress &local_addr)
   {
     if(segment) {
@@ -698,6 +816,10 @@ namespace Realm {
     NodeID target = ID(me).memory_owner_node();
     assert(target == Network::my_node_id);
 
+    if(!accept_instance_layout(inst)) {
+      return ALLOC_INSTANT_FAILURE;
+    }
+
     // check precondition on allocation
     bool alloc_poisoned = false;
     if(precondition.has_triggered_faultaware(alloc_poisoned)) {
@@ -719,14 +841,7 @@ namespace Realm {
     AllocationResult result;
     size_t inst_offset = 0;
     if(inst->metadata.ext_resource != 0) {
-      // hopefully this memory can handle this kind of external resource
-      if(attempt_register_external_resource(inst, inst_offset)) {
-        result = ALLOC_INSTANT_SUCCESS;
-      } else {
-        log_inst.warning() << "attempt to register unsupported external resource: mem="
-                           << me << " resource=" << *(inst->metadata.ext_resource);
-        result = ALLOC_INSTANT_FAILURE;
-      }
+      result = register_external_instance(inst, inst_offset);
     } else {
       // normal allocation from our managed pool
       AutoLock<> al(allocator_mutex);
@@ -1115,23 +1230,9 @@ namespace Realm {
         inst_offset = RegionInstanceImpl::INSTOFFSET_FAILED;
       } else {
         if(inst->metadata.ext_resource != 0) {
-          // this is an external allocation - it had better be a memory resource
-          ExternalMemoryResource *res =
-              dynamic_cast<ExternalMemoryResource *>(inst->metadata.ext_resource);
-          if(res != 0) {
-            // automatic success - make the "offset" be the difference between the
-            //  base address we were given and our own allocation's base
-            void *mem_base = get_direct_ptr(0, 0); // only our subclasses know this
-            assert(mem_base != 0);
-            // underflow is ok here - it'll work itself out when we add the mem_base
-            //  back in on accesses
-            inst_offset = res->base - reinterpret_cast<uintptr_t>(mem_base);
-            result = ALLOC_INSTANT_SUCCESS;
-          } else {
-            log_inst.warning() << "attempt to register non-memory resource: mem=" << me
-                               << " resource=" << *(inst->metadata.ext_resource);
-            result = ALLOC_INSTANT_FAILURE;
-          }
+          // same registration as an external instance whose precondition had
+          //  already triggered
+          result = register_external_instance(inst, inst_offset);
         } else {
           result = attempt_deferrable_allocation(inst, inst->metadata.layout->bytes_used,
                                                  inst->metadata.layout->alignment_reqd,
@@ -1947,13 +2048,19 @@ namespace Realm {
 
   // LocalCPUMemory supports ExternalMemoryResource
   bool LocalCPUMemory::attempt_register_external_resource(RegionInstanceImpl *inst,
-                                                          size_t &inst_offset)
+                                                          size_t &inst_offset,
+                                                          std::string &reason)
   {
     ExternalMemoryResource *res =
         dynamic_cast<ExternalMemoryResource *>(inst->metadata.ext_resource);
     if(res != 0) {
-      // automatic success - make the "offset" be the difference between the
-      //  base address we were given and our own allocation's base
+      if(!external_buffer_in_storage(res->base, inst->metadata.layout->bytes_used,
+                                     reason)) {
+        return false;
+      }
+
+      // make the "offset" be the difference between the base address we were
+      //  given and our own allocation's base
       void *mem_base = get_direct_ptr(0, 0); // only our subclasses know this
       // underflow is ok here - it'll work itself out when we add the mem_base
       //  back in on accesses
@@ -1962,6 +2069,7 @@ namespace Realm {
     }
 
     // not a kind we recognize
+    reason = "this memory only accepts ExternalMemoryResource (host memory)";
     return false;
   }
 

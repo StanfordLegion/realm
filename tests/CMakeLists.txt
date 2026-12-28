@@ -139,6 +139,7 @@ list(
   hpp_event_test.cc
   key_value_store_test.cc
   deferred_alloc_test.cc
+  external_buffer_registration_test.cc
   logging_test.cc
   timers_test.cc
 )
