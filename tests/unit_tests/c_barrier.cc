@@ -37,6 +37,7 @@ namespace {
   enum
   {
     TEST_REDOP_ADD = 1,
+    TEST_REDOP_WIDE = 2, // LHS and RHS differ, so its identity is not an LHS
     TEST_REDOP_UNREGISTERED = 99,
   };
 
@@ -62,6 +63,34 @@ namespace {
 
   const TestReductionOpIntAdd::RHS TestReductionOpIntAdd::identity = 0;
 
+  // AN OPERATOR WHOSE IDENTITY CANNOT SERVE AS AN INITIAL VALUE.  'identity' is
+  //  an RHS, and here RHS is narrower than LHS, so using it to initialise the
+  //  accumulator would reinterpret bytes (RULINGS.md C5 judges this by size).
+  //  A caller that supplies no initial value for such an operator has asked for
+  //  something that cannot be given - and the C binding must say so with a
+  //  STATUS rather than abort, which is what C1 requires and what regressed.
+  class TestReductionOpWide {
+  public:
+    typedef long long LHS;
+    typedef int RHS;
+
+    template <bool EXCL>
+    static void apply(LHS &lhs, RHS rhs)
+    {
+      lhs += rhs;
+    }
+
+    static const RHS identity;
+
+    template <bool EXCL>
+    static void fold(RHS &rhs1, RHS rhs2)
+    {
+      rhs1 += rhs2;
+    }
+  };
+
+  const TestReductionOpWide::RHS TestReductionOpWide::identity = 0;
+
   class MockRuntimeImplWithBarrierFreeList : public MockRuntimeImplWithEventFreeList {
   public:
     MockRuntimeImplWithBarrierFreeList(void)
@@ -81,6 +110,8 @@ namespace {
       local_barrier_free_list = new BarrierTableAllocator::FreeList(nodes[0].barriers, 0);
       redop = ReductionOpUntyped::create_reduction_op<TestReductionOpIntAdd>();
       reduce_op_table.put(TEST_REDOP_ADD, redop);
+      reduce_op_table.put(TEST_REDOP_WIDE,
+                          ReductionOpUntyped::create_reduction_op<TestReductionOpWide>());
     }
 
     void finalize(void)
@@ -380,6 +411,43 @@ TEST_F(CBarrierTest, GetPreviousPhaseValidationAndSemantics)
 }
 
 // --- realm_barrier_alter_arrival_count ---
+
+// RULINGS.md C1/C2 - A NULL INITIAL VALUE RETURNS A STATUS, NEVER AN ABORT.
+//
+//  C2 makes a null initial value legal and means "use the operator's identity".
+//  Round 9 implemented that by removing the C-side rejection, which sent the
+//  null on to C++ create_barrier - and C++ ABORTS for an operator that cannot
+//  supply an identity.  So the fix for one half of C2 created a C1 violation:
+//  a C caller got an abort instead of a status.  Round 10 found it.
+//
+//  Both conditions are properties of the OPERATOR, not of the data, so the
+//  answer is the same on every call and the binding can decide it locally -
+//  which is exactly the class C1 covers (M-16).
+TEST_F(CBarrierTest, NullInitialValueWithoutAUsableIdentityReturnsAStatus)
+{
+  realm_runtime_t runtime = *runtime_impl;
+  realm_barrier_t barrier = REALM_NO_BARRIER;
+
+  // The operator whose identity IS a usable LHS: null means "use it", and the
+  //  call must succeed.  This is the half round 9 got right.
+  EXPECT_EQ(realm_barrier_create(runtime, 1, TEST_REDOP_ADD, nullptr, 0, &barrier),
+            REALM_SUCCESS);
+  EXPECT_TRUE(ID(barrier.id).is_barrier());
+
+  // The operator whose identity is NOT a usable LHS - RHS is narrower, so
+  //  initialising the accumulator from it would reinterpret bytes.  A status,
+  //  and specifically not a crash: before this fix the process aborted here.
+  realm_barrier_t wide = REALM_NO_BARRIER;
+  EXPECT_EQ(realm_barrier_create(runtime, 1, TEST_REDOP_WIDE, nullptr, 0, &wide),
+            REALM_BARRIER_ERROR_INVALID_REDUCTION);
+  EXPECT_EQ(wide.id, REALM_NO_EVENT);
+
+  // ... and supplying one explicitly is how that operator is used.
+  long long init = 0;
+  EXPECT_EQ(realm_barrier_create(runtime, 1, TEST_REDOP_WIDE, &init, sizeof(init), &wide),
+            REALM_SUCCESS);
+  EXPECT_TRUE(ID(wide.id).is_barrier());
+}
 
 TEST_F(CBarrierTest, AlterArrivalCountValidation)
 {
