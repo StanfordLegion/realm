@@ -829,7 +829,17 @@ namespace Realm {
 
       // is there any data we need to store?
       if(datalen) {
-        assert(args.redop_id != 0);
+        // WIRE DATA, SO A REAL CHECK.  Round 9 converted the three guards
+        //  further down and left these two, and round 10 pointed out they sit
+        //  ABOVE that bounds check - so under -DNDEBUG they vanish and the
+        //  code below runs on values nothing has validated.  A payload with no
+        //  reduction operator has nothing to be reduced into.
+        if(args.redop_id == 0) {
+          log_barrier.fatal() << "barrier trigger carries " << datalen
+                              << " bytes of reduction data but names no reduction"
+                              << " operator: " << impl->me;
+          abort();
+        }
 
         // TODO: deal with invalidation of previous instance of a barrier
         impl->redop_id = args.redop_id;
@@ -841,7 +851,20 @@ namespace Realm {
         impl->first_generation = args.first_generation;
 
         int rel_gen = trigger_gen - impl->first_generation;
-        assert(rel_gen > 0);
+        // THIS ONE SIZES AN ALLOCATION, which is why it cannot stay an assert.
+        //  'rel_gen' comes from two wire fields, and the resize immediately
+        //  below casts it to size_t: a non-positive value becomes enormous, so
+        //  with assertions compiled out the allocation happens before the
+        //  span check further down ever runs.  That is the same shape as the
+        //  memcpy round 9 fixed, one statement earlier in the same handler.
+        if(rel_gen <= 0) {
+          log_barrier.fatal() << "barrier trigger names a generation at or below the"
+                              << " barrier's first: " << impl->me
+                              << " trigger_gen=" << trigger_gen
+                              << " first_generation=" << impl->first_generation
+                              << " - there is no slot for its reduction data";
+          abort();
+        }
         if(impl->value_capacity < (size_t)rel_gen) {
           size_t new_capacity = rel_gen;
           impl->final_values.resize(new_capacity * impl->redop->sizeof_lhs);
@@ -4193,6 +4216,22 @@ namespace Realm {
       //  re-run, so nothing is lost by waiting.
       return;
     }
+    // A NODE HOLDING AN ARRIVAL FLOOR IS NOT IDLE, and leaving while it holds
+    //  one is what produced round 9's subscribe/depart storm.  The floor pull
+    //  added in that round makes this node a member precisely so the owner can
+    //  tell it the watermark; departing in the same breath throws that away,
+    //  the floor is still unexpired, so the next arrival pulls again - 96
+    //  subscribes and 96 departs over 14 open generations at 8 ranks, measured
+    //  in round 10.
+    //
+    //  The floor is the direct statement of "I am waiting to learn something",
+    //  which is the same thing 'pull_outstanding' says one step earlier; the
+    //  difference is that the floor outlives the reply.  Clearing it is what
+    //  ends the episode, and prune_alter_state_locked does that on the
+    //  watermark this membership exists to receive.
+    if(!ts_floor.empty()) {
+      return;
+    }
     if(depart_outstanding) {
       // one request per idle episode.  A DECLINED request is simply never
       //  retried until this node consults again, which is what keeps a machine
@@ -5446,7 +5485,22 @@ namespace Realm {
 
         // do we have space for this reduction result yet?
         int rel_gen = barrier_gen - first_generation;
-        assert(rel_gen > 0);
+        // THE SAME HAZARD AS THE TRIGGER HANDLER'S, one function over, and
+        //  found by looking rather than by being told.  This is
+        //  adjust_arrival, which also serves BarrierAdjustMessage, so
+        //  'barrier_gen' can come off the wire - and the resize below casts
+        //  'rel_gen' to size_t, so a non-positive value becomes enormous with
+        //  assertions compiled out.  Round 9 promoted three guards in this
+        //  file and round 10 found two more it had left; this is the third,
+        //  which nobody has reported yet.
+        if(rel_gen <= 0) {
+          log_barrier.fatal() << "barrier reduction arrival names a generation at or"
+                              << " below the barrier's first: " << me
+                              << " barrier_gen=" << barrier_gen
+                              << " first_generation=" << first_generation
+                              << " - there is no slot to reduce into";
+          abort();
+        }
 
         if(value_capacity < static_cast<size_t>(rel_gen)) {
           size_t new_capacity = rel_gen;

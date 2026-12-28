@@ -1103,6 +1103,23 @@ realm_status_t realm_barrier_create(realm_runtime_t runtime, unsigned expected_a
     if((initial_value != nullptr) && (initial_value_size != redop->sizeof_lhs)) {
       return REALM_BARRIER_ERROR_INVALID_REDUCTION;
     }
+    // ... AND A NULL VALUE IS ONLY LEGAL IF THE OPERATOR CAN SUPPLY AN
+    //  IDENTITY.  This is the other half of C2, and leaving it out was a
+    //  REGRESSION introduced with the first half: making a null value legal
+    //  here sent it on to C++ create_barrier, which aborts for an operator with
+    //  no identity or whose LHS and RHS differ - so a C caller got an abort
+    //  where C1 promises a status.  Round 10 found it.
+    //
+    //  The conditions are exactly the ones C++ checks, and both are properties
+    //  of the OPERATOR rather than of the data, so the answer is the same on
+    //  every call and this is locally decidable - which is what C1 requires of
+    //  it (M-16).  'identity' is an RHS value, so it can only serve as the
+    //  initial LHS when the two sizes agree (C5).
+    if(initial_value == nullptr) {
+      if((redop->identity == nullptr) || (redop->sizeof_rhs != redop->sizeof_lhs)) {
+        return REALM_BARRIER_ERROR_INVALID_REDUCTION;
+      }
+    }
   }
   if(runtime_impl->local_barrier_free_list == nullptr) {
     return REALM_RUNTIME_ERROR_NOT_INITIALIZED;
