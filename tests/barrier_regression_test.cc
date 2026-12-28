@@ -4732,8 +4732,140 @@ static void run_zerocount(void)
 //
 //  The oracle is the owner's flush rate in the window AFTER the return.  A
 //  converged tree flushes rarely; the bug pins it at one per generation.
+// VARIANT 1 (RULINGS.md P5, round 10 R10-04) - A RETURN MUST NOT COST MORE
+// THAN A MOVE SOMEWHERE NEW.
+//
+// Variant 0 asks whether the tree reconverges at all.  This asks P5's
+// question - "the history is not allowed to make N larger" - about the one
+// piece of history the owner deliberately keeps: 'prev_plan_hash', the second
+// hash slot that makes an alternation recognisable.
+//
+// The run is A, then a QUIET RUN on B long enough that the owner forgets its
+// gathering backoff, and then either a RETURN to A or a move to a brand-new
+// pattern C.  Both are the same kind of event for the application - one
+// permanent change after a settled run - so P5 owes them the same N.  Before
+// the fix the return paid more, because the second slot still described an
+// oscillation that had not happened for a hundred generations and the return
+// had to be confirmed by a second gathering: measured at 5 generations against
+// 3 for the move to C (round 10, PF-8).
+//
+// Both runs are in one process, exactly as 'hist' does it, so they see the
+// same scheduling, and the oracle is the comparison rather than a constant.
+struct RetResult {
+  int n;                     // generations from the change until it settles
+  unsigned long long across; // flush episodes anywhere across the change
+};
+
+static RetResult ret_run(int N, bool back_to_a, const char *tag)
+{
+  const int warm = 20;             // settle on A
+  const int quiet = 45;            // > GATHER_BACKOFF_FORGET (32), on B
+  const int change = warm + quiet; // the one permanent change
+  const int G = change + 40;       // room to settle and stay settled
+  Barrier b = Barrier::create_barrier(N);
+  std::vector<unsigned long long> flush_at(G + 1, 0);
+
+  for(int g = 1; g <= G; g++) {
+    for(int r = 0; r < N; r++) {
+      int c = 1;
+      if((g >= warm) && (g < change)) {
+        // pattern B: rank 1's arrival moves to rank 2
+        if(r == 1) {
+          c = 0;
+        } else if(r == 2) {
+          c = 2;
+        }
+      } else if(g >= change) {
+        if(back_to_a) {
+          c = 1; // pattern A again
+        } else if(r == 3) {
+          c = 0; // pattern C: a DIFFERENT pair, so no slot can match
+        } else if(r == 5) {
+          c = 2;
+        }
+      }
+      if(c <= 0) {
+        continue;
+      }
+      if(r == 0) {
+        at_gen(b, g).arrive(c);
+      } else {
+        arrive_on(r, at_gen(b, g), c);
+      }
+    }
+    if(!watch(at_gen(b, g), tag, 60)) {
+      printf("planreturn: FAIL - %s stalled at generation %d\n", tag, g);
+      fflush(stdout);
+      exit(3);
+    }
+    // sampled one generation late, for the reason run_recovery gives
+    if(g >= 2) {
+      flush_at[g - 1] = snap(b).flush;
+    }
+  }
+  flush_at[G] = snap(b).flush;
+
+  int last_flush = 0;
+  for(int g = change; g <= G; g++) {
+    if(flush_at[g] > flush_at[g - 1]) {
+      last_flush = g;
+    }
+  }
+  RetResult r;
+  r.n = (last_flush == 0) ? 0 : (last_flush - change + 1);
+  r.across = flush_at[G] - flush_at[change - 2];
+  printf("planreturn: %s change_at=%d last_flush_at=%d N=%d flush_across=%llu\n", tag,
+         change, last_flush, r.n, r.across);
+  fflush(stdout);
+  return r;
+}
+
+static void run_planreturn_compare(void)
+{
+  const int N = num_ranks();
+  require_radix(2, "planreturn");
+  if(N < 8) {
+    printf("planreturn: SKIP - variant 1 needs at least 8 ranks (pattern C uses"
+           " ranks 3 and 5)\n");
+    fflush(stdout);
+    exit(77);
+  }
+  // the NEW pattern first, so the return's number is compared against one
+  //  measured on a barrier with no more history than it has
+  const RetResult fresh = ret_run(N, /*back_to_a=*/false, "to-new");
+  const RetResult back = ret_run(N, /*back_to_a=*/true, "returning");
+
+  if((fresh.across == 0) || (back.across == 0)) {
+    printf("planreturn: INCOMPLETE - a permanent pattern change produced no flush"
+           " episode at all (to-new=%llu returning=%llu), so the owner never saw"
+           " it and neither N means anything\n",
+           fresh.across, back.across);
+    fflush(stdout);
+    exit(7);
+  }
+  // +1 of slack for the sampling lag, which is one generation either way
+  if(back.n > (fresh.n + 1)) {
+    printf("planreturn: FAIL - returning to an earlier pattern took %d generations"
+           " to settle against %d for a move to a brand-new one.  RULINGS.md P5:"
+           " the history is not allowed to make N larger for it, and the only"
+           " history that differs between these two runs is the owner's second"
+           " plan-hash slot\n",
+           back.n, fresh.n);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("planreturn: PASS - returning settled in %d generation(s) against %d for"
+         " a move to a new pattern\n",
+         back.n, fresh.n);
+  fflush(stdout);
+}
+
 static void run_planreturn(void)
 {
+  if(variant == 1) {
+    run_planreturn_compare();
+    return;
+  }
   const int N = num_ranks();
   const int G = (opt_gens > 0) ? opt_gens : 240;
   const int S1 = G / 4; // A -> B
@@ -5149,7 +5281,9 @@ static const ModeInfo MODES[] = {
     {"zerocreate", 1, true, "create_barrier()'s count must be positive"},
     {"futzero", 1, true, "rule 9 at the TRIGGER: a future generation driven to zero"},
     // the moved arrival needs a neighbour that is not the owner: N >= 4
-    {"planreturn", 4, false, "R6-01 a pattern returning to an earlier plan reconverges"},
+    {"planreturn", 4, false,
+     "R6-01 a pattern returning to an earlier plan reconverges ('-variant 1':"
+     " P5, a return must not cost more than a move somewhere new)"},
     {"crossgen", 1, false,
      "rule 9 a cross-generation decrement may land before its raise"},
     {"nullval", 1, true, "a reduction size with a null value is refused, not a SIGSEGV"},

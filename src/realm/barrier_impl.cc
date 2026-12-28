@@ -3545,6 +3545,19 @@ namespace Realm {
           //  owner flushed every generation for the rest of the barrier's
           //  life.
           if(h == last_plan_hash) {
+            // THE REPEAT WATCH IS ABOUT THE *PRECEDING* GATHERING, so this
+            //  gathering clears it.  'repeat_plan_hash' means "the gathering
+            //  before this one proposed exactly this plan", which is what makes
+            //  the two-gathering confirmation below a confirmation; nothing
+            //  cleared it on this path, so a watch armed for plan A survived
+            //  any number of intervening gatherings that reproduced the live
+            //  plan B, and the next single gathering of A matched it and
+            //  installed A ON SIGHT.  Round 10 measured that: after a long
+            //  quiet run on B, a TWO-GENERATION hiccup of A installed A, and
+            //  B's return then cost eight flushes and another rebuild
+            //  (R10-04/PF-8).  An install already clears it, below; this is the
+            //  other way out of this block.
+            repeat_plan_hash = 0;
             counters.identical_plans_skipped++;
             log_barrier.info() << "skipping identical barrier plan: " << me
                                << " gen=" << generation.load()
@@ -4848,6 +4861,22 @@ namespace Realm {
           }
           gather_backoff = 0;
           declines_until_gather = 0;
+          // ... AND THE HISTORY THAT ARMED IT.  'prev_plan_hash' is the second
+          //  hash slot, and its only job is to make an ALTERNATION
+          //  recognisable: a plan matching it is treated as the other half of
+          //  an oscillation and needs a second gathering to confirm it.  After
+          //  a quiet run long enough to forget the backoff, that oscillation is
+          //  no longer the pattern, and keeping the slot charged the first
+          //  RETURN to the earlier plan the full confirmation anyway - A ->
+          //  B(100 quiet) -> A settled in 5 generations where A -> B(100) -> C
+          //  took 3 (round 10, R10-04/PF-8).  Forgetting half of a piece of
+          //  state is how it came to say something the rest of it contradicts.
+          //
+          //  'last_plan_hash' is NOT cleared: it records what the nodes
+          //  actually hold right now, which no amount of quiet changes, and
+          //  clearing it would re-install the live plan on the next gathering.
+          prev_plan_hash = 0;
+          repeat_plan_hash = 0;
         }
       }
 
