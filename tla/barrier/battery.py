@@ -557,11 +557,15 @@ SCENARIOS = [
     #  judged by - all three recorded on the invariant in MCReadmitAlter.tla.
     #  'localTotal' is the tree-counted total and no mutation of the gate can
     #  redefine it, which is what makes these two rows evidence.
+    #  MCReadmitReach, not MCReadmitAlter: the must-hold arm needs an
+    #  EXHAUSTIVE run, and MCReadmitAlter does not exhaust - its own unmutated
+    #  control is reported as "bounded clean to depth 21 (900s)".  The smaller
+    #  module cuts MaxGen from 3 to 2, which is everything the witness is about.
     ("P5: node 2 really does get back into the tree (must be violated)",
-     "BarrierArrive.tla", "ReadmitReach.cfg", "MCReadmitAlter",
+     "BarrierArrive.tla", "ReadmitReach.cfg", "MCReadmitReach",
      "Node2NeverFullTree"),
     ("P5: ... and it is the FLOOR'S EXPIRY that puts it there (must hold)",
-     "BarrierArrive.tla", "ReadmitReach.cfg", "MCReadmitAlter", "clean",
+     "BarrierArrive.tla", "ReadmitReach.cfg", "MCReadmitReach", "clean",
      [(r"""TsGated(m, g) == /\ myTs[m][g] # 0
                  /\ myTsGen[m] > watermark""",
        r"""TsGated(m, g) == myTs[m][g] # 0""")]),

@@ -139,6 +139,10 @@ ReadmittedAfterRaise ==
 \*      is deleted (node 2 never gets back into the tree).  That pair is the
 \*      proof; the ReadmittedAfterRaise row above is retained as a statement of
 \*      the property, not as evidence.
-Node2NeverFullTree == localTotal[2][2] < 2
+\*  WHERE IT LIVES: MCReadmitReach.tla, which is this scenario with MaxGen cut
+\*  from 3 to 2.  Not here, because the must-hold arm of the pair needs an
+\*  EXHAUSTIVE run and this scenario does not exhaust - its own unmutated
+\*  control is reported as "bounded clean to depth 21 (900s)" by battery.py.
+\*  Generation 3 is not part of what the witness is about.
 
 =============================================================================
