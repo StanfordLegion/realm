@@ -143,6 +143,7 @@ enum
   RPC_MAKE,
   RPC_FIRE,
   RPC_RECV,
+  PS_JUDGE,
 };
 
 enum
@@ -1649,6 +1650,71 @@ static void arr_judge(const void *data, size_t, const void *, size_t, Processor)
            " P5: an alteration may not cost a process the fast path permanently,"
            " and the floor expiring is the mechanism that gives it back\n",
            Network::my_node_id, floors);
+    fflush(stdout);
+    exit(5);
+  }
+}
+
+// RULINGS.md P1 / M-21 - JUDGED ON THE ARRIVING RANK, FOR THE SAME REASON
+//  arr_judge is.  'reclaim_pulls' and 'departs_sent' are incremented on the
+//  node that sends those messages; the owner's copies are structurally zero
+//  (maybe_reclaim_pull_locked and consider_departure_locked both return
+//  immediately on the owner), so a driver-side read of them cannot tell a
+//  silent run from a storm.
+static void ps_judge(const void *data, size_t, const void *, size_t, Processor)
+{
+  const RlArgs &a = *static_cast<const RlArgs *>(data);
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(a.b);
+  uint64_t pulls = 0, departs = 0;
+  size_t records = 0;
+  unsigned mem = 0;
+  {
+    AutoLock<> lock(impl->mutex);
+    pulls = impl->counters.reclaim_pulls;
+    departs = impl->counters.departs_sent;
+    records = impl->generations.size();
+    mem = static_cast<unsigned>(impl->member);
+  }
+  printf("pullstag: rank %d reclaim_pulls=%llu departs_sent=%llu records=%zu member=%u\n",
+         Network::my_node_id, (unsigned long long)pulls, (unsigned long long)departs,
+         records, mem);
+  fflush(stdout);
+  // 'a.gen' carries the number of generations the run made, so the pre-fix
+  //  expectation is stated in the failure message rather than guessed at.
+  const unsigned long long periodic =
+      static_cast<unsigned long long>(a.gen) / BarrierImpl::RECLAIM_PULL_THRESHOLD;
+  if((pulls > 1) || (departs != 0)) {
+    printf("pullstag: FAIL - rank %d made %llu watermark pulls and %llu departure"
+           " requests over %d generations (about %llu of each is what one per"
+           " RECLAIM_PULL_THRESHOLD generations predicts).  It arrives every"
+           " generation and never waits, so the departure hysteresis reads it as"
+           " permanently idle and throws away the membership the pull just"
+           " bought; the records then pile up again and it pulls again.  Every"
+           " such rank does it in the same generation, so the OWNER takes 2(N-1)"
+           " unicasts per RECLAIM_PULL_THRESHOLD generations for the life of the"
+           " barrier - the per-generation message load that grows with N that"
+           " RULINGS.md P1 forbids, on the arrival-only pattern M-05 calls an"
+           " ordinary use of a barrier\n",
+           Network::my_node_id, (unsigned long long)pulls, (unsigned long long)departs,
+           a.gen, periodic);
+    fflush(stdout);
+    exit(5);
+  }
+  if(mem != 2 /* MEMBER_YES */) {
+    printf("pullstag: FAIL - rank %d ended the run outside the subscriber set"
+           " (member=%u), so it is not being told watermarks and the next"
+           " threshold crossing will pull again\n",
+           Network::my_node_id, mem);
+    fflush(stdout);
+    exit(5);
+  }
+  // THE MEMORY HALF, which is what B01's pull exists for in the first place: a
+  //  rank that is told a watermark every generation prunes every generation, so
+  //  the backlog never approaches the threshold again.
+  if(records >= BarrierImpl::RECLAIM_PULL_THRESHOLD) {
+    printf("pullstag: FAIL - rank %d still holds %zu generation records, at or"
+           " above the pull threshold: it is not being pruned by notifications\n",
+           Network::my_node_id, records);
     fflush(stdout);
     exit(5);
   }
@@ -3641,38 +3707,96 @@ static void run_relocall(void)
 // arrivals ARE in the tree below the altered generation - so it should be
 // re-admitted and the flushing should stop.  The probe decides that rather
 // than assuming it either way.
+//
+// M-30 ADDED THE SECOND, STRICTER HALF.  The tail measurement below answers
+// "does the fast path come back", and it always did: the plan is retired at
+// the call and rebuilt a few generations later.  The maintainer's ruling is
+// stronger than that - the generations between the call and the generation it
+// NAMES never changed their arrival pattern, so they are owed the fast path
+// and must not pay a rebuild at all.  So the probe now also measures a WARM
+// window either side of the call: ten generations to settle, then the raise,
+// then twenty more, over which the owner must record no flush episode and no
+// plan rebuild whatsoever.  Pre-fix that window contains exactly one rebuild
+// and the flush episodes that gather it.
 static void run_farfut(void)
 {
   const int N = num_ranks();
-  const int G = (opt_gens > 0) ? opt_gens : 40;
-  const int S = (2 * G) / 3;
+  const int G = (opt_gens > 0) ? opt_gens : 60;
   // NOT named FAR: that is a legacy Windows macro (windef.h defines it empty
   //  for far-pointer qualifiers), so 'const int FAR = ...' expands to
   //  'const int = ...' and MSVC rejects it.  Caught only by the Windows CI arm.
   const int far_gen = G + 50; // far beyond anything this run reaches
+  // the warm window the M-30 half is measured over: W generations to settle a
+  //  plan, the raise, then M more.  Both are well inside G.
+  const int W = 10;
+  const int M = 20;
   Barrier b = Barrier::create_barrier(N);
 
-  for(int r = 0; r < N; r++) {
-    arrive_on(r, at_gen(b, 1), 1);
-  }
-  if(!watch(at_gen(b, 1), "farfut", 30)) {
-    exit(3);
+  // gens 1..W - PLAIN, and long enough for a plan to install and settle, so
+  //  that anything the window below records is attributable to the raise.
+  for(int g = 1; g <= W; g++) {
+    for(int r = 0; r < N; r++) {
+      arrive_on(r, at_gen(b, g), 1);
+    }
+    if(!watch(at_gen(b, g), "farfut", 30)) {
+      printf("farfut: FAIL - stalled at generation %d\n", g);
+      fflush(stdout);
+      exit(3);
+    }
   }
 
-  // generation 2: rank 1 raises a far-future generation.  It still owes its
-  //  arrival there, so the raise is legal (RULINGS.md A5), and nothing in
-  //  this run ever reaches it.
+  // rank 1 raises a far-future generation.  It still owes its arrival there,
+  //  so the raise is legal (RULINGS.md A5), and nothing in this run ever
+  //  reaches it.  arrive_on blocks until the call has returned on rank 1.
+  const CounterSnap pre = snap(b);
   arrive_on(1, at_gen(b, far_gen), 0, 0, /*alter=*/1);
-  for(int r = 0; r < N; r++) {
-    arrive_on(r, at_gen(b, 2), 1);
+
+  // gens W+1..W+M - still PLAIN, and the pattern is identical to the window
+  //  before the call.  M-30: these generations are owed the fast path.
+  for(int g = W + 1; g <= W + M; g++) {
+    for(int r = 0; r < N; r++) {
+      arrive_on(r, at_gen(b, g), 1);
+    }
+    if(!watch(at_gen(b, g), "farfut", 30)) {
+      printf("farfut: FAIL - stalled at generation %d\n", g);
+      fflush(stdout);
+      exit(3);
+    }
   }
-  if(!watch(at_gen(b, 2), "farfut", 30)) {
-    exit(3);
+  const CounterSnap mid = snap(b);
+  const unsigned long long d_fl = mid.flush - pre.flush;
+  const unsigned long long d_reb = mid.rebuilds - pre.rebuilds;
+  printf("farfut: M-30 window gens %d-%d flush=%llu rebuilds=%llu (raise names %d)\n",
+         W + 1, W + M, d_fl, d_reb, far_gen);
+  fflush(stdout);
+  if((d_fl != 0) || (d_reb != 0)) {
+    printf("farfut: FAIL - a raise naming generation %d cost %llu flush episode(s)"
+           " and %llu plan rebuild(s) in generations %d-%d, whose arrival pattern"
+           " never changed.  RULINGS.md M-30: the carve-out covers the generation"
+           " the call NAMES, not the one that happened to be open when it was"
+           " made, so rule 9's retirement belongs at that generation and not at"
+           " the call\n",
+           far_gen, d_fl, d_reb, W + 1, W + M);
+    fflush(stdout);
+    exit(5);
   }
 
+  // The tail measurement's window, which has to start ABOVE the M-30 window:
+  //  taking the last third of the whole run would include generations the
+  //  M-30 window already covers, and with a short '-gens' it would not be
+  //  reached by the loop at all, leaving 'at_s' zeroed and the rate measured
+  //  from generation 1.
+  if(G < (W + M + 6)) {
+    printf("farfut: FAIL - -gens %d leaves no tail window above the M-30 window"
+           " (needs at least %d)\n",
+           G, W + M + 6);
+    fflush(stdout);
+    exit(3);
+  }
+  const int S = (W + M + 1) + ((G - W - M) / 3);
   CounterSnap at_s{};
   std::vector<Event> prev(N, Event::NO_EVENT);
-  for(int g = 3; g <= G; g++) {
+  for(int g = W + M + 1; g <= G; g++) {
     at_gen(b, g).arrive(1); // the owner inline
     for(int r = 1; r < N; r++) {
       GcArgs a{at_gen(b, g), 1, 1};
@@ -3842,6 +3966,82 @@ static void run_arronly(void)
   printf("arronly: PASS - %.2f reports/gen, %.2f ts/gen: an arrival-only rank is"
          " back in the tree, and rank 1 pulled the watermark to get there\n",
          rpg, tpg);
+  fflush(stdout);
+}
+
+// pullstag (RULINGS.md P1/M-21, M-05) - THE OWNER TAKES NO PERIODIC STORM FROM
+// RANKS THAT ONLY ARRIVE.
+//
+// The pure repeated-arrival pattern, with no alterations anywhere: every rank
+// arrives once per generation and only the owner ever waits.  Such a rank
+// subscribes to nothing, so nothing frees its generation records
+// (publish_watermark_locked needs a notification, and notifications reach only
+// subscribers), so every RECLAIM_PULL_THRESHOLD generations it pulls a
+// watermark from the owner (B01).  Round 10 measured what happened next: the
+// departure hysteresis measures idleness as "how long since the APPLICATION
+// asked this barrier anything", which for an arrival-only rank is for ever, so
+// it departed in the same critical section as the reply - and then did the
+// whole thing again 64 generations later, 60 subscribes and 60 departs over 300
+// generations at 16 ranks, with all 15 ranks landing in the same generation.
+//
+// THE RUN IS DELIBERATELY SEVERAL TIMES THE THRESHOLD.  A run shorter than it
+// cannot tell a silent protocol from a storm, because the first pull has not
+// happened yet; the oracle is "at most ONE pull and NO departures", which only
+// a run long enough for four of them can distinguish.
+//
+// A STAGGER ALONE WOULD NOT PASS THIS, and that is the point of judging the
+// count rather than the spike: spreading the pulls over J generations leaves
+// the owner's amortised load at 2(N-1)/64 per generation, which still grows
+// with N.  What this probe pins is the structural half - a rank that is still
+// arriving keeps its membership, so the pull happens once per barrier and the
+// notification it is now entitled to prunes its records every generation.
+static void run_pullstag(void)
+{
+  const int N = num_ranks();
+  // > 4x RECLAIM_PULL_THRESHOLD + RECLAIM_STAGGER_J, so a per-threshold pull
+  //  would be unmistakable on every rank whatever its stagger offset.
+  const int G = (opt_gens > 0) ? opt_gens : 300;
+  const int S = (2 * G) / 3;
+  require_radix(2, "pullstag"); // the rate check below is radix-sensitive
+  Barrier b = Barrier::create_barrier(N);
+
+  CounterSnap at_s{};
+  for(int g = 1; g <= G; g++) {
+    // the owner arrives inline and is the ONLY process that waits
+    at_gen(b, g).arrive(1);
+    for(int r = 1; r < N; r++) {
+      arrive_on(r, at_gen(b, g), 1);
+    }
+    if(!watch(at_gen(b, g), "pullstag", 60)) {
+      printf("pullstag: FAIL - stalled at generation %d\n", g);
+      fflush(stdout);
+      exit(3);
+    }
+    if(g == S) {
+      at_s = snap(b);
+    }
+  }
+  const CounterSnap end = snap(b);
+  const double rpg = double(end.reports - at_s.reports) / double(G - S);
+  printf("pullstag: N=%d gens=%d reports/gen=%.2f over gens %d-%d\n", N, G, rpg, S, G);
+  fflush(stdout);
+  // The fast path must still BE the fast path: an arrival-only rank that is
+  //  now a permanent subscriber must not have stopped using the tree.
+  if((rpg < 1.0) || (rpg > 3.0)) {
+    printf("pullstag: FAIL - %.2f reports/gen at %d ranks: the tree is not"
+           " carrying the arrivals\n",
+           rpg, N);
+    fflush(stdout);
+    exit(5);
+  }
+  // ... and the owner must have taken no periodic storm.  Judged on rank 1,
+  //  which owns those counters: see ps_judge.  Exits non-zero there on failure.
+  RlArgs ja{b, G, 0};
+  cpu(1).spawn(PS_JUDGE, &ja, sizeof(ja)).wait();
+
+  printf("pullstag: PASS - %.2f reports/gen over %d generations with no periodic"
+         " subscribe/depart traffic at the owner\n",
+         rpg, G);
   fflush(stdout);
 }
 
@@ -4767,6 +4967,8 @@ static const ModeInfo MODES[] = {
     {"allalter", 4, false,
      "P5 an alteration must not cost a rank the fast path for ever"},
     {"arronly", 4, false, "P5/M-05 an ARRIVAL-ONLY rank must get the tree back too"},
+    {"pullstag", 4, false,
+     "P1/M-21 arrival-only ranks must not storm the owner every 64 generations"},
     {"relocswitch", 4, false,
      "R7-03b relocation that STARTS mid-run must not strand the mover's parent"},
     // both are pure local contract checks: no traffic, no second rank
@@ -4857,6 +5059,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_allalter();
   } else if(mode == "arronly") {
     run_arronly();
+  } else if(mode == "pullstag") {
+    run_pullstag();
   } else if(mode == "relocswitch") {
     run_relocswitch();
   } else if(mode == "remoteprecond") {
@@ -4946,6 +5150,7 @@ int main(int argc, char **argv)
                {RL_ARR, rl_arr},
                {RL_COUNTERS, rl_counters},
                {ARR_JUDGE, arr_judge},
+               {PS_JUDGE, ps_judge},
                {AM_LOOP, am_loop},
                {AM_LEAD, am_lead},
                {HY_ARRIVE, hy_arrive},

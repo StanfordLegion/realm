@@ -33,9 +33,12 @@ that is the finding, not an incidental cost.
 was decided and why, including the decisions whose implementation is still
 outstanding. Where the two disagree, `event.h` is wrong and should be fixed.
 
-Dated 2026-12-25. Rulings are grouped by subject; the IDs are the review
-rounds they came from (R7-* = round 7 tier 3, Q8-* = round 8, M-* = the
-maintainer's answers to the merged round-9 question set).
+Dated 2026-12-25, extended 2026-12-28. Rulings are grouped by subject; the IDs
+are the review rounds they came from (R7-* = round 7 tier 3, Q8-* = round 8,
+M-01..M-22 = the maintainer's answers to the merged round-9 question set,
+M-23..M-31 = round 10. M-23 is WITHDRAWN - see the note under P1 - and the
+number is retained rather than reused so that an older citation of it is
+recognisable).
 
 ---
 
@@ -59,6 +62,24 @@ happens in parallel, because the owner handles them one after another. A
 radix-r tree is O(log_r N) because no process handles more than r. So
 "no process may handle Omega(N) messages per generation" is not a second rule
 to check; it is the thing that MAKES latency linear.
+
+**HOUSEKEEPING IS NOT EXEMPT.** (M-27, 2026-12-28.) A message nobody is
+waiting on still contributes its serialized step to the process that handles
+it, so the rule covers protocol bookkeeping exactly as it covers arrivals.
+Asked whether a subscribe/depart pair that no trigger depends on - the
+watermark pull an arrival-only process makes so its generation records can be
+freed - was outside the rule because it delays nothing, the maintainer's
+answer was that it is inside it: *"We don't want any non-scalable message
+storms ever under any circumstances in the repeated arrival cases."*
+
+Two consequences, and the second is the one that cost a round:
+
+  - **Spreading a spike is not a fix.** A per-process stagger turns one burst
+    of N-1 messages into N-1 messages spread over J generations. The owner's
+    amortised load is still Theta(N) per generation, so the rule is still
+    broken; the stagger is smoothing, and a fix has to remove the recurrence.
+  - **A periodic protocol cost recurring every K generations is Theta(N)/K,
+    not O(1).** K is a constant and N is not.
 
 **Total messages machine-wide is NOT the metric and is not bounded.** It can
 never be sublinear — every process sends at least one arrival, so the total is
@@ -166,6 +187,17 @@ This is narrower than it sounds, and it does not weaken P5. The distinction:
     repetitions. That is P5's first bullet and it still holds in full.
   - **A generation containing an alteration is a pattern change** for the
     purposes of P1/P4. Nothing is owed for it.
+  - **THE CARVE-OUT COVERS THE GENERATION THE CALL NAMES, NOT THE ONE THAT
+    HAPPENED TO BE OPEN WHEN IT WAS MADE.** (M-30, 2026-12-28.) An
+    alteration names a generation, and `expected()` is unchanged below it, so
+    every generation between the call and the one it names has an arrival
+    pattern identical to the ones before it and is owed the fast path in full.
+    A process that raises the count for a generation 100 ahead must keep the
+    repeated-arrival fast path for the 99 generations in between: *"We should
+    be able to continue using the repeated arrival pattern right up to the
+    generation that it no longer applies."* Asked whether the carve-out
+    covered the open generation, the named one, or both, the maintainer ruled
+    that it covers the named one.
 
 The maintainer's reasoning: a client written to alter every generation — as
 Regent's codegen was — is evidence that the OLD barrier semantics were broken
@@ -403,6 +435,14 @@ handle is wrong: nobody arrives there.
     (M-08.) It fails the lookup of the barrier data structure. Note this does
     NOT conflict with Z1: a zero-delta `arrive`/`alter` on `NO_BARRIER` is a
     no-op, but destruction is not a zero call.
+  - **A HANDLE ONE PAST THE LAST USED GENERATION IS NOT ACCEPTED, AND LEGION
+    IS WRONG.** (M-28, 2026-12-28.) Round 10 reported that Legion's own
+    `ReplBarrier` destroys on a handle naming one generation past the last one
+    anybody arrived at. Asked whether the rule should widen to accept that or
+    whether Legion needs a fix, the maintainer ruled: **Legion is wrong and
+    needs a fix.** It is harmless while destruction is a no-op and will matter
+    as soon as slots are recycled, so the rule above stands as written and the
+    call site is a Legion bug, not a Realm one.
   - **Destroying on a handle whose timestamp is non-zero is legal.** (M-09.)
     The timestamp is how the system passes Lamport clocks around; it carries
     no meaning for the caller, and the implementation may not even use it on a
@@ -525,6 +565,25 @@ call that caused it, and the implementation may abort there. The maintainer's
 position: *"Some things are going to explode inside the runtime due to the
 asynchronous nature of Realm, so that is unavoidable."* Do not contort the API
 to report asynchronous errors synchronously.
+
+**C1 DOES NOT WIDEN BECAUSE THE CALLER HAPPENS TO BE THE OWNER.** (M-29,
+2026-12-28.) Three kinds of misuse - driving the count to zero, driving it past
+`UINT32_MAX`, and over-arriving - are locally detectable when the calling
+process is the barrier's owner, and abort today. Asked whether they should
+return a status in that case, the maintainer ruled **no: they keep aborting.**
+The reasoning is that the same program would then fail differently depending
+on which process made the call, which is worse than failing consistently; and
+these are contract violations rather than the recoverable argument errors C1
+exists for. Do not "improve" this.
+
+**UNDEFINED BEHAVIOUR IS UNDEFINED, BUT A DETECTED VIOLATION IS REPORTED IN
+EVERY BUILD.** (M-31, 2026-12-28.) Where the implementation already looks at
+something and can see that the contract has been broken, the report is a
+`log_barrier.fatal()` and an `abort()`, never a bare `assert()`: an assert
+compiles out under `-DNDEBUG` and the same misuse then corrupts state
+silently. This is not a promise to detect misuse - a program that violates the
+contract has no defined behaviour and the implementation is not obliged to
+notice - but a check that exists must not be conditional on the build.
 
 **C3. `advance_barrier()` on `NO_BARRIER` is an ERROR**, exactly like
 destroying `NO_BARRIER`. (M-19, 2026-12-25.) It currently returns a corrupt

@@ -872,10 +872,13 @@ namespace Realm {
     //  after a departure request is CHURN, and doubles K.
     static constexpr gen_t DEPART_CHURN_WINDOW = 64;
 
-    // THE IDLE COUNTER, measured as the WATERMARK DELTA since this node last
-    //  consulted the barrier - not as a count of notifications received, which
-    //  would be wrong the moment the owner coalesced several triggers into one
-    //  message (and coalescing is explicitly supported: see action T).
+    // THE IDLE COUNTER'S FIRST ORIGIN, measured as the WATERMARK DELTA since
+    //  this node last consulted the barrier (the other origin is
+    //  'last_arrive_gen' below; consider_departure_locked takes the LATER of
+    //  the two, because either kind of activity means the node is not idle) - not as a
+    //  count of notifications received, which would be wrong the moment the owner
+    //  coalesced several triggers into one message (and coalescing is explicitly
+    //  supported: see action T).
     //
     // CONSULTING means add_waiter, subscribe, or external_wait /
     //  external_timedwait - and explicitly NOT has_triggered(), which must stay
@@ -883,6 +886,24 @@ namespace Realm {
     //  This field is written ONLY from action C, which already holds 'mutex'
     //  for other reasons.
     gen_t last_consult_wm = 0;
+    // THE OTHER KIND OF ACTIVITY, and the one the idle counter above cannot
+    //  see.  'last_consult_wm' records that the application ASKED this barrier
+    //  something; this records the highest generation this node has ARRIVED
+    //  at.  A rank that arrives every generation and never waits is plainly
+    //  still participating, yet it consults nothing, so the hysteresis above
+    //  judged it permanently idle and departed it the instant B01's
+    //  bookkeeping pull made it a member - after which it accumulated another
+    //  RECLAIM_PULL_THRESHOLD records and pulled again, for ever.  That is
+    //  2(N-1) unicasts at the OWNER every 64 generations on a pattern M-05
+    //  calls an ordinary use of a barrier, which RULINGS.md P1 forbids however
+    //  the spikes are spread (round 10, PF-2).
+    //
+    //  KIND: per-lifetime (cleared with the rest of the hysteresis state on
+    //  free), monotone non-decreasing within a lifetime, written ONLY in
+    //  adjust_arrival for an arrival this node ISSUED (not one it forwarded on
+    //  another node's behalf - that says nothing about this node), read only by
+    //  consider_departure_locked.  0 means "this node has never arrived".
+    gen_t last_arrive_gen = 0;
     // the watermark at which this node last ASKED to leave (0 = never).  It is
     //  the churn window's origin, and it is not evidence the node actually left
     //  - the owner may have declined.
@@ -919,6 +940,16 @@ namespace Realm {
     //  through the ordinary subscribe path; a threshold, not a per-arrival
     //  subscribe, so the cost is one pull per THRESHOLD generations.
     static const size_t RECLAIM_PULL_THRESHOLD = 64;
+    // ... AND THE SAME SPIKE SMOOTHING THE DEPARTURE PATH ALREADY HAS
+    //  (DEPART_STAGGER_J).  Every arrival-only rank mints exactly one record
+    //  per generation, from the same starting generation, so without an offset
+    //  all N-1 of them cross the threshold IN THE SAME GENERATION and the
+    //  owner takes N-1 subscribes - measured at 15/15 on 16 ranks (round 10,
+    //  PF-2).  The threshold is 'RECLAIM_PULL_THRESHOLD + (my_node_id % J)',
+    //  expressed in GENERATIONS so it needs no timer.  This is smoothing only:
+    //  what stops the pull RECURRING is the departure guard in
+    //  consider_departure_locked, and that is the part P1 requires.
+    static constexpr unsigned RECLAIM_STAGGER_J = 32;
 
     // rule 8 - departure intents collected but not yet applied.  Normally
     //  empty.  Applied (or declined - removals are DISCRETIONARY, rule 3) at
@@ -1602,6 +1633,13 @@ namespace Realm {
     //  arrival route that mints a record, tree and bypass alike.
     void maybe_reclaim_pull_locked(PendingSends &sends);
 
+    // The record count at which THIS node pulls a watermark:
+    //  RECLAIM_PULL_THRESHOLD + (my_node_id % RECLAIM_STAGGER_J).  Reads
+    //  nothing but constants and this node's id, so it needs no lock; it is a
+    //  function rather than a constant so that the pull site and the departure
+    //  site cannot disagree about the threshold.
+    static size_t reclaim_pull_threshold(void);
+
     // RULE 8.1 - the timestamp an arrival's gate should carry for 'gen', which
     //  is the handle's own only while this is still the first generation the
     //  handle was used at.  Records that generation on first sight.
@@ -1613,7 +1651,7 @@ namespace Realm {
     void prune_alter_state_locked(gen_t watermark);
     // R2-04 - retire the live plan before a generation whose expected count
     //  drops, so a plan is never left over-predicting a generation it governs.
-    void retire_at_negative_step_locked(PendingSends &sends);
+    void retire_at_count_step_locked(PendingSends &sends);
     // R3-07 - the owner's bypass-slack valve: flush a generation whose
     //  bypassed arrivals have eaten past what the live plan left for them.
     void check_bypass_slack_locked(gen_t gen, Generation &g, PendingSends &sends);

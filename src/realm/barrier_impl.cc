@@ -1339,6 +1339,7 @@ namespace Realm {
     //  initial value: the churn the previous life observed says nothing about
     //  this one.
     last_consult_wm = 0;
+    last_arrive_gen = 0;
     consulted_since_join = false;
     last_depart_wm = 0;
     rejoin_judge_pending = false;
@@ -2266,7 +2267,26 @@ namespace Realm {
       // step 3 - RULE 9.  The plan is now wrong whichever way the count moved
       //  (see retire_plan_locked), so it is retired; the next trigger builds a
       //  replacement out of what the resulting eager reports gather.
-      retire_plan_locked(sends);
+      //
+      // ... BUT IT IS ONLY WRONG FROM 'apply_gen' ON, AND THAT IS WHERE IT IS
+      //  RETIRED (M-30).  'expected(g)' is unchanged for every generation
+      //  below the one this alteration names, so the live plan still describes
+      //  them exactly; retiring here charged a raise naming generation 1000 a
+      //  rebuild at generation 5 AND another at 1000, and the generations in
+      //  between - whose arrival pattern never changed - paid eager reports
+      //  through the first of them for nothing.  The ruling is that the
+      //  carve-out covers the generation the call NAMES and not the one that
+      //  happened to be open when it was made, so the repeated-arrival fast
+      //  path runs right up to it.
+      //
+      //  The deferred half is the test in retire_at_count_step_locked, which
+      //  runs on the trigger path with the watermark one short of 'apply_gen'
+      //  and is derived from 'alter_steps' rather than remembered in a flag -
+      //  so a plan BUILT between here and there is retired too, and nothing
+      //  has to survive a rebuild, a decline or a reset to make it happen.
+      if(apply_gen <= (watermark + 1)) {
+        retire_plan_locked(sends);
+      }
 
       if(cur.delta < 0) {
         // RULE 9 - a NEGATIVE alteration also behaves as an ARRIVAL: it reduces
@@ -2318,10 +2338,10 @@ namespace Realm {
   //  retained is one entry per alteration ever issued on this barrier, which
   //  tla/STATE_AND_LOCKING.md section 7.3 already calls the residual of this
   //  design; shrinking it to one entry per altering node is deferred.
-  // R2-04 - retire the live plan when the NEXT generation is where a negative
+  // R2-04 / M-30 - retire the live plan when the NEXT generation is where an
   //  alteration takes effect.  Called on the trigger path, after the watermark
   //  has moved, so 'generation.load() + 1' is the generation about to open.
-  void BarrierImpl::retire_at_negative_step_locked(PendingSends &sends)
+  void BarrierImpl::retire_at_count_step_locked(PendingSends &sends)
   {
     REALM_BARRIER_ASSERT_LOCKED();
     if(!cur_plan.inplan && cur_plan.kids.empty()) {
@@ -2329,6 +2349,24 @@ namespace Realm {
     }
     if(plan_retired_locked()) {
       return; // N-3: nothing to retire, so do not move the counter either
+    }
+    // M-30 - THE GENERATION A DEFERRED ALTERATION NAMES HAS COME UP.  Rule 9's
+    //  retirement in apply_alter_locked fires only for an alteration naming the
+    //  generation about to open; one naming a LATER generation is retired
+    //  here, when that generation becomes the one about to open.  Derived from
+    //  'alter_steps' and not from a flag: prune_alter_state_locked has already
+    //  folded every entry at or below the new watermark into 'alter_floor', so
+    //  an entry still present at 'generation + 1' is exactly an alteration
+    //  whose effect starts now.  A POSITIVE one reaches only this test - it
+    //  raises expected(), so the quota comparison below never trips on it -
+    //  and it needs the retirement as much as a negative one does: the ranks
+    //  the raise obliges may not be in the live plan at all.
+    if(alter_steps.count(generation.load() + 1) != 0) {
+      counters.plan_rebuilds_declined++; // same signal: the plan stopped fitting
+      log_barrier.info() << "retiring barrier plan at an alteration step: " << me
+                         << " gen=" << (generation.load() + 1);
+      retire_plan_locked(sends);
+      return;
     }
     // R3-08: test the plan against the COUNT, not against a breakpoint entry.
     //  prune_alter_state_locked runs first and folds every entry at or below
@@ -2430,6 +2468,12 @@ namespace Realm {
   // in publish_watermark_locked, reached only by a notification, which reaches
   // only subscribers - so an arrival-only rank never frees anything.  Pull a
   // watermark through the ordinary subscribe path instead.
+  /*static*/ size_t BarrierImpl::reclaim_pull_threshold(void)
+  {
+    return RECLAIM_PULL_THRESHOLD +
+           static_cast<size_t>(Network::my_node_id % RECLAIM_STAGGER_J);
+  }
+
   void BarrierImpl::maybe_reclaim_pull_locked(PendingSends &sends)
   {
     REALM_BARRIER_ASSERT_LOCKED();
@@ -2463,10 +2507,10 @@ namespace Realm {
     const bool floor_may_have_expired =
         !ts_floor.empty() && !generations.empty() &&
         (generations.rbegin()->first > ts_floor.begin()->first);
-    if(((generations.size() >= RECLAIM_PULL_THRESHOLD) || floor_may_have_expired) &&
+    if(((generations.size() >= reclaim_pull_threshold()) || floor_may_have_expired) &&
        (member == MEMBER_NO) && !pull_outstanding) {
       counters.reclaim_pulls++;
-      if(floor_may_have_expired && (generations.size() < RECLAIM_PULL_THRESHOLD)) {
+      if(floor_may_have_expired && (generations.size() < reclaim_pull_threshold())) {
         // attributable: this pull happened ONLY because of the stale floor
         counters.floor_pulls++;
       }
@@ -3358,7 +3402,7 @@ namespace Realm {
     //  the plan when the alteration is ISSUED, not when its generation
     //  arrives, so the rebuild that follows was checked against a count the
     //  decrease had not reached yet and stayed installed when it did.  The
-    //  plan's LIFETIME is bounded instead - retire_at_negative_step_locked()
+    //  plan's LIFETIME is bounded instead - retire_at_count_step_locked()
     //  on the trigger path retires it before the generation the decrease
     //  takes effect at - so this test only has to fit the count at
     //  'plan_from'.  Testing the minimum over every future breakpoint would
@@ -4241,13 +4285,54 @@ namespace Realm {
     if(has_waiters_locked()) {
       return;
     }
-    if(generations.size() >= RECLAIM_PULL_THRESHOLD) {
+    if(generations.size() >= reclaim_pull_threshold()) {
       // B01 - a node holding a backlog of generation records is NOT idle: leaving
       // would freeze its watermark and the backlog with it.
       return;
     }
 
     const gen_t wm = generation.load();
+
+    // A NODE THAT IS STILL ARRIVING IS NOT IDLE, HOWEVER LITTLE IT ASKS.
+    //  'last_consult_wm' below measures silence from the APPLICATION's side -
+    //  how long since anything waited on this barrier here - and for a rank
+    //  that arrives every generation and never waits it reads "for ever".  So
+    //  B01's bookkeeping pull made such a rank a member and this test threw the
+    //  membership away in the same critical section, the records piled up
+    //  again, and it pulled again: 2(N-1) unicasts at the OWNER every
+    //  RECLAIM_PULL_THRESHOLD generations, for the life of the barrier, with
+    //  all N-1 ranks in the same generation (round 10, PF-2; 60 subscribes and
+    //  60 departs over 300 generations at 16 ranks).  A stagger spreads that
+    //  spike but leaves the AMORTISED owner load at 2(N-1)/64 per generation,
+    //  which is the Omega(N) per-generation message load RULINGS.md P1 forbids
+    //  outright - M-05 names arrival-only ranks as an ordinary use of a
+    //  barrier, and M-21 does not except housekeeping that nobody waits on.
+    //
+    //  So the idle counter's origin is the LATER of the two kinds of activity,
+    //  and the owner's notification - a multicast, O(1) sends at the owner for
+    //  any N - carries the watermark that prunes the node's records.  The pull
+    //  then happens ONCE per barrier instead of once per 64 generations, and no
+    //  process handles a number of messages that grows with N.
+    //
+    //  IT STILL DEPARTS when it stops arriving: the origin is frozen at its
+    //  last arrival, the watermark climbs past it, and once it is K + stagger
+    //  generations clear the test below fires exactly as it always did.  No
+    //  timer, and nothing to poll.
+    //
+    //  SATURATING, because the origin can be ABOVE the watermark: these are
+    //  unsigned generation numbers and a node is normally arriving at
+    //  'watermark + 1' or beyond, so the plain difference would wrap to an
+    //  enormous number and depart the most active node on the machine.  The
+    //  first version of this test read 'last_arrive_gen > wm' and avoided the
+    //  wrap by refusing to depart only while the node was STRICTLY AHEAD - and
+    //  a driver that paces one generation at a time leaves it exactly LEVEL
+    //  with the watermark at the moment the reply lands, so the test was false
+    //  and the probe failed identically on both arms.  (Both arms agreeing is
+    //  the harness, not the code: it has been true every time here.)
+    const gen_t active_wm =
+        (last_arrive_gen > last_consult_wm) ? last_arrive_gen : last_consult_wm;
+    const gen_t idle_for = (wm > active_wm) ? (wm - active_wm) : 0;
+
     // THE STAGGER, and it is expressed in GENERATIONS rather than in time, so
     //  the protocol stays feed-forward and needs no timer.  Phase changes
     //  retire many nodes at once, so this is load bearing rather than
@@ -4257,7 +4342,7 @@ namespace Realm {
     //  unsubscribe burst is not a new complexity class.
     const gen_t threshold =
         depart_K + static_cast<gen_t>(Network::my_node_id % DEPART_STAGGER_J);
-    if((wm - last_consult_wm) < threshold) {
+    if(idle_for < threshold) {
       return;
     }
 
@@ -4843,7 +4928,12 @@ namespace Realm {
     //  while the watermark is one short of the generation the decrease takes
     //  effect at: that generation then runs eager (safe by construction) and
     //  the rebuild at its trigger is measured against the lowered count.
-    retire_at_negative_step_locked(sends);
+    //
+    // M-30 widened it: the same test now also retires the plan when ANY
+    //  alteration step - positive or negative - starts at the generation about
+    //  to open, which is what lets rule 9's own retirement stay behind for an
+    //  alteration naming a far-future generation.
+    retire_at_count_step_locked(sends);
 
     // RULE 5 - the plan switch, in the SAME critical section as the trigger
     //  that motivated it (section 12: "count comparison and the plan switch
@@ -5134,6 +5224,20 @@ namespace Realm {
                                                         : sender_local_ts;
       }
       const bool bypass = ((gate.ts != 0) || (gate.local_ts != 0));
+
+      // RULE 8, THE OTHER HALF OF THE IDLE TEST.  An arrival this node ISSUED
+      //  is evidence that it is still participating, and it is the only such
+      //  evidence a rank that never waits ever produces (see 'last_arrive_gen'
+      //  and consider_departure_locked).  'sender' and not my_node_id: an
+      //  arrival forwarded here on ANOTHER node's behalf - the deferred
+      //  relocation of R5-10(c) - says that THAT node is still participating,
+      //  not this one, and crediting it here would hold a genuinely idle node
+      //  in the subscriber set.  Monotone: a deferred arrival can reach this
+      //  out of generation order, and the highest is the one that says how far
+      //  ahead this node has got.
+      if((sender == Network::my_node_id) && (barrier_gen > last_arrive_gen)) {
+        last_arrive_gen = barrier_gen;
+      }
 
       // barriers are owned by their creator node for their whole life, but a
       //  non-owner still has to hand the arrival on
