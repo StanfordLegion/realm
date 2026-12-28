@@ -997,7 +997,12 @@ realm_status_t REALM_EXPORT realm_barrier_advance(realm_runtime_t runtime,
  * @brief Gets the previous phase (generation) of a barrier handle.
  *
  * As with realm_barrier_advance, the returned handle's \c timestamp is cleared to 0.
- * Generation 0 is returned unchanged.
+ *
+ * There is no phase before the first one, so the previous phase of generation 1
+ * is \c REALM_NO_BARRIER - a handle that reads as already triggered and remains
+ * usable as a precondition - and NOT a handle naming generation 0.  A handle
+ * that names generation 0 is not a phase at all and is rejected with
+ * \c REALM_BARRIER_ERROR_INVALID_BARRIER, here and in every other barrier call.
  *
  * @param runtime The runtime instance to use.
  * @param barrier The barrier handle.
@@ -1061,9 +1066,30 @@ realm_barrier_alter_arrival_count(realm_runtime_t runtime, realm_barrier_t barri
 /**
  * @brief Arrives at a barrier, satisfying \p count arrivals for its generation.
  *
- * A \p count of 0 does nothing (logs a warning and ignores \p wait_on and
- * \p reduce_value). A \p count greater than \c INT_MAX is only permitted when
- * \p reduce_value_size == 0.
+ * A \p count of 0 does nothing, silently, and ignores \p wait_on and
+ * \p reduce_value.  It is a correct call on any handle, including
+ * \c REALM_NO_BARRIER and a handle whose generation has already triggered: the
+ * model is \c free(NULL), which does not warn either.  (No warning is logged;
+ * an earlier version of this call logged one.)  The same holds for
+ * realm_barrier_alter_arrival_count with \p delta == 0.
+ *
+ * ON A REDUCTION BARRIER EVERY ARRIVAL CARRIES A VALUE, so \p reduce_value must
+ * be non-NULL and \p reduce_value_size must match the operator's right-hand
+ * size.  A count-only arrival on a reduction barrier is a contract violation.
+ * Conversely a non-NULL \p reduce_value on a plain barrier is rejected.  A
+ * negative alteration is the one exception: it acts as an arrival and carries
+ * no value.
+ *
+ * A \p count greater than \c INT_MAX is only permitted when
+ * \p reduce_value_size == 0.  The expected arrival count of any generation must
+ * also stay at or below \c UINT32_MAX under every ordering of alterations.
+ *
+ * WHAT IS REPORTED AND WHAT IS NOT.  This binding returns a status for misuse
+ * it can detect locally and synchronously - a bad handle, a bad size, a value
+ * on a plain barrier.  Misuse that is only discovered later and elsewhere, such
+ * as a remote over-arrival or a remote size mismatch, cannot be reported by the
+ * call that caused it and terminates the process where it is found.  That is a
+ * property of an asynchronous runtime, not an inconsistency in this API.
  *
  * @param runtime The runtime instance to use.
  * @param barrier The barrier handle to arrive on.

@@ -2478,9 +2478,17 @@ namespace Realm {
       //  unless its alteration had already landed.  An arrival above the
       //  watermark therefore has nothing left to wait for.
       //
-      //  Modelled as 'myTsGen' in BarrierArrive.tla, with the invariant
-      //  ReadmittedAfterRaise: MCReadmitAlter is clean with the expiry and
-      //  violates it without (8,051,243 distinct states against rc=12).
+      //  Modelled as 'myTsGen' in BarrierArrive.tla.  THE PROOF IS THE PAIR OF
+      //  SCENARIO ROWS, NOT THE CATCH.  'ReadmittedAfterRaise' is written in
+      //  terms of 'Bypassing', which is DEFINED by TsGated, so the battery row
+      //  that deletes the expiry from TsGated rewrites the property as well as
+      //  the transition relation and its violation says nothing about where the
+      //  expiry is used - a tautology round 10 found after round 8 cited it as
+      //  a proof.  What carries the claim now is ReadmitReach.cfg, checked
+      //  twice: 'Node2NeverFullTree' is stated purely in terms of 'localTotal',
+      //  must be VIOLATED on the shipped spec (node 2 really does get two tree
+      //  arrivals at generation 2, which needs both the raise and the expiry)
+      //  and must HOLD once the expiry is deleted.
       std::map<gen_t, Barrier::timestamp_t>::iterator it =
           ts_floor.upper_bound(watermark);
       ts_floor.erase(ts_floor.begin(), it);

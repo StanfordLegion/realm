@@ -281,20 +281,42 @@ plan and switch between them **without an invalidate-and-reinstall round
 trip** — plan caching keyed by epoch at the nodes — not merely more frequent
 gatherings. Until then `cycleN` records the curve and guards it.
 
-**A SECOND, SEPARATE P4/P5 DEFECT, found in round 9 and still open.** The
-backoff above never decays on quiet generations: it doubles when a gathering
-reproduces a known plan, and only a gathering that finds a NEW plan clears it.
-After a permanent change, that gathering is precisely the one the backoff
-delays. So a handful of one-off deviations, however long ago, leave the
-counter armed and inflate the NEXT genuine permanent change from N <= 4 to
-N = 33 or 34. Two reviewers measured this independently; 200 and even 1000
-quiet generations in between do not help.
+**A SECOND, SEPARATE P4/P5 DEFECT, found in round 9 and FIXED in rounds 9 and
+10, with one part still open.** The backoff above never decayed on quiet
+generations: it doubled when a gathering reproduced a known plan, and only a
+gathering that found a NEW plan cleared it. After a permanent change, that
+gathering is precisely the one the backoff delays. So a handful of one-off
+deviations, however long ago, left the counter armed and inflated the NEXT
+genuine permanent change from N <= 4 to N = 33 or 34. Two reviewers measured
+that independently; 200 and even 1000 quiet generations in between did not
+help.
 
 **This directly violates P5's closing sentence — "the history is not allowed
-to make N larger."** It is a defect, not a carve-out, and the fix is to let a
-long enough run of conforming generations forget the backoff. Note the fix
-must be the QUIET-GENERATION one: gating the advance on a current-slot match
-was tried and makes the cycle curve worse, as recorded above.
+to make N larger."** It was a defect, not a carve-out. Note the fix had to be
+the QUIET-GENERATION one: gating the advance on a current-slot match was tried
+and makes the cycle curve worse, as recorded above.
+
+  - **Round 9** made a run of `GATHER_BACKOFF_FORGET` consecutive quiet
+    generations clear the backoff.
+  - **Round 10** made that forgetting clear `prev_plan_hash` and
+    `repeat_plan_hash` as well. Forgetting the backoff while keeping the hash
+    slots that armed it left the state self-contradictory: the second slot
+    exists to make an ALTERNATION recognisable, so a return to an earlier plan
+    after a long quiet run was still charged a confirming gathering
+    (A -> B(100 quiet) -> A settled in 5 generations against 3 for A -> B(100)
+    -> C), and a stale repeat watch let a two-generation hiccup install a plan
+    on sight. `planreturn -variant 1` is the probe, and its oracle is P5's own
+    sentence: a return must not take longer than a move to a brand-new
+    pattern.
+  - **STILL OPEN: the threshold is a knife edge.** The quiet-generation
+    counter resets on any flush, so 31 quiet generations forget nothing and 32
+    forget everything (measured: N = 35 against N = 3), and a pattern with a
+    one-generation checkpoint every 20 generations never forgets at all
+    (N = 14). Replacing the threshold with a decay is the obvious shape and
+    has NOT been done, because the measurement above says admitting more
+    gatherings can cost more than it saves - an install is an
+    invalidate-and-reinstall broadcast, not a free switch. Whoever closes this
+    must measure the cycle curve at every R before and after, not argue it.
 
 **P5. NO EVENT MAY PERMANENTLY REMOVE A PROCESS FROM THE FAST PATH.**
 (Q8-06.) In particular, none of the following may do so once the pattern has
@@ -424,8 +446,8 @@ handle is wrong: nobody arrives there.
   - **It may be called before the named generation has triggered.** (M-06.)
     There is no requirement to wait. The system reclaims the `BarrierImpl`
     once that generation has triggered, which is the implementation's problem
-    and not the caller's. `realm_c.h` still carries the deleted deadline text
-    and is wrong — see L3.
+    and not the caller's. (`realm_c.h` carried the deleted deadline text until
+    round 9 and no longer does — see L3.)
   - **A barrier must complete at least one generation before destruction.**
     (M-08.) There is no legal way to destroy a barrier that was created and
     never used: *"Why did it allocate the barrier otherwise?"* A client with
@@ -498,8 +520,8 @@ program. The dead-handle check belongs BELOW the zero test, not above it.
 `warning()`. Remove it: Z1 makes this a correct program, and an allocator does
 not warn you for `free(nullptr)`. The C API must behave exactly as the C++ API
 does here, including returning success rather than an error for
-`arrive(..., REALM_NO_BARRIER, 0)` and the same for `alter_arrival_count`;
-`c_barrier.cc` currently asserts the opposite and is wrong.
+`arrive(..., REALM_NO_BARRIER, 0)` and the same for `alter_arrival_count`.
+(`c_barrier.cc` asserted the opposite until round 9; it now asserts this.)
 
 ## 5. Alterations
 
@@ -586,8 +608,17 @@ contract has no defined behaviour and the implementation is not obliged to
 notice - but a check that exists must not be conditional on the build.
 
 **C3. `advance_barrier()` on `NO_BARRIER` is an ERROR**, exactly like
-destroying `NO_BARRIER`. (M-19, 2026-12-25.) It currently returns a corrupt
-handle with `id = 0x1` that fails `is_barrier()` and crashes downstream.
+destroying `NO_BARRIER`. (M-19, 2026-12-25.) It used to return a corrupt
+handle with `id = 0x1` that fails `is_barrier()` and crashes downstream; it
+returns `REALM_BARRIER_ERROR_INVALID_BARRIER` as of round 10.
+
+**A HANDLE NAMING GENERATION 0 IS NOT A PHASE EITHER**, and is rejected by
+every barrier call for the same reason. Generations are 1-based, so the phase
+before the first one is `NO_BARRIER` rather than a handle naming generation 0;
+such a handle can only be built by hand. `arrive`, `alter_arrival_count` and
+`get_result` have rejected it since round 9, and round 10 added `destroy`,
+`advance` and `get_previous_phase` - `advance` had been SYNTHESISING
+generation 1 from it and reporting success.
 
 **C4. The PRealm binding must match.** (M-18, 2026-12-25.)
 `PRealm::Barrier::arrive(0)` must skip profiling — Z1 says it does nothing, so

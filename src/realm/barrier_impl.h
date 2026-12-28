@@ -631,8 +631,17 @@ namespace Realm {
       //  node came near the limit could still be aborted.  Modelled as
       //  'relocTotal' in BarrierArrive.tla, with the invariant
       //  NodeCeilingSound: the counter may only trip on a node that actually
-      //  issued that many.  MCReloc violates it before this split and is
-      //  clean after.
+      //  issued that many.
+      //
+      //  NOT CURRENTLY CHECKED BY ANY SCENARIO, and that is worth stating
+      //  rather than leaving to be discovered.  MCReloc, the scenario that
+      //  used to violate it before this split, was retired with R5-10(c)'s
+      //  forward in round 8, and every configuration now carries
+      //  'ASSUME NoRelocation' - so 'relocTotal' is identically zero in the
+      //  model and NodeCeilingSound cannot be reached.  The implementation
+      //  still forwards (the deferred relocation and the legacy path), so what
+      //  guards this split is the pool-ceiling test below plus 'relocall' and
+      //  'relocswitch' at runtime, and the modelling gap is open.
       int64_t reloc_total = 0;
       int64_t reported_up = 0; // reportedUp[n][g] - what we last told our parent
       int64_t child_sum = 0;   // running sum of child_acc[*].total

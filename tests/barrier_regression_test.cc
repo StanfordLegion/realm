@@ -1404,7 +1404,15 @@ static void run_selfchain(void)
   auto issue = [&](int from, int to, bool waitdone) {
     std::vector<Event> evs;
     for(int r = 0; r < N; r++) {
-      ScArgs a{b, from, to, count_of(r), ((variant == 2) && (r == A)) ? 1 : 0};
+      // USE_TS FOR EVERY ARRIVAL THE RAISE OBLIGES.  A +1 raise obliges k+1 = 2
+      //  arrivals on the handle the raise returned or one descended from it
+      //  (RULINGS.md A2), and variant 3 made one of rank 1's two arrivals on a
+      //  PLAIN handle - the E9-02 split that 'arronly' and 'ovdec' were fixed
+      //  or retired for, missed here (round 10, E10-01).  The arrival COUNT is
+      //  unchanged; only where it is made changes.
+      const int use_ts =
+          (((variant == 2) && (r == A)) || ((variant == 3) && (r == 1))) ? 1 : 0;
+      ScArgs a{b, from, to, count_of(r), use_ts};
       evs.push_back(cpu(r).spawn(SC_ISSUE, &a, sizeof(a)));
       if(variant == 3 && r == 1) {
         ScArgs a2{b, from, to, 1, 1};
@@ -3250,6 +3258,7 @@ static void run_valveleaf(void)
 struct HistResult {
   int n;                     // generations from the change until it settles
   unsigned long long forgot; // times a quiet run cleared a non-zero backoff
+  unsigned long long across; // flush episodes anywhere across the change
 };
 
 static HistResult hist_run(int N, int hiccups, const char *tag)
@@ -3311,9 +3320,26 @@ static HistResult hist_run(int N, int hiccups, const char *tag)
   Event::merge_events(prev).wait();
   flush_at[G] = snap(b).flush;
 
+  // THE DETECTOR IS TWO GENERATIONS WIDE, AND IT HAS TO BE.  'flush_at[k]' is
+  //  sampled once generation k+1 has triggered, so it CERTAINLY includes every
+  //  flush for generations at or below k and MAY already include generation
+  //  k+1's.  The one-generation test 'flush_at[k] > flush_at[k-1]' therefore
+  //  misses a flush whenever the earlier sample ran ahead and swallowed it -
+  //  and that is not a corner case: a change that costs exactly ONE flush, at
+  //  the change generation itself, reported N = 0 every time.  Measured, after
+  //  'hist' had already been repaired once for a different reason and STILL
+  //  compared two zeroes (round 10).
+  //
+  //  'flush_at[k] > flush_at[k-2]' is sound in the direction that matters:
+  //  flush_at[k] is at least the flushes up to k and flush_at[k-2] is at most
+  //  the flushes up to k-1, so a flush at generation k always shows.  It can
+  //  also fire for a flush at k-1, which makes N an OVER-estimate by at most
+  //  one - the safe direction for an oracle whose job is to notice a
+  //  regression, and the reason every comparison below carries one generation
+  //  of slack.
   int last_flush = 0;
   for(int g = change; g <= G; g++) {
-    if(flush_at[g] > flush_at[g - 1]) {
+    if(flush_at[g] > flush_at[g - 2]) {
       last_flush = g;
     }
   }
@@ -3321,8 +3347,13 @@ static HistResult hist_run(int N, int hiccups, const char *tag)
   HistResult r;
   r.n = (last_flush == 0) ? 0 : (last_flush - change + 1);
   r.forgot = end.forgot;
-  printf("hist: %s hiccups=%d change_at=%d last_flush_at=%d N=%d forgotten=%llu\n", tag,
-         hiccups, change, last_flush, r.n, r.forgot);
+  // ... and the same vacuity guard run_recovery carries: if the permanent
+  //  change produced no flush episode ANYWHERE, the owner never saw it and N
+  //  is not a measurement of anything.
+  r.across = flush_at[G] - flush_at[change - 2];
+  printf("hist: %s hiccups=%d change_at=%d last_flush_at=%d N=%d forgotten=%llu"
+         " flush_across=%llu\n",
+         tag, hiccups, change, last_flush, r.n, r.forgot, r.across);
   fflush(stdout);
   return r;
 }
@@ -3335,6 +3366,24 @@ static void run_hist(void)
 
   const HistResult clean = hist_run(N, 0, "no-history");
   const HistResult dirty = hist_run(N, k, "with-history");
+
+  // FIRST: DID EITHER RUN SEE THE CHANGE AT ALL?  A comparison of two zeroes
+  //  passes whatever the code does, and this probe spent a whole round being
+  //  exactly that - first because the pair of ranks it moved an arrival
+  //  between were siblings under one relay, so their moves cancelled before
+  //  the owner saw them, and then, after that was fixed, because the
+  //  per-generation flush detector could not see a flush at the change
+  //  generation itself.  Both were found by measuring, not by reading.
+  if((clean.across == 0) || (dirty.across == 0)) {
+    printf("hist: INCOMPLETE - the permanent change produced no flush episode"
+           " anywhere (no-history=%llu with-history=%llu), so the owner never"
+           " saw it and neither N is a measurement.  Check that the pair of"
+           " ranks the change moves an arrival between are in DIFFERENT"
+           " subtrees\n",
+           clean.across, dirty.across);
+    fflush(stdout);
+    exit(7);
+  }
 
   // P5, stated as written: the history may not make N larger.  The allowance
   //  is deliberately generous - a couple of generations of scheduling noise is
@@ -3617,9 +3666,26 @@ static void run_recovery(void)
   flush_at[G] = snap(b).flush;
 
   // the last generation at or after the switch that still flushed
+  // THE DETECTOR IS TWO GENERATIONS WIDE, AND IT HAS TO BE.  'flush_at[k]' is
+  //  sampled once generation k+1 has triggered, so it CERTAINLY includes every
+  //  flush for generations at or below k and MAY already include generation
+  //  k+1's.  The one-generation test 'flush_at[k] > flush_at[k-1]' therefore
+  //  misses a flush whenever the earlier sample ran ahead and swallowed it -
+  //  and that is not a corner case: a change that costs exactly ONE flush, at
+  //  the change generation itself, reported N = 0 every time.  Measured, after
+  //  'hist' had already been repaired once for a different reason and STILL
+  //  compared two zeroes (round 10).
+  //
+  //  'flush_at[k] > flush_at[k-2]' is sound in the direction that matters:
+  //  flush_at[k] is at least the flushes up to k and flush_at[k-2] is at most
+  //  the flushes up to k-1, so a flush at generation k always shows.  It can
+  //  also fire for a flush at k-1, which makes N an OVER-estimate by at most
+  //  one - the safe direction for an oracle whose job is to notice a
+  //  regression, and the reason every comparison below carries one generation
+  //  of slack.
   int last_flush = 0;
   for(int g = settle; g <= G; g++) {
-    if(flush_at[g] > flush_at[g - 1]) {
+    if(flush_at[g] > flush_at[g - 2]) {
       last_flush = g;
     }
   }
@@ -4805,9 +4871,26 @@ static RetResult ret_run(int N, bool back_to_a, const char *tag)
   }
   flush_at[G] = snap(b).flush;
 
+  // THE DETECTOR IS TWO GENERATIONS WIDE, AND IT HAS TO BE.  'flush_at[k]' is
+  //  sampled once generation k+1 has triggered, so it CERTAINLY includes every
+  //  flush for generations at or below k and MAY already include generation
+  //  k+1's.  The one-generation test 'flush_at[k] > flush_at[k-1]' therefore
+  //  misses a flush whenever the earlier sample ran ahead and swallowed it -
+  //  and that is not a corner case: a change that costs exactly ONE flush, at
+  //  the change generation itself, reported N = 0 every time.  Measured, after
+  //  'hist' had already been repaired once for a different reason and STILL
+  //  compared two zeroes (round 10).
+  //
+  //  'flush_at[k] > flush_at[k-2]' is sound in the direction that matters:
+  //  flush_at[k] is at least the flushes up to k and flush_at[k-2] is at most
+  //  the flushes up to k-1, so a flush at generation k always shows.  It can
+  //  also fire for a flush at k-1, which makes N an OVER-estimate by at most
+  //  one - the safe direction for an oracle whose job is to notice a
+  //  regression, and the reason every comparison below carries one generation
+  //  of slack.
   int last_flush = 0;
   for(int g = change; g <= G; g++) {
-    if(flush_at[g] > flush_at[g - 1]) {
+    if(flush_at[g] > flush_at[g - 2]) {
       last_flush = g;
     }
   }

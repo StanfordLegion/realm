@@ -347,14 +347,18 @@ single integer, which erases the timestamps.** Three rules follow.
    on anything derived from it, bypasses too — and it has altered nothing, so it
    has no arrival floor and rule 3 does not fire for it. **The owner is the only
    node that can see this, and the bypassed arrival is the evidence.** It
-   records the sender as a non-member **only if the sender has altered** (so no
-   future plan gives an alterer a quota, since its floor is permanent), and
-   RETIRES THE CURRENT PLAN (so the parent waiting on it right now is released).
+   RETIRES THE CURRENT PLAN, so the parent waiting on it right now is released.
 
-   A HANDLE-ONLY bypasser is NOT made a non-member: its gate lasts one
-   generation (rule 8.1), so it is re-admitted by the next rebuild, and
-   excluding it for good cost one direct message per generation for the life of
-   the barrier.
+   **THERE IS NO NON-MEMBER SET ANY MORE** (round 9, RULINGS.md P5). The owner
+   used to record a sender that had altered as a non-member, so that no future
+   plan would give an alterer a quota it could not meet - the premise being that
+   an alterer's floor is permanent. P5 reversed that premise: an arrival floor
+   EXPIRES once the watermark passes the generation it gates, after which the
+   node's arrivals go through the tree again and grow its `localTotal`, so it is
+   entitled to a quota. A node excluded for good cost one direct message per
+   generation for the life of the barrier, which is exactly what P5 forbids.
+   The set is deleted; nothing replaced it, because the valve below is what
+   carries the safety argument and always did.
 
    Neither the retirement nor anything the bypassing node sends is what carries
    the guarantee. **The owner does, with a slack valve.** A plan learned while
@@ -372,25 +376,28 @@ single integer, which erases the timestamps.** Three rules follow.
    removing the node-side flush changes nothing; with neither, the handoff
    probes hang. The node-side flush has been removed.
 
-   The retirement is kept for CONVERGENCE only — it rebuilds a plan that still
-   hands quota to a node that has permanently left the tree — and remains
-   bounded at one per node.
+   The retirement is kept for CONVERGENCE only — it rebuilds a plan whose
+   quotas no longer describe where the arrivals are going — and remains bounded
+   at one per node. ("A node that has permanently left the tree" is how this
+   read before P5; nothing leaves permanently now.)
 
 The safety argument for why the owner cannot trigger on a stale count lives in
-the **API contract, not the protocol**: `event.h:290-292` requires the caller to
-still hold an unissued arrival from the pre-alteration count, and that reserved
+the **API contract, not the protocol**: `event.h` requires the caller to still
+hold an unissued arrival from the pre-alteration count, and that reserved
 arrival is what holds the generation open until the alteration lands. The model
-encodes it as the guard at `:411`, and removing it is caught by `TriggerCorrect`.
+encodes it as a guard on `Trigger`, and removing it is caught by
+`TriggerCorrect`.
 
-> **The current implementation does not match this contract and must be fixed.**
-> `event.h:271` says the delta is persistent across all future generations, and
-> that is what Legion expects. The code applies it to a single generation: the
-> delta lands in `Generation::unguarded_delta` (`barrier_impl.h:192`), the
-> trigger test is `base_arrival_count + unguarded_delta == 0`
-> (`barrier_impl.cc:847`), and `base_arrival_count` is never modified by an
-> alteration. Each generation gets a fresh `Generation`, so nothing carries
-> forward. There is no test anywhere in the repo that calls the API, which is why
-> this went unnoticed.
+> **HISTORICAL, and fixed.** This paragraph used to read "the current
+> implementation does not match this contract and must be fixed": the delta
+> landed in a per-generation `Generation::unguarded_delta` and
+> `base_arrival_count` was never modified, so a persistent alteration applied
+> to exactly one generation and nothing carried forward. It is now a step
+> function - `alter_steps` keyed by generation, folded into `alter_floor` as
+> the watermark passes, read by `expected_locked()` - which is RULINGS.md A1.
+> The note is kept because of its last sentence, which was the real finding:
+> *there was no test anywhere in the repo that called the API, which is why
+> this went unnoticed.*
 
 ### Rule 9 — A negative alteration is an arrival that also invalidates the plan
 
