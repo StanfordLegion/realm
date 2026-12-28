@@ -349,6 +349,11 @@ struct GatherSnap {
   // M-30: plans retired because an alteration's step reached the watermark or
   //  the generation about to open.  Attributable, unlike 'declined'.
   unsigned long long step_retirements;
+  // ... and whether there is a live plan to retire AT ALL.  A probe that
+  //  expects a retirement has to be able to tell "it did not happen" from "the
+  //  plan was already retired by something else", which is not a failure and
+  //  not a result either.
+  bool plan_live;
   unsigned backoff;
 };
 
@@ -376,6 +381,7 @@ static GatherSnap gsnap(Barrier b)
   g.floor_pulls = c.floor_pulls;
   g.declared_for = impl->gather_declared_for;
   g.step_retirements = c.step_retirements;
+  g.plan_live = (impl->my_epoch != 0) && (impl->inval_epoch < impl->my_epoch);
   g.backoff = impl->gather_backoff;
   return g;
 }
@@ -3900,16 +3906,22 @@ static void run_farfut_coalesce(void)
 
   const GatherSnap pre = gsnap(b);
 
-  // rank 1 raises generation G_alt by one and makes BOTH of the arrivals the
+  // THE OWNER RAISES, and that is load-bearing rather than incidental.  A
+  //  REMOTE node's gated arrival reaches the owner as a ts-arrival, and the
+  //  owner retires the live plan on the first one it ever sees from that node
+  //  (rule 8.1, 'ts_seen_bypassing') - which would leave nothing for the test
+  //  under study to retire, and the probe would fail on a correct build for a
+  //  reason that has nothing to do with it.  The owner applies its own
+  //  alteration inline and sends itself no message, so the plan stays live.
+  //
+  //  It raises generation G_alt by one and makes BOTH of the arrivals the
   //  raise obliges (k+1 = 2) on the handle it returned - RULINGS.md A2.  It
   //  still owes its base arrival there, so the raise is legal (A5).
-  arrive_on(1, at_gen(b, G_alt), 2, /*use_ts=*/1, /*alter=*/1);
+  arrive_on(0, at_gen(b, G_alt), 2, /*use_ts=*/1, /*alter=*/1);
   // every other rank arrives at G_alt too, so that generation is COMPLETE
   //  while the watermark is still at W and cannot trigger yet.
-  for(int r = 0; r < N; r++) {
-    if(r != 1) {
-      arrive_on(r, at_gen(b, G_alt), 1);
-    }
+  for(int r = 1; r < N; r++) {
+    arrive_on(r, at_gen(b, G_alt), 1);
   }
 
   // fill the span above the watermark, HIGHEST FIRST, so nothing can trigger
@@ -3920,7 +3932,10 @@ static void run_farfut_coalesce(void)
     }
   }
   // ... and now generation W+1, whose completion drains the whole span in one
-  //  critical section
+  //  critical section.  Sampled FIRST: if the plan is already retired at this
+  //  point there is nothing for the test under study to retire, and a zero
+  //  below would mean nothing.
+  const GatherSnap before_drain = gsnap(b);
   for(int r = 0; r < N; r++) {
     arrive_on(r, at_gen(b, W + 1), 1);
   }
@@ -3936,6 +3951,15 @@ static void run_farfut_coalesce(void)
          W + 1, G_alt, G_alt, end.step_retirements - pre.step_retirements,
          end.declined - pre.declined, end.rebuilds - pre.rebuilds);
   fflush(stdout);
+  if(!before_drain.plan_live) {
+    printf("farfut: INCOMPLETE - the plan was already retired before the drain"
+           " (epoch state), so there was nothing for the retirement under test"
+           " to retire and a count of zero says nothing.  Something else in the"
+           " warm-up retired it - check bypass_retirements and the gathering"
+           " counters\n");
+    fflush(stdout);
+    exit(7);
+  }
   if(end.step_retirements == pre.step_retirements) {
     printf("farfut: FAIL - the drain advanced the watermark from %d to %d in one"
            " critical section, stepping over the generation the raise names, and"
