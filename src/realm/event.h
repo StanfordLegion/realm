@@ -279,11 +279,21 @@ namespace Realm {
      * they were debug-only assertions once, which meant a null pointer or a
      * wrong size was undefined behaviour in a release build.
      *
-     * `expected_arrivals` MUST BE POSITIVE, and the count must stay positive
-     * for every generation of the barrier's life (see alter_arrival_count). A
-     * barrier that expects no arrivals has no defined meaning: there is nothing
-     * for a generation to wait for, and zero is also the value Realm uses
-     * internally for "not yet known".
+     * `expected_arrivals` MUST BE POSITIVE, and the count must be positive for
+     * every generation of the barrier's life AT THE POINT THAT GENERATION
+     * COMES UP (see alter_arrival_count). A barrier that expects no arrivals
+     * has no defined meaning: there is nothing for a generation to wait for,
+     * and zero is also the value Realm uses internally for "not yet known".
+     *
+     * A count may dip to zero or below TRANSIENTLY at a generation that is not
+     * yet reachable, provided something orders the messages so that nothing can
+     * observe it. Cancelling a raise from a later generation is the ordinary
+     * case: the decrement may arrive first and leave that later generation
+     * briefly non-positive, but it cannot be reached until the raise has landed
+     * and the generation holding it has triggered. Where nothing orders the
+     * messages - two processes altering the same generation independently - the
+     * caller must keep the count positive under every interleaving, because
+     * Realm cannot determine the order either.
      *
      * A program that drives any generation's count to zero is ILLEGAL,
      * including the case where every process lowers the count of the

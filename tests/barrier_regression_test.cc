@@ -2966,6 +2966,8 @@ static void run_amsg(void)
       }
       if(g == S) {
         at_s = am_read();
+        bar_s = snap(b); // BOTH snapshots, or the barrier figure is the whole
+                         //  run divided by the window - round 10 caught this
       }
       continue;
     }
@@ -4864,15 +4866,26 @@ int main(int argc, char **argv)
       opt_seed = atoi(argv[++i]);
     }
   }
-  // 'amsg' counts messages by handler, which Realm only records when this is
-  //  on, and it has to be set BEFORE init.  Set only for that mode: profiling
-  //  every handler costs time on every message, and a probe measuring a flush
-  //  RATE must not pay it.
+  Runtime rt;
+  rt.init(&argc, &argv);
+  // 'amsg' counts messages by handler, which Realm records only when this is
+  //  on.  SET AFTER init, NOT BEFORE: runtime_impl.cc:2014 copies the core
+  //  module's config over this global during init, so setting it beforehand was
+  //  silently discarded and the counter stayed off.  That is what made round
+  //  9's amsg report only two handler names and conclude, wrongly, that barrier
+  //  handlers are invisible to the profiler - they are not, and with the flag
+  //  actually on the same probe reports BarrierReportMessage.  Both round-10
+  //  reviewers found it.
+  //
+  //  The flag is read per dispatch (activemsg.cc:984), so setting it here
+  //  covers every message this probe goes on to measure.  '-ll:amprofile 1' is
+  //  the supported route and works too; this keeps the probe self-contained.
+  //
+  //  Only for that mode: profiling every handler costs time on every message,
+  //  and a probe measuring a flush RATE must not pay it.
   if(mode == "amsg") {
     Config::profile_activemsg_handlers = true;
   }
-  Runtime rt;
-  rt.init(&argc, &argv);
   rt.register_reduction<SumInt>(REDOP_SUM);
   struct {
     int id;

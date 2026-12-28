@@ -89,43 +89,59 @@ Two separate gaps, both open:
     layer, and it is exactly the case R5-10(c)'s relocation used to forward.
     Retiring that forward moved the fan-in between layers rather than
     removing it. A precondition on a NEIGHBOUR costs nothing.
-  - **Aggregation degrades with how far processes DRIFT APART, and that cost
-    is ALLOWED.** (M-23, 2026-12-27.) Measured as reports handled at the owner
-    per generation, with the arrival pattern identical in every row - one
-    arrival per process per generation throughout:
+  - **WITHDRAWN: M-23, the drift ruling. The measurement behind it was
+    start-up cost.** (2026-12-28.) It reported the owner handling up to 9.80
+    messages per generation at a lead of 16, and the maintainer ruled that
+    cost allowed. Both round-10 reviewers re-measured over 500-1000
+    generations and found **the owner handles 2.00 messages per generation -
+    exactly the radix - at EVERY lead from 0 to 32 and every size from 4 to 16
+    ranks.** The in-tree probe agrees once it runs long enough: `amsg
+    -variant 6` at 16 ranks and lead 16 reads 15.00 over its default 30
+    generations and **2.14 over 3,000**.
 
-    | drift allowed | N=8 | N=16 | ratio |
-    |---|---|---|---|
-    | paced (lock step) | 2.00 | 2.00 | 1.0 |
-    | at most 1 generation ahead | 3.43 | 3.73 | 1.1 |
-    | at most 4 | 3.00 | 5.03 | 1.7 |
-    | at most 16 | 5.17 | 9.80 | 1.9 |
-    | unbounded | 7.00 | 15.00 | 2.1 (= N-1) |
+    The 30-generation run was almost entirely warm-up. Until the first plan is
+    installed every report goes straight to the owner, and with a lead of K
+    about K+1 generations are issued before that happens - so at a lead of 16
+    the measured window was mostly the period before any tree existed. There
+    is no steady-state cost to permit, and a ruling permitting one tells the
+    next reader something false.
 
-    **The maintainer's ruling: a client that runs very far ahead may be
-    charged for buffering its arrivals.** So the constant factor at bounded
-    drift is not a defect - P1 bounds ASYMPTOTIC latency, and across a
-    doubling of N the bounded-drift rows barely move. Only the unbounded case
-    reaches N-1, and a client that runs arbitrarily far ahead is asking the
-    barrier to hold arbitrarily many open generations.
+    **BOUNDED DRIFT COSTS NOTHING IN STEADY STATE.** That is the finding.
 
-    **What this does NOT excuse** is a paced or boundedly-drifting pattern
-    whose cost grows with N. The paced row is flat at the radix and must stay
-    flat; if a future change makes the bounded-drift rows scale with N, that
-    is a P1 violation whatever this ruling says about buffering.
+  - **What drift DOES cost is settling after a change, and that is
+    ACCEPTABLE.** (M-24, 2026-12-28.) After a permanent pattern change a
+    barrier takes roughly two to six times the lead to settle - about 50
+    generations at a lead of 16, up to 171 at a lead of 32, measured over 140
+    runs. Every run settled.
 
-The second was invisible until the measurement's own harness was removed: every
-probe in the suite paces generation by generation, because the driver waits for
-each generation to trigger before issuing the next, so none of them could reach
-a drifting shape at all. It was first reported here as "a producer that does not
-pace itself defeats aggregation entirely", which overstated it - that is true
-only of UNBOUNDED drift, and the curve above is what corrected it.
+    The cause is structural: the owner declares its gathering generation one
+    generation ahead, but processes running ahead have already arrived there,
+    so the evidence is partial and the plan is retired; the replacement goes
+    through the same thing, once per generation of lead.
 
-The mechanism is still only a hypothesis: cost rising monotonically with the
-number of generations in flight is what one would expect if the gathering
-evidence for one generation is contaminated by arrivals for later ones. Nothing
-has traced it, and the ruling above means nothing needs to unless the paced or
-bounded-drift rows start scaling with N.
+    The maintainer's ruling: **it is acceptable for recovery to be a function
+    of how far ahead the client runs**, since most clients will not be far
+    ahead. So P4's "small integer number of repetitions" is a lock-step
+    figure, and a client that runs K generations ahead may wait on the order
+    of K to settle. This is NOT licence for the steady state to cost anything
+    - see the withdrawal above.
+
+**HOW THIS WAS GOT WRONG TWICE, because the pattern is worth more than the
+result.** It was first recorded here as "a producer that does not pace itself
+defeats aggregation entirely" and called a violation larger than anything in
+round 9. A lead sweep corrected that to "a constant factor at bounded drift",
+which earned a ruling permitting the cost. Round 10 then showed there is no
+cost at all in steady state: both earlier figures were the same 30-generation
+window measuring start-up, and the second reading looked more careful than the
+first only because it had more rows.
+
+The lesson for whoever measures this next: **a barrier that has not yet
+installed a plan reports everything direct, so any window short enough to
+include that period measures the warm-up and not the thing.** Warm the run,
+measure a late window, and state which window the number came from. The
+mechanism behind the settling cost in M-24 is understood - partial evidence at
+the declared gathering generation - and needed no hypothesis once the right
+window was used.
 
 **P2. THE PATTERN IS DEFINED PURELY BY WHICH ARRIVALS OCCUR IN WHICH
 PROCESSES, AND BY NOTHING ELSE.** (Q8-05.) Not the handle an arrival was made
@@ -292,23 +308,56 @@ established, you have found a defect — see P2.
 
 ## 2. The expected arrival count
 
-**N1. THE EXPECTED ARRIVAL COUNT IS NEVER ZERO, FOR ANY GENERATION OF THE
-BARRIER.** (M-01, 2026-12-25.) It must be positive at creation and must stay
-positive for every generation, under every ordering of alterations. A barrier
-that expects no arrivals has no defined meaning: there is nothing for a
+**N1. THE EXPECTED ARRIVAL COUNT IS NEVER ZERO WHERE IT CAN BE OBSERVED.**
+(M-01, 2026-12-25; narrowed M-25, 2026-12-28.) It must be positive at creation
+and positive **at the moment a generation becomes eligible to trigger**. A
+barrier that expects no arrivals has no defined meaning: there is nothing for a
 generation to wait for, and zero is also the value Realm uses internally for
 "not yet known".
+
+**A TRANSIENT DIP IS LEGAL WHERE CAUSAL ORDERING MAKES IT UNOBSERVABLE.** This
+clause was originally written as "under every ordering of alterations", which
+was stricter than both the implementation and the intent, and made the in-tree
+`crossgen` program illegal. The maintainer's narrowing: *"the 'any possible
+ordering' clause should only apply to messages unordered by causal
+timestamps"* - the implementation can handle crossed messages whose Lamport
+clocks order them, and cannot handle messages nothing orders.
+
+So the obligation falls where the order is genuinely indeterminate:
+
+  - **Ordered, so the dip may not be observable and is permitted.** A process
+    raises generation 1 and holds the reserved arrival the raise obliges, then
+    cancels it with a decrement naming generation 2. Delivered out of order the
+    decrement lands first and generation 2 is briefly non-positive - but
+    generation 2 cannot trigger until generation 1 has, and generation 1
+    cannot trigger until the held arrival lands, so nothing can ever see it.
+    (Note the ordering here comes from the generation sequence plus the held
+    arrival, not from comparing two timestamps: the decrement carries none.
+    `crossgen` is exactly this program.)
+  - **Unordered, so the client must keep the count positive under any
+    interleaving.** Two processes alter the same generation with nothing
+    relating their messages. The implementation cannot determine the order, so
+    neither may the client assume one.
+
+The check lives where this says it does: the fatal is at the trigger test, not
+at the point an alteration is applied.
 
 This rule was already in `event.h` (the `create_barrier` doc) but had never
 been copied here, which is why a round-9 reviewer could treat it as an open
 question. The maintainer's position: *"I don't see how you can define the
 semantics of a barrier generation if that is not a rule."*
 
-**It follows that a program which drives any generation's count to zero is
-ILLEGAL**, including the case where every process lowers the count of the
-generation after its last one until the final process takes it to zero. The
-abort that catches this is correct behaviour, not a defect, even though
-nobody would have arrived at that generation.
+**It follows that a program which leaves a generation's count at zero WHEN
+THAT GENERATION COMES UP is ILLEGAL**, including the case where every process
+lowers the count of the generation after its last one until the final process
+takes it to zero. That one is not a transient dip and no ordering excuses it:
+the zero is still there when the generation becomes eligible to trigger. The
+abort that catches it is correct behaviour, not a defect, even though nobody
+would have arrived at that generation.
+
+The narrowing above changes which programs are illegal, not where the check
+lives. The trigger test is both the place the rule is judged and the place the
+`winddown` shape is caught, so both readings of N1 reject it.
 
 **N2. THE EXPECTED ARRIVAL COUNT MAY NEVER EXCEED `UINT32_MAX`, UNDER ANY
 POSSIBLE ORDERING OF MESSAGES.** (M-04, 2026-12-25.) Not merely in the steady
@@ -437,10 +486,19 @@ owe it an arrival, your own or one handed to you on a handle.
 **A6. "Positive after the previous generation has triggered" is BY THE OWNER'S
 CLOCK.** (M-14, 2026-12-25.) The owner is what decides when the previous
 generation triggered, and it buffers alterations until that happens. A client
-issuing `h = b.alter(-1); h.alter(+1)` on a count of 1 does not need to know
-whether its raise is seen before or after the trigger, and must not try to
-reason about it: the ordering question is the owner's to answer, not the
-caller's.
+must not try to reason about whether its alteration is seen before or after a
+trigger: the ordering question is the owner's to answer, not the caller's.
+
+**The example this ruling used to carry was ILLEGAL and has been removed.**
+(M-26, 2026-12-28.) It read `h = b.alter(-1); h.alter(+1)` on a count of 1, and
+it violates two rules above it: the decrement takes the count to zero, which N1
+forbids, and it is the process's own chained sequence so the order is not in
+doubt - there is no crossed message to excuse it. A5 then forbids the raise,
+because after the decrement this process owes no arrival. It aborts in practice.
+
+It came from a reviewer's question list and was transcribed here as an
+illustration without being checked against the two rules it sits beside. The
+ruling about whose clock decides is unaffected; only the example was wrong.
 
 **A7. A chained raise of `+k` followed by `-j` needs `k+1-j` arrivals on the
 handle.** (M-15, 2026-12-25.) Partial cancellation composes exactly as the

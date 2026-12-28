@@ -872,12 +872,20 @@ realm_status_t REALM_EXPORT realm_user_event_trigger(realm_runtime_t runtime,
 /**
  * @brief Creates a new barrier expecting \p expected_arrivals arrivals per generation.
  *
- * \p expected_arrivals must be POSITIVE, and the count must stay positive for
- * every generation of the barrier's life (see
- * realm_barrier_alter_arrival_count). A barrier that expects no arrivals has no
- * defined meaning: there is nothing for a generation to wait for, and zero is
- * also the value Realm uses internally for "not yet known". A program that
- * drives any generation's count to zero is ILLEGAL - including the case where
+ * \p expected_arrivals must be POSITIVE, and the count must be positive for
+ * every generation of the barrier's life AT THE POINT THAT GENERATION COMES UP
+ * (see realm_barrier_alter_arrival_count). A barrier that expects no arrivals
+ * has no defined meaning: there is nothing for a generation to wait for, and
+ * zero is also the value Realm uses internally for "not yet known".
+ *
+ * A count may dip to zero or below TRANSIENTLY at a generation that is not yet
+ * reachable, provided something orders the messages so nothing can observe it -
+ * cancelling a raise from a later generation is the ordinary case. Where
+ * nothing orders them, the caller must keep the count positive under every
+ * interleaving, because Realm cannot determine the order either.
+ *
+ * A program that leaves a generation's count at zero when that generation comes
+ * up is ILLEGAL - including the case where
  * every process lowers the count of the generation after its last one until the
  * final process takes it to zero.
  *
