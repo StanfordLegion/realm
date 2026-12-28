@@ -250,6 +250,27 @@ namespace Realm {
                        const void *reduce_value /*= 0*/,
                        size_t reduce_value_size /*= 0*/) const
   {
+    // A SIZE WITHOUT A POINTER IS A CALLER ERROR, and it used to be a SIGSEGV.
+    //  'bytedup' guards datalen == 0 and then memcpy's, so arrive(1, ev,
+    //  nullptr, 8) on a DEFERRED arrival copied 8 bytes from null and crashed -
+    //  in every build, Debug and Release, because nothing on this path checked.
+    //  The C binding has always rejected the same combination
+    //  (REALM_BARRIER_ERROR_INVALID_REDUCTION); only C++ let it through.
+    //
+    //  Checked here rather than in bytedup: by then the caller is off the
+    //  stack and the message cannot name what it did wrong.  Also checked
+    //  BEFORE the zero-count return below, because a null pointer with a size
+    //  is malformed whatever the count - the caller has made a mistake about
+    //  its own arguments, and Z1 is about doing nothing, not about accepting
+    //  anything.
+    if((reduce_value_size > 0) && (reduce_value == 0)) {
+      log_barrier.fatal() << "barrier arrive() with a reduction size but no value: "
+                          << *this << " size=" << reduce_value_size
+                          << " - a non-zero size says there is a value to copy and the"
+                          << " pointer is null.  Pass both or neither; see arrive() in"
+                          << " event.h";
+      abort();
+    }
     // RULINGS.md Z1 - A ZERO COUNT DOES NOTHING, ALWAYS, and that is tested
     //  BEFORE the dead-handle check deliberately.  A zero call touches no
     //  state, so it cannot be a use-after-free; the model is free(nullptr),
@@ -4907,6 +4928,20 @@ namespace Realm {
                                    Barrier::timestamp_t sender_local_ts /*= 0*/)
   {
     Barrier b = make_barrier(barrier_gen, timestamp);
+
+    // A SIZE WITHOUT A POINTER, AGAIN, because this is the common path.  The
+    //  local API refuses it in Barrier::arrive() where the caller can still be
+    //  named; this catches the same shape arriving in a MESSAGE, where the size
+    //  came off the wire and the pointer is into the payload.  Everything below
+    //  hands both to a copy, so neither a deferred arrival nor an immediate one
+    //  may be allowed past this point with one and not the other.
+    if((reduce_value_size > 0) && (reduce_value == 0)) {
+      log_barrier.fatal() << "barrier arrival with a reduction size but no value: " << b
+                          << " size=" << reduce_value_size << " sender=" << sender
+                          << " - a non-zero size says there is a value to copy and the"
+                          << " pointer is null";
+      abort();
+    }
 
     // R2-05 - decision Q4 says a poisoned precondition POISONS the generation,
     //  and the deferred path below does that.  has_triggered() is the

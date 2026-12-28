@@ -4492,6 +4492,46 @@ static void run_crossgen(void)
          " triggered at the right counts\n");
 }
 
+// nullval - A REDUCTION SIZE WITH NO VALUE IS REFUSED, not a crash.
+//
+// Round 10 found that 'b.arrive(1, untriggered_event, nullptr, 8)' SIGSEGVs in
+// EVERY build, Debug and Release.  'bytedup' guards a zero length and then
+// memcpy's, so a non-zero size with a null pointer copied from null - and the
+// deferred path is where it lands, because that is what makes a copy.
+//
+// THE PRECONDITION MUST BE UNTRIGGERED.  With an already-triggered precondition
+// the arrival is applied inline and the value is consumed without being
+// duplicated, so the bug does not reproduce.  It needs the arrival to be parked
+// on a waiter, which is what forces the copy.  A probe that passed a ready
+// event would have reported this fixed while it was still live.
+//
+// The C binding has always rejected this combination; only C++ let it through.
+// It is a caller error either way, so it aborts with a named message rather
+// than returning: the arrival path has no status to return.
+static void run_nullval(void)
+{
+  Barrier b = Barrier::create_barrier(2);
+  UserEvent u = UserEvent::create_user_event();
+
+  // THE MARKER GOES FIRST, as in run_zerohang: the abort happens inside the
+  //  arrive() call below, so anything printed after it never runs.
+  printf("nullval: arriving with a reduction size of 8 and a null value, deferred"
+         " on an untriggered event - this must abort\n");
+  fflush(stdout);
+
+  b.arrive(1, u, nullptr, 8);
+
+  // Reaching here means it was accepted.  Trigger the precondition so a run
+  //  that somehow survived does not hang the harness, then say so plainly.
+  u.trigger();
+  usleep(200000);
+  printf("nullval: FAIL - a reduction size of 8 with a null value was accepted."
+         " bytedup() copies from that pointer, so this is the SIGSEGV round 10"
+         " reported, not a contract question\n");
+  fflush(stdout);
+  exit(5);
+}
+
 // overmax (RULINGS.md N2) - RAISING THE EXPECTED COUNT PAST UINT32_MAX IS
 // REFUSED.
 //
@@ -4739,6 +4779,7 @@ static const ModeInfo MODES[] = {
     {"planreturn", 4, false, "R6-01 a pattern returning to an earlier plan reconverges"},
     {"crossgen", 1, false,
      "rule 9 a cross-generation decrement may land before its raise"},
+    {"nullval", 1, true, "a reduction size with a null value is refused, not a SIGSEGV"},
     {"overmax", 1, true,
      "N2 an expected count above UINT32_MAX is refused, under any ordering"},
     {"hysteresis", 2, false, "R6-03 a returning rank is not judged as churn"},
@@ -4834,6 +4875,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_planreturn();
   } else if(mode == "crossgen") {
     run_crossgen();
+  } else if(mode == "nullval") {
+    run_nullval();
   } else if(mode == "overmax") {
     run_overmax();
   } else if(mode == "hysteresis") {

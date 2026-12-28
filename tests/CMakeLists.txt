@@ -539,6 +539,30 @@ set_tests_properties(
 )
 list(APPEND _integ_extra_tests barrier_regression_overmax)
 
+# A reduction SIZE with a NULL VALUE must be refused, not crash.  Round 10 found
+#  this SIGSEGVing in every build: bytedup() guards a zero length and then
+#  memcpy's, so a non-zero size with a null pointer copies from null.  It needs
+#  an UNTRIGGERED precondition to reproduce - an inline arrival consumes the
+#  value without duplicating it - which is why no existing probe found it.
+#
+#  EXPECT pins the message: a crash and a refusal are both non-zero exits, and
+#  the whole point of the fix is that this one is a refusal.
+add_test(
+  NAME barrier_regression_nullval
+  COMMAND ${CMAKE_COMMAND}
+          "-DREACHED=nullval: arriving with a reduction size of 8"
+          "-DFORBID=nullval: FAIL"
+          "-DEXPECT=reduction size but no value"
+          "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;nullval;-ll:cpu;2;-logfile;stderr"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
+)
+set_tests_properties(
+  barrier_regression_nullval
+  PROPERTIES TIMEOUT 300 RESOURCE_LOCK
+             "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+)
+list(APPEND _integ_extra_tests barrier_regression_nullval)
+
 # event.h: create_barrier()'s count MUST BE POSITIVE.  The rule was written in
 #  round 6 and 'bigcount -variant 6' was written to check it, but the runtime
 #  never enforced it and the variant was never registered - so an in-tree probe
