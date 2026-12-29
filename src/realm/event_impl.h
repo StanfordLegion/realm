@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -319,6 +319,8 @@ namespace Realm {
     atomic<int> num_poisoned_generations = atomic<int>(0);
 
     bool is_generation_poisoned(gen_t gen) const; // helper function - linear search
+    // caller must hold 'mutex' and advance 'generation' to cover 'gen' afterwards
+    void add_poisoned_generation(gen_t gen);
 
     // this is only manipulated when the event is "idle"
     GenEventImpl *next_free{nullptr};
@@ -347,8 +349,9 @@ namespace Realm {
     //  instead of each occupying its own padded 8 bytes - every byte of a
     //  GenEventImpl is multiplied by millions of event slots on large runs
     // tracks whether lagging_view holds any local triggers - written under the
-    //  mutex, but also read without it as an early-out in has_triggered()
-    bool has_local_triggers = false;
+    //  mutex, but also read without it as an early-out in has_triggered(), so
+    //  'generation' must be advanced past those triggers before this is cleared
+    atomic<bool> has_local_triggers = atomic<bool>(false);
     // external waiters on this node are notified via a condition variable
     bool has_external_waiters = false;
     // these resolve a race condition between the early trigger of a

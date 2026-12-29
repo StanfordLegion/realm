@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Stanford University, NVIDIA Corporation
+ * Copyright 2026 Stanford University, NVIDIA Corporation
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -1146,7 +1146,7 @@ namespace Realm {
     next_free = 0;
     num_poisoned_generations.store(0);
     poisoned_generations = 0;
-    has_local_triggers = false;
+    has_local_triggers.store(false);
   }
 
   // creates an event that won't trigger until all input events have
@@ -1478,6 +1478,18 @@ namespace Realm {
     return false;
   }
 
+  void GenEventImpl::add_poisoned_generation(gen_t gen)
+  {
+    // caller holds 'mutex'
+    if(!poisoned_generations) {
+      poisoned_generations = new gen_t[POISONED_GENERATION_LIMIT];
+    }
+    const int npg_cached = num_poisoned_generations.load();
+    assert(npg_cached < POISONED_GENERATION_LIMIT);
+    poisoned_generations[npg_cached] = gen;
+    num_poisoned_generations.store_release(npg_cached + 1);
+  }
+
   void GenEventImpl::handle_remote_subscription(NodeID sender, gen_t subscribe_gen,
                                                 gen_t previous_subscribe_gen)
   {
@@ -1599,26 +1611,31 @@ namespace Realm {
             future_local_waiters.erase(it);
           }
         }
+      }
 
-        // next, clear out any local triggers that have been ack'd
+      // update the generation count, representing that we have complete information to
+      //  that point - this has to come before has_local_triggers is cleared below, or
+      //  has_triggered() could miss both and deny a trigger that occurred on this node
+      generation.store_release(current_gen);
+
+      if(lagging_view) {
+        // clear out any local triggers that have been ack'd
         std::map<gen_t, bool> &local_triggers = lagging_view->local_triggers;
-        if(has_local_triggers) {
+        if(has_local_triggers.load()) {
           std::map<gen_t, bool>::iterator it = local_triggers.begin();
           while((it != local_triggers.end()) && (it->first <= current_gen)) {
             assert(it->second == is_generation_poisoned(it->first));
             local_triggers.erase(it);
             it = local_triggers.begin();
           }
-          has_local_triggers = !local_triggers.empty();
+          if(local_triggers.empty()) {
+            has_local_triggers.store_release(false);
+          }
         }
 
         // our view has caught up to 'current_gen' - drop the state if it is empty
         release_lagging_view_if_empty();
       }
-
-      // finally, update the generation count, representing that we have complete
-      // information to that point
-      generation.store_release(current_gen);
 
       // external waiters need to be signalled inside the lock
       if(has_external_waiters) {
@@ -1701,7 +1718,13 @@ namespace Realm {
     // if the above check fails, we have to see if we have performed any local triggers -
     // if not, we can internally-consistently say that the event hasn't triggered from our
     // perspective yet
-    if(!has_local_triggers) {
+    if(!has_local_triggers.load_acquire()) {
+      // an owner update may have cleared the flag since the check above, but it
+      //  advances the generation first, so testing the generation again will see it
+      if(needed_gen <= generation.load_acquire()) {
+        poisoned = is_generation_poisoned(needed_gen);
+        return true;
+      }
       poisoned = false;
       return false;
     }
@@ -1738,7 +1761,7 @@ namespace Realm {
       bool already_triggered = false;
       if(subscribe_gen <= generation.load()) {
         already_triggered = true;
-      } else if(has_local_triggers) {
+      } else if(has_local_triggers.load()) {
         // if we have a local trigger (poisoned or not), that counts too
         bool poisoned = false;
         if(find_local_trigger(subscribe_gen, poisoned))
@@ -1861,13 +1884,8 @@ namespace Realm {
         // update poisoned generation list
         bool max_poisons = false;
         if(poisoned) {
-          if(!poisoned_generations)
-            poisoned_generations = new gen_t[POISONED_GENERATION_LIMIT];
-          int npg_cached = num_poisoned_generations.load();
-          assert(npg_cached < POISONED_GENERATION_LIMIT);
-          poisoned_generations[npg_cached] = gen_triggered;
-          num_poisoned_generations.store_release(npg_cached + 1);
-          if((npg_cached + 1) == POISONED_GENERATION_LIMIT)
+          add_poisoned_generation(gen_triggered);
+          if(num_poisoned_generations.load() == POISONED_GENERATION_LIMIT)
             max_poisons = true;
         }
 
@@ -1958,16 +1976,10 @@ namespace Realm {
               future_local_waiters.erase(it);
             }
           }
-          // if this event was poisoned, record it in the local triggers since we only
-          //  update the official poison list on owner update messages
-          if(poisoned) {
-            get_lagging_view().local_triggers[gen_triggered] = true;
-            has_local_triggers = true;
-            if(gen_triggered > gen_subscribed.load()) {
-              subscribe_needed = true; // make sure we get that update
-              previous_subscribe_gen = gen_subscribed.load();
-              gen_subscribed.store(gen_triggered);
-            }
+          // our poison list is complete up to this generation, so add it just like the
+          //  owner does - unless an owner update that raced with us already listed it
+          if(poisoned && !is_generation_poisoned(gen_triggered)) {
+            add_poisoned_generation(gen_triggered);
           }
 
           // update generation last, with a store_release to make sure poisoned generation
@@ -1989,7 +2001,7 @@ namespace Realm {
           }
 
           get_lagging_view().local_triggers[gen_triggered] = poisoned;
-          has_local_triggers = true;
+          has_local_triggers.store(true);
 
           // TODO: this might still cause shutdown races - do we really
           //  need to do this at all?
@@ -2000,8 +2012,7 @@ namespace Realm {
           }
         }
 
-        // an unpoisoned trigger of the next generation may have drained the
-        //  lagging-view state
+        // a trigger of the next generation may have drained the lagging-view state
         release_lagging_view_if_empty();
 
         // external waiters need to be signalled inside the lock
