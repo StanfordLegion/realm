@@ -28,10 +28,15 @@ using namespace Realm;
 class DeferredOperation : public EventWaiter {
 public:
   void defer(Event wait_on) {}
-  virtual void event_triggered(bool poisoned, TimeLimit work_until) { triggered = true; }
+  virtual void event_triggered(bool poisoned, TimeLimit work_until)
+  {
+    triggered = true;
+    saw_poison = poisoned;
+  }
   virtual void print(std::ostream &os) const {}
   virtual Event get_finish_event(void) const { return Event::NO_EVENT; }
   bool triggered = false;
+  bool saw_poison = false;
 };
 
 class EventTestCommunicator : public EventCommunicator {
@@ -659,6 +664,66 @@ TEST_F(GenEventTest, RemoteTriggerWithWaiters)
   EXPECT_EQ(event_comm->sent_trigger_count, 1);
 }
 
+// A non-owner that poisons the next generation knows its outcome completely, so every
+// query must report the poison at once and agree with the owner's later updates.
+TEST_F(GenEventTest, RemoteTriggerWithPoison)
+{
+  const NodeID owner = 1;
+  const GenEventImpl::gen_t trigger_gen = 1;
+  bool poisoned = false;
+  DeferredOperation early_waiter;
+  DeferredOperation late_waiter;
+  GenEventImpl event(event_notifier, event_comm);
+  event.init(ID::make_event(0, 0, 0), owner);
+
+  EXPECT_TRUE(event.add_waiter(trigger_gen, &early_waiter));
+  event.trigger(trigger_gen, 0, /*poisoned=*/true, TimeLimit::responsive());
+
+  EXPECT_TRUE(event_comm->last_trigger_poisoned);
+  EXPECT_TRUE(early_waiter.saw_poison);
+  EXPECT_TRUE(event.has_triggered(trigger_gen, poisoned));
+  EXPECT_TRUE(poisoned);
+  EXPECT_TRUE(event.add_waiter(trigger_gen, &late_waiter));
+  EXPECT_TRUE(late_waiter.triggered);
+  EXPECT_TRUE(late_waiter.saw_poison);
+  poisoned = false;
+  event.external_wait(trigger_gen, poisoned);
+  EXPECT_TRUE(poisoned);
+  EXPECT_EQ(event.lagging_view.get(), nullptr);
+
+  const GenEventImpl::gen_t poisoned_gens[] = {trigger_gen, trigger_gen + 2};
+  event.process_update(trigger_gen, poisoned_gens, 1, TimeLimit::responsive());
+  poisoned = false;
+  EXPECT_TRUE(event.has_triggered(trigger_gen, poisoned));
+  EXPECT_TRUE(poisoned);
+
+  event.process_update(trigger_gen + 2, poisoned_gens, 2, TimeLimit::responsive());
+  EXPECT_TRUE(event.is_generation_poisoned(trigger_gen));
+  EXPECT_FALSE(event.is_generation_poisoned(trigger_gen + 1));
+  EXPECT_TRUE(event.is_generation_poisoned(trigger_gen + 2));
+}
+
+// An owner's update can already list a poisoned generation that this node triggered but
+// has not recorded yet, and recording it must not add a second entry.
+TEST_F(GenEventTest, RemoteTriggerWithPoisonAlreadyListed)
+{
+  const NodeID owner = 1;
+  bool poisoned = false;
+  GenEventImpl event(event_notifier, event_comm);
+  event.init(ID::make_event(0, 0, 0), owner);
+
+  const GenEventImpl::gen_t poisoned_gens[] = {2};
+  event.process_update(1, poisoned_gens, 1, TimeLimit::responsive());
+  event.trigger(2, 0, /*poisoned=*/true, TimeLimit::responsive());
+
+  EXPECT_EQ(event.num_poisoned_generations.load(), 1);
+  EXPECT_TRUE(event.has_triggered(2, poisoned));
+  EXPECT_TRUE(poisoned);
+
+  event.process_update(3, poisoned_gens, 1, TimeLimit::responsive());
+  EXPECT_FALSE(event.is_generation_poisoned(3));
+}
+
 TEST_F(GenEventTest, RemoteTriggerFutureGen)
 {
   const NodeID owner = 1;
@@ -724,8 +789,7 @@ TEST_F(GenEventTest, EventMergerWideMergePresizedWithPoison)
   event.merger.arm_merger();
 
   EXPECT_TRUE(event.has_triggered(trigger_gen, poisoned));
-  // a non-owner only learns a generation's official poison state from the owner's
-  // update message, so check the poison the merger reported to the owner instead
+  EXPECT_TRUE(poisoned);
   EXPECT_TRUE(event_comm->last_trigger_poisoned);
   EXPECT_EQ(event_comm->sent_trigger_count, 1);
   EXPECT_FALSE(event.merger.is_active());
@@ -1062,7 +1126,7 @@ TEST_F(GenEventTest, LaggingViewPoisonedLocalTriggerReleasedByUpdate)
   ASSERT_NE(event.lagging_view.get(), nullptr);
   EXPECT_TRUE(event.lagging_view->future_local_waiters.empty());
   EXPECT_EQ(event.lagging_view->local_triggers.count(trigger_gen), 1u);
-  EXPECT_TRUE(event.has_local_triggers);
+  EXPECT_TRUE(event.has_local_triggers.load());
   EXPECT_EQ(event_comm->sent_trigger_count, 1);
   EXPECT_TRUE(event_comm->last_trigger_poisoned);
   // the trigger subscribed so that the owner's confirmation arrives
@@ -1081,7 +1145,7 @@ TEST_F(GenEventTest, LaggingViewPoisonedLocalTriggerReleasedByUpdate)
   event.process_update(trigger_gen, poisoned_gens, 1, TimeLimit());
 
   EXPECT_EQ(event.lagging_view.get(), nullptr);
-  EXPECT_FALSE(event.has_local_triggers);
+  EXPECT_FALSE(event.has_local_triggers.load());
   poisoned = false;
   EXPECT_TRUE(event.has_triggered(trigger_gen, poisoned));
   EXPECT_TRUE(poisoned);
@@ -1111,12 +1175,47 @@ TEST_F(GenEventTest, LaggingViewLocalTriggerWakesFutureWaiter)
   event.process_update(trigger_gen, 0, 0, TimeLimit());
 
   EXPECT_EQ(event.lagging_view.get(), nullptr);
-  EXPECT_FALSE(event.has_local_triggers);
+  EXPECT_FALSE(event.has_local_triggers.load());
+}
+
+// Once this node has triggered a generation itself, has_triggered must never deny it,
+// not even while the owner's update for that generation is being processed.
+TEST_F(GenEventTest, HasTriggeredDuringUpdateOfLocalTrigger)
+{
+  const NodeID owner = 1;
+  const GenEventImpl::gen_t last_gen = 100000;
+  GenEventImpl event(event_notifier, event_comm);
+  event.init(ID::make_event(0, 0, 0), owner);
+
+  std::atomic<GenEventImpl::gen_t> latest_trigger(0);
+  std::atomic<bool> done(false);
+  size_t denied = 0;
+  std::thread poller([&]() {
+    while(!done.load()) {
+      const GenEventImpl::gen_t gen = latest_trigger.load();
+      bool poisoned = false;
+      if(!event.has_triggered(gen, poisoned)) {
+        denied++;
+      }
+    }
+  });
+
+  // skipping a generation each time makes every trigger a local trigger that only the
+  //  owner's update can resolve
+  for(GenEventImpl::gen_t gen = 2; gen <= last_gen; gen += 2) {
+    event.trigger(gen, 0, false /*!poisoned*/, TimeLimit());
+    latest_trigger.store(gen);
+    event.process_update(gen, 0, 0, TimeLimit());
+  }
+  done.store(true);
+  poller.join();
+
+  EXPECT_EQ(denied, 0u);
 }
 
 // Triggering the very next generation promotes the future waiters for the generation
-// after it to the current list; if that empties the state (no poison to record) it is
-// released even though waiters remain on the event.
+// after it to the current list; if that empties the state it is released even though
+// waiters remain on the event.
 TEST_F(GenEventTest, LaggingViewReleasedWhenFutureListBecomesCurrent)
 {
   const NodeID owner = 1;
