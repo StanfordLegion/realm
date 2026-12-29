@@ -473,33 +473,63 @@ set(_barrier_regression_multirank
     relocswitch
 )
 if(MPIEXEC_EXECUTABLE AND (BARRIER_MULTIRANK_RANKS GREATER_EQUAL 4))
-  # OpenMPI REFUSES to start more ranks than it sees slots for, and a CI runner
-  #  may have fewer cores than this asks for.  Detect it rather than guess: the
-  #  flag is an error on MPICH, so it cannot simply be passed unconditionally.
-  set(_barrier_mr_preflags ${MPIEXEC_PREFLAGS})
-  execute_process(
-    COMMAND "${MPIEXEC_EXECUTABLE}" --version
-    OUTPUT_VARIABLE _mpiexec_version ERROR_VARIABLE _mpiexec_version
-    RESULT_VARIABLE _mpiexec_version_rc
+  # OVERSUBSCRIPTION, PORTABLY.  A runner may offer fewer slots than this asks
+  #  for, and Open MPI REFUSES to start more ranks than it sees slots for.  The
+  #  command-line flag for allowing it is not portable - '--oversubscribe' is
+  #  Open MPI 4, PRRTE (Open MPI 5) wants '--map-by :OVERSUBSCRIBE', and either
+  #  is an error on MPICH - so the first attempt at this passed
+  #  '--oversubscribe' after sniffing the launcher's version string, and CI
+  #  still failed with 'prte-rmaps-base:alloc-error' on four configurations.
+  #
+  #  The MCA environment variables cover both generations and are ignored by a
+  #  launcher that does not know them, so there is no version to detect.
+  set(_barrier_mr_env
+      OMPI_MCA_rmaps_base_oversubscribe=1
+      PRTE_MCA_rmaps_base_oversubscribe=1
+      PRTE_MCA_rmaps_default_mapping_policy=:oversubscribe
   )
-  if((_mpiexec_version_rc EQUAL 0) AND (_mpiexec_version MATCHES "Open ?MPI"))
-    list(APPEND _barrier_mr_preflags "--oversubscribe")
+  # ... AND THEN ASK, rather than assume.  A capability check at configure time
+  #  is the difference between "these probes did not run here" and a red CI on
+  #  a machine that was never going to be able to run them.  It launches the
+  #  requested ranks on a trivial program with exactly the environment the tests
+  #  will use.
+  execute_process(
+    COMMAND ${CMAKE_COMMAND} -E env ${_barrier_mr_env} "${MPIEXEC_EXECUTABLE}"
+            ${MPIEXEC_NUMPROC_FLAG} ${BARRIER_MULTIRANK_RANKS} ${MPIEXEC_PREFLAGS}
+            ${CMAKE_COMMAND} -E true
+    RESULT_VARIABLE _barrier_mr_launch_rc
+    OUTPUT_VARIABLE _barrier_mr_launch_out
+    ERROR_VARIABLE _barrier_mr_launch_out
+    TIMEOUT 120
+  )
+  if(NOT _barrier_mr_launch_rc EQUAL 0)
+    # SAID OUT LOUD.  A silently unregistered probe is the same failure as a
+    #  skipped one reported as a pass, and this branch has been bitten by that.
+    message(
+      STATUS
+        "Realm: NOT registering the multi-rank barrier probes - ${MPIEXEC_EXECUTABLE} "
+        "could not launch ${BARRIER_MULTIRANK_RANKS} ranks (exit ${_barrier_mr_launch_rc}). "
+        "Everything guarding the scalable arrival protocol needs ranks, so this build "
+        "does not test it. Lower BARRIER_MULTIRANK_RANKS below 4 only if you accept that."
+    )
+  else()
+    foreach(_m IN LISTS _barrier_regression_multirank)
+      add_test(
+        NAME barrier_regression_mr_${_m}
+        COMMAND
+          ${CMAKE_COMMAND} -E env ${_barrier_mr_env} ${CMAKE_TEST_LAUNCHER}
+          "${MPIEXEC_EXECUTABLE}" ${MPIEXEC_NUMPROC_FLAG} ${BARRIER_MULTIRANK_RANKS}
+          ${MPIEXEC_PREFLAGS} $<TARGET_FILE:barrier_regression_test> ${MPIEXEC_POSTFLAGS}
+          -mode ${_m} -ll:cpu 1 -ll:barrier_plan_radix 2
+      )
+      set_tests_properties(
+        barrier_regression_mr_${_m}
+        PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 RESOURCE_LOCK
+                   "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+      )
+      list(APPEND _integ_extra_tests barrier_regression_mr_${_m})
+    endforeach()
   endif()
-  foreach(_m IN LISTS _barrier_regression_multirank)
-    add_test(
-      NAME barrier_regression_mr_${_m}
-      COMMAND ${CMAKE_TEST_LAUNCHER} "${MPIEXEC_EXECUTABLE}" ${MPIEXEC_NUMPROC_FLAG}
-              ${BARRIER_MULTIRANK_RANKS} ${_barrier_mr_preflags}
-              $<TARGET_FILE:barrier_regression_test> ${MPIEXEC_POSTFLAGS} -mode ${_m}
-              -ll:cpu 1 -ll:barrier_plan_radix 2
-    )
-    set_tests_properties(
-      barrier_regression_mr_${_m}
-      PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 RESOURCE_LOCK
-                 "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
-    )
-    list(APPEND _integ_extra_tests barrier_regression_mr_${_m})
-  endforeach()
 endif()
 
 # The poison cap's overflow side: exceeding REALM_BARRIER_POISON_LIMIT is a

@@ -110,8 +110,14 @@ namespace {
       local_barrier_free_list = new BarrierTableAllocator::FreeList(nodes[0].barriers, 0);
       redop = ReductionOpUntyped::create_reduction_op<TestReductionOpIntAdd>();
       reduce_op_table.put(TEST_REDOP_ADD, redop);
-      reduce_op_table.put(TEST_REDOP_WIDE,
-                          ReductionOpUntyped::create_reduction_op<TestReductionOpWide>());
+      // HELD IN A MEMBER SO finalize() CAN FREE IT.  create_reduction_op
+      //  mallocs, the table does not own what it is given, and SetUp() runs per
+      //  TEST - so a second operator created inline here and stored nowhere
+      //  leaked once per test in the fixture.  LeakSanitizer caught it at 19
+      //  objects, which is exactly the test count, and nothing but the ASAN
+      //  configuration would have.
+      redop_wide = ReductionOpUntyped::create_reduction_op<TestReductionOpWide>();
+      reduce_op_table.put(TEST_REDOP_WIDE, redop_wide);
     }
 
     void finalize(void)
@@ -119,6 +125,8 @@ namespace {
       reduce_op_table.map.clear();
       free(redop);
       redop = nullptr;
+      free(redop_wide);
+      redop_wide = nullptr;
       delete local_barrier_free_list;
       local_barrier_free_list = nullptr;
       Realm::runtime_singleton = nullptr;
@@ -129,6 +137,7 @@ namespace {
 
     std::unique_ptr<CoreModuleConfig> core_config;
     ReductionOpUntyped *redop{nullptr};
+    ReductionOpUntyped *redop_wide{nullptr};
   };
 
 } // namespace
