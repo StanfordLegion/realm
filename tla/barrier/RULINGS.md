@@ -36,7 +36,7 @@ outstanding. Where the two disagree, `event.h` is wrong and should be fixed.
 Dated 2026-12-25, extended 2026-12-28. Rulings are grouped by subject; the IDs
 are the review rounds they came from (R7-* = round 7 tier 3, Q8-* = round 8,
 M-01..M-22 = the maintainer's answers to the merged round-9 question set,
-M-23..M-31 = round 10. M-23 is WITHDRAWN - see the note under P1 - and the
+M-23..M-35 = round 10 and the discussion after it. M-23 is WITHDRAWN - see the note under P1 - and the
 number is retained rather than reused so that an older citation of it is
 recognisable).
 
@@ -365,15 +365,58 @@ and makes the cycle curve worse, as recorded above.
     on sight. `planreturn -variant 1` is the probe, and its oracle is P5's own
     sentence: a return must not take longer than a move to a brand-new
     pattern.
-  - **STILL OPEN: the threshold is a knife edge.** The quiet-generation
-    counter resets on any flush, so 31 quiet generations forget nothing and 32
-    forget everything (measured: N = 35 against N = 3), and a pattern with a
-    one-generation checkpoint every 20 generations never forgets at all
-    (N = 14). Replacing the threshold with a decay is the obvious shape and
-    has NOT been done, because the measurement above says admitting more
-    gatherings can cost more than it saves - an install is an
-    invalidate-and-reinstall broadcast, not a free switch. Whoever closes this
-    must measure the cycle curve at every R before and after, not argue it.
+  - **THE REMAINING COST IS ACCEPTED, AND IT IS NOT A DEFECT.** (M-35,
+    2026-12-29.) `conforming_run` resets on any flush, so it takes 32
+    CONSECUTIVE quiet generations to forget the backoff: 31 quiet generations
+    forget nothing and 32 forget everything (measured: N = 35 against N = 3),
+    and a workload that deviates for one generation every 20 never forgets at
+    all (N = 14), because the counter is reset before it can reach the
+    threshold. A permanent change on such a barrier therefore waits out the
+    armed backoff before the owner even begins to learn the new pattern.
+
+    The maintainer's ruling: **this is acceptable.** *"It's a bounded cost ...
+    I'm ok if it takes longer to swap over to the new pattern if the previous
+    pattern was repeated a very large number of times as long as the swap over
+    does happen and it is relatively bounded."*
+
+    **WHAT THE BOUND ACTUALLY IS**, stated so that a later reader can check it
+    rather than trust it:
+
+      * `gather_backoff` caps at `GATHER_BACKOFF_FORGET` (32), and
+        `declines_until_gather` is set from it, so the owner declines at most
+        32 gatherings.
+      * A genuine permanent change ends the cycle in ONE pass: the gathering it
+        eventually declares finds a NEW plan, installs it, and clears the
+        backoff to zero. It does not re-arm, because re-arming requires a
+        gathering that reproduced a plan already held.
+      * So the worst case is about 32 deviating generations of eager fan-in -
+        O(N) at the owner, since an eager generation is one where every process
+        reports directly - plus one gathering generation and the install. Paid
+        ONCE per permanent change.
+
+    **AND WHAT IT IS PROPORTIONAL TO, which is not duration.** The ruling's
+    reasoning was that the cost scales with how long the previous pattern ran.
+    It does not, in two ways, and the distinction matters for anyone tuning
+    this:
+
+      * **It saturates after six events.** The doubling is 1, 2, 4, 8, 16, 32,
+        so six arming gatherings reach the cap - which can happen in the first
+        thirty generations of a barrier's life. After that a pattern that ran
+        50 generations and one that ran 50,000 pay exactly the same.
+      * **It counts OSCILLATIONS, not duration.** A barrier that ran one
+        pattern for 50,000 generations with no deviations has
+        `gather_backoff = 0` and pays nothing at all. A barrier that ran 30
+        generations containing six deviations pays the full 32.
+
+    So what the counter measures is **how much evidence the owner has that
+    gathering is a waste of time**, and that is the justification for keeping
+    it: every arming event is a gathering that sacrificed a generation's
+    aggregation and reproduced a plan the nodes already held. Replacing the
+    threshold with a decay would lower it for every pattern, and the
+    measurement above says admitting more gatherings can cost more than it
+    saves - an install is an invalidate-and-reinstall broadcast, not a free
+    switch. **If it is ever revisited, measure the cycle curve at every R
+    before and after rather than arguing it.**
 
 **P5. NO EVENT MAY PERMANENTLY REMOVE A PROCESS FROM THE FAST PATH.**
 (Q8-06.) In particular, none of the following may do so once the pattern has

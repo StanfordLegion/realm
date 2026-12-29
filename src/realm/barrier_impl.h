@@ -1054,6 +1054,25 @@ namespace Realm {
     //  a cycle with runs shorter than this threshold never reaches it at all -
     //  which is what keeps the fix from buying plan churn on exactly the
     //  patterns the backoff exists for.
+    //
+    // THE COST OF REQUIRING 32 CONSECUTIVE QUIET GENERATIONS IS ACCEPTED
+    //  (RULINGS.md M-35).  'conforming_run' resets on any flush, so a workload
+    //  that deviates for one generation every 20 never reaches this threshold
+    //  and keeps whatever backoff it has armed; a permanent change on such a
+    //  barrier waits the backoff out before the owner starts learning the new
+    //  pattern.  That is bounded - at most 32 declined gatherings, so about 32
+    //  eager generations, paid ONCE per change, since the gathering that
+    //  eventually runs finds a new plan and clears the backoff rather than
+    //  re-arming it.
+    //
+    //  Note what the backoff is proportional to, because it is easy to get
+    //  wrong: it counts OSCILLATIONS, not elapsed generations.  Six arming
+    //  gatherings reach the cap, and a barrier that ran one pattern for 50,000
+    //  generations without deviating has no backoff at all.  What it measures
+    //  is how much evidence the owner has that gathering is a waste of time.
+    //  A decay in place of this threshold would lower it for every pattern,
+    //  which the measurement above says can cost more than it saves - so if it
+    //  is revisited, measure the cycle curve at every R before and after.
     static const uint32_t GATHER_BACKOFF_FORGET = 32;
     uint32_t conforming_run = 0;
     // R4-03 - the generation a gathering declaration was last made for, 0 if
