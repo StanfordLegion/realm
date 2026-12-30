@@ -3300,6 +3300,24 @@ namespace Realm {
       abort();
     }
 
+    // ... AND THE CREATOR NODE MUST EXIST.  The kind test above does not bound
+    //  this: a hand-built handle can carry a correct barrier tag and a node
+    //  field naming a process that is not in this job, and 'nodes' is indexed
+    //  with it unchecked - a silent out-of-bounds read.  The C binding makes
+    //  this check and returns a status for it (realm_barrier_destroy and its
+    //  neighbours test 'barrier_creator_node() >= num_nodes'); the C++ surface
+    //  did not, and the comment above claimed the kind test made the lookup
+    //  safe.  M-31: the implementation is already looking at the field, so it
+    //  reports rather than reads past the end (round 11, found by a hostile
+    //  read of the G11-07 change).
+    if((nodes == nullptr) || (NodeID(id.barrier_creator_node()) > Network::max_node_id)) {
+      log_runtime.fatal() << "barrier handle names a node that is not in this job:"
+                          << " id=" << id
+                          << " creator_node=" << int(id.barrier_creator_node())
+                          << " max_node_id=" << int(Network::max_node_id);
+      abort();
+    }
+
     Node *n = &nodes[id.barrier_creator_node()];
     BarrierImpl *impl =
         n->barriers.lookup_entry(id.barrier_barrier_idx(), id.barrier_creator_node());

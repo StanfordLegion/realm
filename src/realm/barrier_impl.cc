@@ -1526,8 +1526,9 @@ namespace Realm {
     gather_declared_for = 0; // per-lifetime: a stale value retires a plan the
                              //  NEXT barrier on this slot just built
     ts_seen_bypassing.clear();
-    ts_bypass_retire_at = 0; // per-lifetime: a stale value retires the next
-                             //  allocation's first plan for this one's reason
+    ts_bypass_retire_gens.clear(); // per-lifetime: a stale entry retires the
+                                   //  next allocation's first plan for this
+                                   //  one's reason
     handle_first_gen.clear();
     generation.store_release(0);
   }
@@ -2188,6 +2189,20 @@ namespace Realm {
         //  check_bypass_slack_locked needs no 'did we retire' guard: it
         //  already returns immediately when the plan is retired or not
         //  installed, which is every case where there is nothing to protect.
+        //
+        //  ONE BEHAVIOURAL DIFFERENCE FROM THE BASELINE, recorded because the
+        //  diff that added this did not mention it (hostile review).  This can
+        //  reach enter_flush_locked, which at the owner arms
+        //  'plan_rebuild_pending' - and apply_alter_locked runs BEFORE the
+        //  check_triggers_locked in the same critical section, so an alteration
+        //  that unblocks a parked stream can now arm the gather for the trigger
+        //  that follows it, where before it could not.  The gather still
+        //  requires flush_mode_locked for the generation it drains, so in the
+        //  common case nothing changes; the observable in some interleavings is
+        //  one extra partial-evidence decline and gathering declaration.  No
+        //  iterator is invalidated: at the owner should_report_locked returns
+        //  false unconditionally, so record_report_locked never runs and nothing
+        //  inserts into or erases from 'generations' or 'ts_streams'.
         check_bypass_slack_locked(it->first, g, sends);
       }
     }
@@ -2234,13 +2249,18 @@ namespace Realm {
                           cur_plan.kids.end());
     inval_epoch = my_epoch;
     plan_rebuild_pending = true;
-    // R11-05 - A DEFERRED BYPASS RETIREMENT DIES WITH THE PLAN IT WAS ABOUT.
-    //  Whatever retired the plan, the replacement will be built from evidence
-    //  gathered while the bypassing node was already bypassing, so it gives
-    //  that node no tree share and there is nothing left to retire.  A value
-    //  surviving this would retire the NEXT plan for a reason that no longer
-    //  applies - the stale-reactivation shape of G11-01, one flag over.
-    ts_bypass_retire_at = 0;
+    // R11-05 - A DEFERRED BYPASS RETIREMENT DOES *NOT* DIE WITH THE PLAN, and
+    //  the first version of this cleared it right here.  The reasoning was that
+    //  "a plan built after a node started bypassing was built from evidence that
+    //  already reflects it, so it gives that node no tree share and there is
+    //  nothing left to retire".  That is true of the RECEIPT-time retirement
+    //  this replaces and FALSE of a deferred one: between the receipt and the
+    //  generation it names the node arrives THROUGH THE TREE - which is the
+    //  whole premise of the deferral - so a plan rebuilt in that interval does
+    //  give it a share and is wrong there.  And because 'ts_seen_bypassing'
+    //  already held the node, no replacement could ever be armed, so the
+    //  protection was lost for good.  Found by a hostile read; the invariant is
+    //  on 'ts_bypass_retire_gens'.
 
     log_barrier.info() << "retiring barrier plan: " << me << " epoch=" << my_epoch;
   }
@@ -2693,31 +2713,46 @@ namespace Realm {
   //  path, after the watermark has moved, so 'generation.load() + 1' is the
   //  generation about to open - the same place and the same test as
   //  retire_at_count_step_locked's M-30 arm.
-  void BarrierImpl::retire_bypass_locked(PendingSends &sends)
+  BarrierImpl::gen_t BarrierImpl::retire_bypass_locked(PendingSends &sends)
   {
     REALM_BARRIER_ASSERT_LOCKED();
-    if(ts_bypass_retire_at == 0) {
-      return;
+    if(ts_bypass_retire_gens.empty()) {
+      return 0;
     }
     // AT OR BELOW, not equal: a drain that coalesces several generations into
     //  one critical section steps straight over the named generation, which is
     //  how the M-30 arm beside this one lost its retirement entirely and needed
-    //  the prune's answer as a backstop.  Here the state IS a generation rather
-    //  than a map entry, so nothing folds it away and the comparison suffices.
-    if(ts_bypass_retire_at > (generation.load() + 1)) {
-      return;
+    //  the prune's answer as a backstop.  Here the state IS a set of generations
+    //  rather than a map entry, so nothing folds them away and the comparison
+    //  suffices - but SEVERAL may come due in one section, and every one of them
+    //  has to be erased or it would fire again for ever.
+    const gen_t next_gen = generation.load() + 1;
+    gen_t highest = 0;
+    std::set<gen_t>::iterator it = ts_bypass_retire_gens.begin();
+    while((it != ts_bypass_retire_gens.end()) && (*it <= next_gen)) {
+      highest = *it;
+      ts_bypass_retire_gens.erase(it++);
     }
-    const gen_t named = ts_bypass_retire_at;
-    // one retirement per deferral, whether or not retire_plan_locked finds a
-    //  plan still to retire
-    ts_bypass_retire_at = 0;
-    if((my_epoch == 0) || plan_retired_locked()) {
-      return; // N-3: nothing to retire, so do not move the counter either
+    if(highest == 0) {
+      return 0;
     }
-    counters.bypass_retirements++;
-    log_barrier.info() << "retiring barrier plan at the generation a bypassing"
-                       << " node's arrival named: " << me << " gen=" << named;
-    retire_plan_locked(sends);
+    // ONE RETIREMENT FOR ALL OF THEM.  Retiring the plan makes every generation
+    //  eager, so a second invalidation broadcast in the same section would buy
+    //  nothing; the caller is told the HIGHEST generation answered, because that
+    //  is the one its gathered evidence has to be weighed against.
+    if((my_epoch != 0) && !plan_retired_locked()) {
+      counters.bypass_retirements++;
+      log_barrier.info() << "retiring barrier plan at the generation a bypassing"
+                         << " node's arrival named: " << me << " gen=" << highest
+                         << " still_pending=" << ts_bypass_retire_gens.size();
+      retire_plan_locked(sends);
+    }
+    // RETURNED EVEN WHEN THERE WAS NO PLAN TO RETIRE, for the same reason
+    //  retire_at_count_step_locked returns its generation in that case: the
+    //  question the caller is asking is about the ARRIVAL PATTERN at 'highest',
+    //  not about the plan.  With nothing installed the caller's stale evidence
+    //  is not skipped as identical, it is INSTALLED.
+    return highest;
   }
 
   BarrierImpl::gen_t BarrierImpl::prune_alter_state_locked(gen_t watermark)
@@ -5390,16 +5425,18 @@ namespace Realm {
     // R11-05 - and the same deferral for a bypassed arrival that named a
     //  generation above the one that was about to open when it arrived.
     //
-    // AFTER the step retirement, and the ORDER DECIDES SOMETHING.  If the step
-    //  retirement fires here it calls retire_plan_locked, which clears
-    //  'ts_bypass_retire_at' - so a bypass retirement due in the same critical
-    //  section is DROPPED rather than performed twice, and the log names the
-    //  alteration rather than the bypass.  That is correct and not an
-    //  accident: one retirement is one invalidation broadcast and one rebuild,
-    //  and the rebuild that follows is from evidence gathered while the node
-    //  was already bypassing, so it gives that node no tree share and there is
-    //  nothing left for a second retirement to fix.
-    retire_bypass_locked(sends);
+    //  ITS ANSWER IS FOLDED INTO THE SAME TEST BELOW, which is the dual the
+    //  first version of this missed.  A bypass retirement invalidates the
+    //  gathered evidence exactly as a count step does, because the node whose
+    //  share the evidence records as arriving THROUGH THE TREE does not arrive
+    //  that way at the generation the plan would govern.  Without this, the
+    //  trigger that retired the plan for a bypassing node handed the pre-bypass
+    //  evidence straight to build_new_plan_locked: its hash matched
+    //  'last_plan_hash', its identical-plan skip was bypassed because the
+    //  retirement had just made plan_retired_locked() true, and its
+    //  REACTIVATION arm put the stale plan back out - G11-01 in the bypass
+    //  path, found by a hostile read of the G11-01 fix itself.
+    const gen_t bypassed_at = retire_bypass_locked(sends);
 
     // G11-01 - EVIDENCE FROM BEFORE A COUNT STEP DESCRIBES THE WRONG COUNT.
     //  'agg' was merged out of the flush maps of a generation at or below
@@ -5431,20 +5468,31 @@ namespace Realm {
     //  'plan_rebuild_pending' - so the rebuild happens one generation later
     //  against a count that is actually true.  That one eager generation is
     //  the price M-30 already accepted.
-    //  THE TEST IS PER-GENERATION, NOT A FLAG.  'stepped_at' is the generation
-    //  the count moved at and 'agg_gen' the generation the evidence came from,
-    //  and only a step STRICTLY ABOVE the evidence invalidates it.  A flag got
-    //  this wrong in both directions: a coalescing drain that absorbs a step at
-    //  g0 and gathers at g2 holds evidence the step is already in, and throwing
-    //  it away costs an eager generation for nothing; and the step-at-next arm
-    //  fires at the trigger before the prune absorbs the same step, so a flag
-    //  discarded twice for one alteration - the second time a generation that
-    //  really was governed by the new count.
-    if(have_agg && (stepped_at > agg_gen)) {
+    //  THE TEST IS PER-GENERATION, NOT A FLAG.  'invalidated_at' is the
+    //  generation at which this critical section learned the pattern changes and
+    //  'agg_gen' the generation the evidence came from, and only a change
+    //  STRICTLY ABOVE the evidence invalidates it.  A flag got this wrong in
+    //  both directions: a coalescing drain that absorbs a step at g0 and gathers
+    //  at g2 holds evidence the step is already in, and throwing it away costs
+    //  an eager generation for nothing; and the step-at-next arm fires at the
+    //  trigger before the prune absorbs the same step, so a flag discarded twice
+    //  for one alteration - the second time a generation that really was
+    //  governed by the new count.
+    //
+    //  AND IT TAKES THE MAXIMUM OF TWO SOURCES, not just the count step.  A
+    //  deferred bypass retirement invalidates the evidence for the same reason:
+    //  the node whose share the evidence records as arriving through the tree
+    //  does not arrive that way at the generation the plan would govern.
+    //  Weighing only 'stepped_at' left the bypass path with G11-01 intact.
+    const gen_t invalidated_at = (stepped_at > bypassed_at) ? stepped_at : bypassed_at;
+    if(have_agg && (invalidated_at > agg_gen)) {
       have_agg = false;
       counters.stale_evidence_discarded++;
-      log_barrier.info() << "discarding pre-step gathered evidence: " << me
-                         << " gathered_at=" << agg_gen << " stepped_at=" << stepped_at
+      log_barrier.info() << "discarding stale gathered evidence: " << me
+                         << " gathered_at=" << agg_gen
+                         << " invalidated_at=" << invalidated_at
+                         << " (stepped_at=" << stepped_at
+                         << " bypassed_at=" << bypassed_at << ")"
                          << " trigger_gen=" << trigger_gen << " entries=" << agg.size();
       // THE DECLARATION STILL HAS TO BE ANSWERED, or
       //  check_plan_invariants_locked fires: it requires that a declaration
@@ -7059,7 +7107,7 @@ namespace Realm {
         // tree is one where this node's quota cannot be met.  Kept in its own set -
         // at most once per node per barrier lifetime, so it stays bounded.
         const bool first_time = ts_seen_bypassing.insert(from).second;
-        if(first_time && cur_plan.inplan) {
+        if(first_time) {
           // ... BUT NOT BEFORE THE GENERATION IT NAMES (M-30 for a bypassed
           //  arrival; round 11, R11-05).  The plan is wrong from 'arrival_gen'
           //  on and not before it: for every generation below, this node
@@ -7070,17 +7118,28 @@ namespace Realm {
           //  the OWNER the alterer, and an owner sends itself no message.
           const gen_t wm = generation.load();
           if(arrival_gen <= (wm + 1)) {
-            counters.bypass_retirements++;
-            log_barrier.info() << "retiring barrier plan for a bypassing node: " << me
-                               << " node=" << from << " gen=" << arrival_gen
-                               << " altered=" << (local_ts != 0);
-            retire_plan_locked(sends);
-          } else if((ts_bypass_retire_at == 0) || (arrival_gen < ts_bypass_retire_at)) {
-            // the EARLIEST outstanding one decides when the plan stops fitting
-            ts_bypass_retire_at = arrival_gen;
+            // THE IMMEDIATE CASE still needs a live plan: there is something to
+            //  retire only if one is installed.
+            if(cur_plan.inplan) {
+              counters.bypass_retirements++;
+              log_barrier.info() << "retiring barrier plan for a bypassing node: " << me
+                                 << " node=" << from << " gen=" << arrival_gen
+                                 << " altered=" << (local_ts != 0);
+              retire_plan_locked(sends);
+            }
+          } else if(ts_bypass_retire_gens.insert(arrival_gen).second) {
+            // ARMED WHETHER OR NOT A PLAN IS LIVE, and the 'cur_plan.inplan'
+            //  guard used to sit above both arms.  A member of this set is a
+            //  fact about a FUTURE generation's arrival pattern, not about the
+            //  plan installed now: with no plan at receipt the old code armed
+            //  nothing, and a plan built in the interval - from evidence
+            //  gathered while this node was still arriving through the tree -
+            //  was then wrong at the generation below with nothing left to
+            //  catch it (hostile review of the first version).
             log_barrier.info() << "deferring the bypass retirement to the"
                                << " generation it names: " << me << " node=" << from
-                               << " gen=" << arrival_gen << " watermark=" << wm;
+                               << " gen=" << arrival_gen << " watermark=" << wm
+                               << " pending=" << ts_bypass_retire_gens.size();
           }
         }
       }

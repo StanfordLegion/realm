@@ -470,7 +470,7 @@ set(BARRIER_MULTIRANK_RANKS
 )
 set(_barrier_regression_multirank
     pwait arronly allalter farfut recovery relocall planreturn pullstag cycleN
-    relocswitch stepreact a7chain arrdepart
+    relocswitch stepreact a7chain arrdepart netzero
 )
 # ... AND THE VARIANTS, which are separate PROBES and not separate settings of
 #  one.  'farfut -variant 1' and 'stepreact -variant 1' build a COALESCING
@@ -808,10 +808,20 @@ list(APPEND _integ_extra_tests barrier_regression_zerocount)
 #  THESE RUN ON ONE RANK ON PURPOSE.  Every one of the checks is made before the
 #  handle is looked up or any message is sent, which is the whole point - the
 #  call fails where the caller is.  A rank count would add nothing.
+#  THE EXPECT PIN MUST BE A STRING ONLY THE FATAL PRINTS.  The first version of
+#  these three used "on a handle naming generation 0", which is also in the
+#  probe's own pre-fatal printf - so REACHED and EXPECT were satisfied by the
+#  SAME line, before the call under test, and deleting the generation-0 check
+#  outright would have left the test GREEN: the call falls through to the
+#  triggered-generation test, which aborts with a different message, FORBID is
+#  absent, and EXPECT matches the probe's own stdout.  That is exactly the
+#  failure expect_fatal.cmake's EXPECT pin exists to prevent (the futzero
+#  precedent in its own comment block), found by a hostile read.  "generations
+#  are 1-based" appears in the two fatals and in nothing the probes print.
 set(_barrier_fatal_iface
-    "gen0alter|gen0alter: altering +1|on a handle naming generation 0"
-    "gen0arrive|gen0arrive: arriving on a handle|on a handle naming generation 0"
-    "gen0result|gen0result: get_result on a handle|on a handle naming generation 0"
+    "gen0alter|gen0alter: altering +1|generations are 1-based"
+    "gen0arrive|gen0arrive: arriving on a handle|generations are 1-based"
+    "gen0result|gen0result: get_result on a handle|generations are 1-based"
     "evprev|evprev: user event|is not a barrier"
     "evarrive|evarrive: user event|not a barrier handle"
 )
@@ -868,7 +878,7 @@ endforeach()
 #  has a launcher, in 0.02s - the launcher refused to start them".  That 0.02s
 #  refusal was 'prte-rmaps-base:alloc-error', an OVERSUBSCRIPTION refusal with a
 #  portable fix (the MCA variables in _barrier_mr_env above), not a limit of the
-#  runners.  The sixteen barrier_regression_mr_* probes registered above run at
+#  runners.  The seventeen barrier_regression_mr_* probes registered above run at
 #  BARRIER_MULTIRANK_RANKS = 4 on every CI config that has both a launcher and a
 #  network module, and were measured at 4, 6 and 8 before being registered.
 

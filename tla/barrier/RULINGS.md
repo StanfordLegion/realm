@@ -781,9 +781,13 @@ independent: `+1` then `-3` on a barrier expecting 8 leaves 6 and owes no
 arrival, and the same chain on a barrier expecting 2 is illegal because the
 count, not the arithmetic, goes wrong.
 
-A7's general arithmetic is exercised in tree only for the full-cancellation
-case `k = j = 1` (`netzero`); `k != j` and the over-cancelling case are a
-recorded gap in `CONTRACT_LEDGER.md`.
+A7's general arithmetic is exercised in tree by `a7chain` (`+3` then `-1`) and
+`a7chain -variant 1` (`+1` then `-3`, the over-cancelling case), with `netzero`
+covering the full cancellation `k = j = 1`. The oracle is the OWNER'S OWN
+`expected()` before and after the chain and at the generation below the one it
+names, not merely that the run completes. (An earlier draft of this paragraph
+said `k != j` was a recorded gap; it was closed in the same round and the
+sentence was left behind.)
 
 ## 6. The C API
 

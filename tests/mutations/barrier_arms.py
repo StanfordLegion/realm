@@ -196,6 +196,28 @@ ARMS = {
                " for ever.  The only arm here whose probe is a unit test, because"
                " reaching it in a running program takes a race.",
     },
+    "nobypassdiscard": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """    const gen_t invalidated_at = (stepped_at > bypassed_at) ? stepped_at : bypassed_at;""",
+            """    const gen_t invalidated_at = stepped_at;""",
+        )],
+        "probe": "stepreact -variant 2",
+        "expect": "FAIL (plan_reactivations rises inside the trigger that retired"
+                  " the plan for a bypassing node)",
+        "why": "The DUAL of G11-01, found by a hostile read of the G11-01 fix"
+               " itself.  The discard weighs the gathered evidence against the"
+               " generation at which the critical section learned the arrival"
+               " pattern changes, and there are TWO sources of that: a count"
+               " step and a deferred bypass retirement (R11-05).  Weighing only"
+               " the step left the bypass path with the whole defect intact: a"
+               " trigger that retires the plan for a bypassing node then hands"
+               " the pre-bypass evidence - gathered where that node still"
+               " arrived THROUGH THE TREE - to build_new_plan_locked, whose hash"
+               " matches last_plan_hash, whose identical-plan skip is bypassed"
+               " because the retirement has just made plan_retired_locked()"
+               " true, and whose reactivation arm puts the stale plan back out.",
+    },
     "stalerebuild": {
         "file": BARRIER_CC,
         "edits": [(
@@ -281,7 +303,7 @@ ARMS = {
       repeat_plan_hash = 0;
       log_barrier.info() << "declining barrier plan rebuild (would over-predict): " << me"""),
         ],
-        "probe": "netzero",
+        "probe": "netzero (registered as barrier_regression_mr_netzero)",
         "expect": "FAIL (the owner flushes every generation for the rest of the"
                   " run after one alteration that changed nothing)",
         "why": "R11-02.  This restores what round 10 did: clearing the repeat"

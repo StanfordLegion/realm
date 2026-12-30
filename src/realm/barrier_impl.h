@@ -1166,12 +1166,12 @@ namespace Realm {
     //  used to be contrasted with (rule 8.1's membership) is gone.
     std::set<NodeID> ts_seen_bypassing;
 
-    // OWNER ONLY - M-30 FOR A BYPASSED ARRIVAL (round 11, R11-05).  The lowest
-    //  generation at or above which a newly-seen bypassing node's share is
-    //  missing from the tree, and for which the retirement that answers it has
-    //  not happened yet; 0 means there is none outstanding.
+    // OWNER ONLY - M-30 FOR A BYPASSED ARRIVAL (round 11, R11-05).  The
+    //  generations at which some node's share is missing from the tree because
+    //  that node bypasses there, and for which the retirement that answers it
+    //  has not happened yet.  Empty means there is none outstanding.
     //
-    // WHY IT EXISTS.  The retirement above used to fire on RECEIPT, whatever
+    // WHY IT EXISTS.  The retirement used to fire on RECEIPT, whatever
     //  generation the bypassed arrival named.  A remote rank that raises a
     //  far-future generation sends its reserved arrival there as a bypassed
     //  arrival, so the plan was retired immediately and every generation
@@ -1183,23 +1183,44 @@ namespace Realm {
     //  retired.  Generations below it are unaffected: the node arrives through
     //  the tree for all of them.
     //
-    // THE INVARIANT.  Non-zero implies all of:
-    //    - some node is in 'ts_seen_bypassing' whose first bypassed arrival
-    //      named this generation, and that generation is still above the
-    //      watermark;
-    //    - a plan is live (my_epoch != 0 and not retired) - it is cleared by
-    //      retire_plan_locked, below, for any reason the plan is retired,
-    //      because a plan built AFTER a node started bypassing was built from
-    //      evidence that already reflects it and has nothing to retire.  A
-    //      value surviving a retirement would retire the NEXT plan for a stale
-    //      reason;
-    //    - exactly one generation is named: a second bypassing node lowers it
-    //      if its generation is lower and leaves it alone otherwise, because
-    //      the earliest is the one that decides when the plan stops fitting.
+    // A SET AND NOT A SCALAR, and the first version of this was a scalar
+    //  holding the minimum.  A hostile read found the hole: retiring at the
+    //  LOWEST pending generation makes that one eager, and the plan rebuilt
+    //  afterwards is built from evidence gathered BELOW the next pending one -
+    //  where that node still arrives through the tree - so the rebuild gives it
+    //  a share again and the later generation is wrong once more.  Every node's
+    //  generation has to survive until its own generation comes up.  Bounded by
+    //  one entry per node, because only a node's FIRST bypassed arrival arms
+    //  one ('ts_seen_bypassing' is the already-reacted test).
     //
-    // WRITE SITES: handle_remote_ts_arrival (set), retire_bypass_locked
-    //  (cleared when it fires), retire_plan_locked (cleared), init() and the
-    //  destructor (per-lifetime).  Read on the trigger path only.
+    // THE INVARIANT.  Every member g satisfies all of:
+    //    - some node is in 'ts_seen_bypassing' whose first bypassed arrival
+    //      named g, and g was above the watermark when it was inserted;
+    //    - g has not yet been the generation about to open since then -
+    //      retire_bypass_locked erases every member at or below
+    //      'generation + 1' on the trigger path, so a member is always still in
+    //      the future;
+    //    - NOTHING ELSE REMOVES IT, and in particular retire_plan_locked does
+    //      NOT.  The first version cleared the set there, on the reasoning that
+    //      "a plan built after a node started bypassing was built from evidence
+    //      that already reflects it".  That is true of the RECEIPT-time
+    //      retirement this replaces and FALSE of a deferred one: between the
+    //      receipt and g the node arrives through the tree, which is the whole
+    //      premise of the deferral, so a plan rebuilt in that interval DOES
+    //      give the node a share and IS wrong at g.  Since 'ts_seen_bypassing'
+    //      already holds the node, no replacement deferral could ever be armed
+    //      and the protection for g was lost for good.
+    //
+    // ARMED WHETHER OR NOT A PLAN IS LIVE, for the same reason: a member is a
+    //  fact about a FUTURE generation's arrival pattern, not about the plan
+    //  that happens to be installed now.  'cur_plan.inplan' gates only the
+    //  immediate retirement beside it, where there really is something to
+    //  retire.
+    //
+    // WRITE SITES: handle_remote_ts_arrival (insert), retire_bypass_locked
+    //  (erase), init() (cleared per lifetime).  The destructor writes no scalar
+    //  member and is NOT a write site - an earlier version of this comment said
+    //  it was.  Read on the trigger path only.
     //
     // WHAT IT MEANS FOR THE RECEIPT-TIME SLACK VALVE.  A node's FIRST bypassed
     //  arrival now always ends with the plan retired at or before the
@@ -1211,7 +1232,7 @@ namespace Realm {
     //  program that isolates that case; 'valveleaf -variant 1' is the attempt
     //  and it prints every term of the valve's test so the next one starts from
     //  data.  Do not conclude the valve is dead code from this note.
-    gen_t ts_bypass_retire_at = 0;
+    std::set<gen_t> ts_bypass_retire_gens;
 
     // RULE 8.1 - how long a handle's timestamp keeps an arrival off the tree:
     //  only through the first generation this node used it at, since later
@@ -1779,8 +1800,15 @@ namespace Realm {
     gen_t retire_at_count_step_locked(gen_t absorbed_step_gen, PendingSends &sends);
     // R11-05 - the same deferral for a BYPASSED ARRIVAL naming a generation
     //  above the one about to open.  Called on the trigger path beside the one
-    //  above; see 'ts_bypass_retire_at'.
-    void retire_bypass_locked(PendingSends &sends);
+    //  above; see 'ts_bypass_retire_gens'.
+    //
+    //  RETURNS THE HIGHEST GENERATION IT ANSWERED, or 0 if it answered none, for
+    //  exactly the reason retire_at_count_step_locked does: evidence the caller
+    //  gathered BELOW that generation describes an arrival pattern that no
+    //  longer applies there, and rebuilding from it undoes this retirement one
+    //  statement later.  That is G11-01 in the bypass path, and the first
+    //  version of this function returned void and had it (hostile review).
+    gen_t retire_bypass_locked(PendingSends &sends);
     // R3-07 - the owner's bypass-slack valve: flush a generation whose
     //  bypassed arrivals have eaten past what the live plan left for them.
     void check_bypass_slack_locked(gen_t gen, Generation &g, PendingSends &sends);

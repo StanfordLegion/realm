@@ -4690,6 +4690,141 @@ static void run_stepreact(void)
     }
   }
 
+  // VARIANT 2 - THE SAME DEFECT IN THE BYPASS PATH (round 11, the dual).  The
+  //  discard weighs the gathered evidence against the generation at which this
+  //  critical section learned the pattern changes, and there are TWO sources of
+  //  that: a count step and a DEFERRED BYPASS RETIREMENT.  The first version
+  //  weighed only the step, so a trigger that retired the plan for a bypassing
+  //  node handed the pre-bypass evidence straight to build_new_plan_locked and
+  //  reactivated the stale plan - G11-01 exactly, one path over.
+  //
+  //  The shape is variant 0's with the count step replaced by a NET-ZERO step
+  //  built from two calls, so that 'stepped_at' is 0 and only the bypass can
+  //  invalidate the evidence: the owner lowers G_alt and the leaf raises it, and
+  //  the leaf makes both of the arrivals it owes there on the handle it got
+  //  back, which BYPASS.  That bypass is the leaf's first, so it arms the
+  //  deferral for G_alt; at the trigger of G_alt - 1 it comes due, retires the
+  //  plan, and the evidence gathered at G_alt - 1 - where the leaf still arrived
+  //  through the tree - must be discarded rather than rebuilt from.
+  //
+  //  Counts: expected(g) = N from G_alt on (the owner's -1 and the leaf's +1
+  //  cancel).  The owner owes NOTHING from G_alt on - rule 9 makes its lowering
+  //  its arrival and the lowering is persistent - the leaf owes TWO (its base
+  //  plus the raise), and the other N - 2 owe one each: (N - 2) + 2 = N.
+  if(variant == 2) {
+    const int leaf = N - 1;
+    // generations W+1 .. G_alt-3, above the warm-up loop that has already run
+    for(int g = W + 1; g <= G_alt - 3; g++) {
+      for(int r = 0; r < N; r++) {
+        arrive_on(r, at_gen(b, g), 1);
+      }
+      if(!watch(at_gen(b, g), "stepreact", 30)) {
+        printf("stepreact: FAIL - stalled at generation %d\n", g);
+        fflush(stdout);
+        exit(3);
+      }
+    }
+    // the deviation that declares a gathering for G_alt - 1
+    arrive_on(0, at_gen(b, G_alt - 2), 1);
+    for(int r = 3; r < N; r++) {
+      arrive_on(r, at_gen(b, G_alt - 2), 1);
+    }
+    arrive_on(2, at_gen(b, G_alt - 2), 2);
+    if(!watch(at_gen(b, G_alt - 2), "stepreact", 30)) {
+      printf("stepreact: FAIL - stalled at the deviating generation %d\n", G_alt - 2);
+      fflush(stdout);
+      exit(3);
+    }
+    // the net-zero step at G_alt, from two calls, and the leaf's two bypassed
+    //  arrivals there.  TWO CALLS AND NOT A CHAIN: a chained '-j' is applied
+    //  with delta < 0, which calls enter_flush_from_locked(apply_gen) and makes
+    //  that generation eager - and an eager generation yields evidence of its
+    //  own, above the step, which is the trap stepreact -variant 1 fell into.
+    (void)at_gen(b, G_alt).alter_arrival_count(-1);
+    arrive_on(leaf, at_gen(b, G_alt), 2, /*use_ts=*/1, /*alter=*/1);
+
+    const GatherSnap pre2 = gsnap(b);
+    printf("stepreact(v2): before the trigger under study: plan_live=%d subq=%lld"
+           " declared_for=%llu step_retirements=%llu reactivations=%llu"
+           " bypass_pending_at=%d\n",
+           int(pre2.plan_live), pre2.subq, pre2.declared_for, pre2.step_retirements,
+           pre2.reactivations, G_alt);
+    fflush(stdout);
+
+    // G_alt - 1 completes on the OLD uniform pattern: complete evidence that
+    //  reproduces the live plan, gathered BELOW the generation the bypass names
+    for(int r = 0; r < N; r++) {
+      arrive_on(r, at_gen(b, G_alt - 1), 1);
+    }
+    if(!watch(at_gen(b, G_alt - 1), "stepreact", 30)) {
+      printf("stepreact: FAIL - stalled at generation %d\n", G_alt - 1);
+      fflush(stdout);
+      exit(3);
+    }
+
+    const GatherSnap at2 = gsnap(b);
+    printf("stepreact(v2): AFTER: plan_live=%d subq=%lld expected_at_next=%d"
+           " step_retirements=+%llu reactivations=+%llu rebuilds=+%llu"
+           " stale_discarded=+%llu\n",
+           int(at2.plan_live), at2.subq, N, at2.step_retirements - pre2.step_retirements,
+           at2.reactivations - pre2.reactivations, at2.rebuilds - pre2.rebuilds,
+           at2.stale_discarded - pre2.stale_discarded);
+    fflush(stdout);
+
+    // finish legally: expected is N from G_alt on, the owner owes nothing and
+    //  the leaf owes two
+    for(int g = G_alt; g <= G_alt + 8; g++) {
+      for(int r = 1; r < N; r++) {
+        if((g == G_alt) && (r == leaf)) {
+          continue; // both already made, on the handle the raise returned
+        }
+        arrive_on(r, at_gen(b, g), (r == leaf) ? 2 : 1);
+      }
+      if(!watch(at_gen(b, g), "stepreact", 30)) {
+        printf("stepreact: FAIL - stalled at generation %d after the net-zero"
+               " step (expected=%d)\n",
+               g, N);
+        fflush(stdout);
+        exit(3);
+      }
+    }
+
+    if(!pre2.plan_live) {
+      printf("stepreact: INCOMPLETE - no live plan going into the trigger under"
+             " study, so there was nothing for the bypass retirement to retire"
+             " and nothing for a reactivation to reinstate\n");
+      fflush(stdout);
+      exit(7);
+    }
+    if(at2.reactivations > pre2.reactivations) {
+      printf("stepreact: FAIL - the trigger that retired the plan for a BYPASSING"
+             " NODE at generation %d REACTIVATED it in the same critical section"
+             " (+%llu) from evidence gathered at generation %d, where that node"
+             " still arrived through the tree.  The discard weighs only the"
+             " count step, and a deferred bypass retirement invalidates the"
+             " evidence for the same reason (round 11, the dual of G11-01)\n",
+             G_alt, at2.reactivations - pre2.reactivations, G_alt - 1);
+      fflush(stdout);
+      exit(5);
+    }
+    if(at2.stale_discarded == pre2.stale_discarded) {
+      printf("stepreact: INCOMPLETE - no reactivation, but the discard branch"
+             " never ran either, so this run did not reach the case under study."
+             " Either no gathering was declared for generation %d, or the"
+             " deferral was not armed at %d (check that the leaf's arrivals"
+             " there really bypassed), or the net-zero step was not net zero\n",
+             G_alt - 1, G_alt);
+      fflush(stdout);
+      exit(7);
+    }
+    printf("stepreact: PASS - variant 2: the trigger retired the plan for a"
+           " bypassing node at generation %d and discarded the evidence gathered"
+           " at %d (+%llu) instead of rebuilding from it; no reactivation\n",
+           G_alt, G_alt - 1, at2.stale_discarded - pre2.stale_discarded);
+    fflush(stdout);
+    return;
+  }
+
   // THE OWNER RAISES, for the same reason farfut -variant 1 makes the owner the
   //  alterer: a REMOTE node's gated arrival reaches the owner as a ts-arrival
   //  and retires the live plan on first sight (rule 8.1), which would leave
@@ -5219,13 +5354,18 @@ static void ad_judge(const void *data, size_t, const void *, size_t, Processor)
     fflush(stdout);
     exit(5);
   }
-  // ... AND THE DEPARTURES MUST NOT TRACK THE NUMBER OF GAPS.  This is the
-  //  upper guard rather than the claim: the run produces one departure today,
-  //  but a future change that puts a departed arrival-only rank back in the set
-  //  would make repeated departures possible, and then the count is what
-  //  matters.  The allowance is deliberately loose - three times the doublings
-  //  a backoff needs to outgrow the gap - because what is being tested is
-  //  convergence, not a count.
+  // ... AND THE DEPARTURES MUST NOT TRACK THE NUMBER OF GAPS.  THIS GUARD CANNOT
+  //  FIRE TODAY AND IS NOT PART OF THE CLAIM, which is worth saying out loud
+  //  because the text above it cites a ruling about "the cycle running for the
+  //  life of the barrier" and THIS RUN CANNOT PRODUCE A SECOND DEPARTURE: a
+  //  departed rank is told no watermark, consider_departure_locked never runs
+  //  for it again, and an arrival-only rank with no records takes neither way
+  //  back in.  So 'departs' is 1, the allowance is 15, and the test below is
+  //  dead - it is kept as a guard for a future change that puts such a rank
+  //  back in the set, after which the count is what would matter, and the
+  //  measured convergence claim would then need a probe that can see it.  What
+  //  this probe actually establishes is the two tests above: the return is
+  //  counted, and it is charged exactly once (hostile review).
   unsigned doublings = 0;
   for(unsigned t = BarrierImpl::DEPART_K_INITIAL; t < unsigned(a.gen); t *= 2) {
     doublings++;
@@ -6103,7 +6243,19 @@ static void run_a7chain(void)
   }
   const int W = 6; // the generation the chain names
   const int G = (opt_gens > 0) ? opt_gens : 16;
-  const int A = N - 1; // the alterer
+  // THE OWNER IS THE ALTERER, AND THAT IS THE FIX FOR A RACE, not a convenience.
+  //  This probe reads the OWNER'S expected() immediately after the alteration
+  //  call returns.  A NON-OWNER's alter_arrival_count records a message and
+  //  returns once it is emitted; the owner applies it only in
+  //  handle_remote_alter, and this file's own note beside the ts-arrival
+  //  handler says the transport does not order those sends - so the read could
+  //  land before the owner had applied either half of the chain and report
+  //  expected(W) == N, failing on a correct build.  A hostile read found that;
+  //  the probe is registered in CI, so it would have been a live flake.  The
+  //  owner applies its own alteration INLINE, under the same mutex, before the
+  //  call returns, which makes the read exact.  Nothing about A7's arithmetic
+  //  depends on who alters; 'netzero' covers the remote-alterer path.
+  const int A = 0; // the alterer, and the owner
   const int k = (variant == 1) ? 1 : 3;
   const int j = (variant == 1) ? 3 : 1;
   const int owed = ((k + 1 - j) > 0) ? (k + 1 - j) : 0;
@@ -6157,7 +6309,7 @@ static void run_a7chain(void)
     //  and the alterer's own share is already gone with its reserved arrival -
     //  so ONE more rank abstains from W on.  Nothing here is an alteration: a
     //  barrier's count says how many arrivals, not which process makes them.
-    for(int r = 0; r < A; r++) {
+    for(int r = 1; r < N; r++) {
       const bool abstain = (variant == 1) && (g >= W) && (r == 1);
       if(!abstain) {
         arrive_on(r, bg, 1);
@@ -6911,12 +7063,15 @@ static void hy_judge(const void *data, size_t, const void *, size_t, Processor)
   // ... and depart_K is exactly that many doublings from DEPART_K_INITIAL,
   //  saturating at DEPART_K_MAX.  Derived from the counter rather than fixed,
   //  so the test still means something if the run produces a second cycle.
+  //  DERIVED FROM THE CONSTANT, not from a literal.  This used to saturate at a
+  //  hardcoded 1024; RULINGS.md M-32 says DEPART_K_MAX "may be tuned later", and
+  //  tuning it would have turned this into a false FAIL (hostile review).
   unsigned expect_k = a.k_cap;
   for(unsigned long long i = 0; i < c.leave_rejoin_cycles; i++) {
-    if((expect_k * 2) <= 1024) {
+    if((expect_k * 2) <= BarrierImpl::DEPART_K_MAX) {
       expect_k *= 2;
     } else {
-      expect_k = 1024;
+      expect_k = BarrierImpl::DEPART_K_MAX;
     }
   }
   if(impl->depart_K != expect_k) {
@@ -7075,7 +7230,8 @@ static const ModeInfo MODES[] = {
      "P5/R11-02 one alteration that changes nothing must not cost the tree"},
     {"stepreact", 4, false,
      "M-30/G11-01 pre-step evidence must not rebuild the plan for after the step"
-     " ('-variant 1': the same thing across a coalescing drain)"},
+     " ('-variant 1': the same thing across a coalescing drain; '-variant 2':"
+     " the same thing when a deferred BYPASS retirement is what invalidates it)"},
     {"pwait", 2, false,
      "P1/M-32 a process consulting on a period must stop leaving and rejoining"
      " ('-variant P' sets the period)"},
