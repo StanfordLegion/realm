@@ -3519,10 +3519,28 @@ static void run_valveleaf_netzero(void)
   //  plan stays live into it.  A lowering needs no arrival on its handle (A5),
   //  so the owner owes nothing extra, and the leaf's '+1' still obliges k+1 = 2
   //  there - one of which goes on the handle and bypasses.
-  valve_state(b, F, "before the chain");
+  //  THE COUNT AT F, derived once and checked against the probe's own print.
+  //  Before the step, expected(F) = N + 1 (the base plus the leaf's persistent
+  //  raise from A).  The owner's '-1' takes it to N and the leaf's '+1' puts it
+  //  back, so expected(F) = N + 1 throughout - which the 'before the step' and
+  //  'after the step' lines print, so a later reader can check it.  Who owes
+  //  what there:
+  //    - the OWNER owes NOTHING.  Rule 9: a negative alteration behaves as an
+  //      arrival - it reduces the count still outstanding, ONE effect applied
+  //      once - so the lowering is the owner's arrival at F and arriving again
+  //      would over-arrive.
+  //    - the LEAF owes THREE: its base one, the one its raise at A added, and
+  //      the one this raise adds.  A2 requires k + 1 = 2 of them on the handle
+  //      this call returns; all three go there, which is legal because a handle
+  //      ORDERS arrivals rather than assigning them (A4).
+  //    - the other N - 2 ranks owe one each.
+  //  (N - 2) + 3 + 0 = N + 1.  Getting this wrong by one is a HANG at F that
+  //  looks exactly like the defect under study - the first version of this
+  //  variant gave the leaf two and stalled on BOTH arms, which is the tell.
+  valve_state(b, F, "before the step");
   (void)at_gen(b, F).alter_arrival_count(-1);
-  arrive_on(leaf, at_gen(b, F), 2, /*use_ts=*/1, /*alter=*/1);
-  valve_state(b, F, "after the chain and the bypassed arrivals");
+  arrive_on(leaf, at_gen(b, F), 3, /*use_ts=*/1, /*alter=*/1);
+  valve_state(b, F, "after the step and the bypassed arrivals");
 
   //  At F the count is N+1 again (the owner's -1 and the leaf's +1 cancel), the
   //  leaf has already made its two arrivals on the handle, and the OWNER owes
@@ -3535,9 +3553,9 @@ static void run_valveleaf_netzero(void)
       }
       if((g == F) && (r == 0)) {
         // THE OWNER'S LOWERING IS ITS ARRIVAL (rule 9), so arriving again here
-        //  would OVER-ARRIVE generation F.  Counted: (N - 2) ranks at one each,
-        //  the leaf's two on its handle, and the owner's lowering - which is
-        //  (8 - 2) + 2 + 1 = 9 = expected(F) at eight ranks.
+        //  would OVER-ARRIVE generation F.  See the derivation above the step:
+        //  (N - 2) ranks at one each, the leaf's three on its handle, and
+        //  nothing from the owner - which is N + 1 = expected(F).
         continue;
       }
       arrive_on(r, at_gen(b, g), (r == leaf) ? 2 : 1);
@@ -3546,17 +3564,17 @@ static void run_valveleaf_netzero(void)
       valve_state(b, F, "at F, after every arrival");
     }
     if(!watch(at_gen(b, g), "valveleaf", 60)) {
-      printf("valveleaf: FAIL - stalled at generation %d with rank %d's net-zero"
-             " chain naming generation %d.  One of its two arrivals there carries"
-             " the chain's timestamp and bypasses the tree, while the live plan"
-             " still gives it a quota of two - so the relay above it sits at or"
-             " below quota and nothing flushes.  The step is ZERO, so neither"
+      printf("valveleaf: FAIL - stalled at generation %d with the net-zero step"
+             " at generation %d.  All three of rank %d's arrivals there carry the"
+             " raise's timestamp and bypass the tree, while the live plan still"
+             " gives it a quota - so the relay above it sits at or below quota"
+             " and nothing flushes.  The step is ZERO, so neither"
              " rule 9 nor M-30 retires the plan; the node has already been seen"
              " bypassing, so there is no second bypass retirement; and no plan"
              " switch happens here, so the install-time half of the valve never"
              " runs.  The receipt-time valve is the only thing that opens this,"
              " and this is the hang (round 11, G11-05)\n",
-             g, leaf, F);
+             g, F, leaf);
       fflush(stdout);
       exit(3);
     }
