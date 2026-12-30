@@ -478,9 +478,12 @@ set(_barrier_regression_multirank
 #  of each cannot reach that path at all.  Registering only variant 0 left the
 #  coalescing half of M-30 and the whole of G11-01's prune-side arm untested in
 #  CI, which is how both were found by a reviewer rather than by this suite.
-#  Each entry is 'name:mode:extra args'.
+#  Each entry is 'name|mode|extra args', separated with '|' and NOT with ';':
+#  a ';' inside an entry makes the entry itself two list elements, which is how
+#  the first version of this registered a test called
+#  'barrier_regression_mr_1' twice and failed configure outright.
 set(_barrier_regression_multirank_variants
-    "farfut_coalesce:farfut:-variant;1" "stepreact_coalesce:stepreact:-variant;1"
+    "farfut_coalesce|farfut|-variant 1" "stepreact_coalesce|stepreact|-variant 1"
 )
 # A LAUNCHER IS NOT A NETWORK (round 11, G11-04).  'mpiexec' being on PATH says
 #  only that four PROCESSES can be started; without a network module compiled in,
@@ -562,10 +565,11 @@ if(MPIEXEC_EXECUTABLE AND _realm_have_network AND (BARRIER_MULTIRANK_RANKS GREAT
       list(APPEND _barrier_mr_tests barrier_regression_mr_${_m})
     endforeach()
     foreach(_v IN LISTS _barrier_regression_multirank_variants)
-      string(REPLACE ":" ";" _vparts "${_v}")
+      string(REPLACE "|" ";" _vparts "${_v}")
       list(GET _vparts 0 _vname)
       list(GET _vparts 1 _vmode)
-      list(GET _vparts 2 _vargs)
+      list(GET _vparts 2 _vargs_str)
+      separate_arguments(_vargs UNIX_COMMAND "${_vargs_str}")
       add_test(
         NAME barrier_regression_mr_${_vname}
         COMMAND
