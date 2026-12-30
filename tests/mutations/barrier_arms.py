@@ -237,6 +237,29 @@ ARMS = {
                " backoff could only grow if the detector fired, and the detector"
                " could only fire if the node came back.",
     },
+    "eagerbypass": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """          const gen_t wm = generation.load();
+          if(arrival_gen <= (wm + 1)) {""",
+            """          const gen_t wm = generation.load();
+          if(true || (arrival_gen <= (wm + 1))) {""",
+        )],
+        "probe": "farfut -variant 2",
+        "expect": "FAIL (a plan rebuild and a bypass retirement inside the"
+                  " window whose arrival pattern never changed)",
+        "why": "R11-05, and M-30 for the other half of the same call.  The raise"
+               " obliges k+1 arrivals at the generation it NAMES, and a client"
+               " may make them straight away; they carry the handle's timestamp,"
+               " so they bypass the tree.  Retiring the live plan on receipt"
+               " charges every generation between the call and the named one an"
+               " eager run, on an arrival pattern that never changed.  The plan"
+               " is wrong from the named generation on and not before it: below"
+               " it, the node arrives through the tree and the plan describes it"
+               " exactly.  'farfut -variant 0' cannot catch this - it makes the"
+               " alteration with a count of ZERO, so no bypassed arrival is ever"
+               " sent.",
+    },
     "declineclear": {
         "file": BARRIER_CC,
         "edits": [

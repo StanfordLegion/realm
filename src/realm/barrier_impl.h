@@ -1166,6 +1166,42 @@ namespace Realm {
     //  used to be contrasted with (rule 8.1's membership) is gone.
     std::set<NodeID> ts_seen_bypassing;
 
+    // OWNER ONLY - M-30 FOR A BYPASSED ARRIVAL (round 11, R11-05).  The lowest
+    //  generation at or above which a newly-seen bypassing node's share is
+    //  missing from the tree, and for which the retirement that answers it has
+    //  not happened yet; 0 means there is none outstanding.
+    //
+    // WHY IT EXISTS.  The retirement above used to fire on RECEIPT, whatever
+    //  generation the bypassed arrival named.  A remote rank that raises a
+    //  far-future generation sends its reserved arrival there as a bypassed
+    //  arrival, so the plan was retired immediately and every generation
+    //  between then and that one ran eager - which is precisely the cost M-30
+    //  removed on the alteration path and the maintainer's round-11 statement
+    //  of intent forbids: "nothing would interfere with the repeated
+    //  generations up to the point that the repeated pattern is broken".  The
+    //  plan is wrong from the named generation ON, and that is where it is
+    //  retired.  Generations below it are unaffected: the node arrives through
+    //  the tree for all of them.
+    //
+    // THE INVARIANT.  Non-zero implies all of:
+    //    - some node is in 'ts_seen_bypassing' whose first bypassed arrival
+    //      named this generation, and that generation is still above the
+    //      watermark;
+    //    - a plan is live (my_epoch != 0 and not retired) - it is cleared by
+    //      retire_plan_locked, below, for any reason the plan is retired,
+    //      because a plan built AFTER a node started bypassing was built from
+    //      evidence that already reflects it and has nothing to retire.  A
+    //      value surviving a retirement would retire the NEXT plan for a stale
+    //      reason;
+    //    - exactly one generation is named: a second bypassing node lowers it
+    //      if its generation is lower and leaves it alone otherwise, because
+    //      the earliest is the one that decides when the plan stops fitting.
+    //
+    // WRITE SITES: handle_remote_ts_arrival (set), retire_bypass_locked
+    //  (cleared when it fires), retire_plan_locked (cleared), init() and the
+    //  destructor (per-lifetime).  Read on the trigger path only.
+    gen_t ts_bypass_retire_at = 0;
+
     // RULE 8.1 - how long a handle's timestamp keeps an arrival off the tree:
     //  only through the first generation this node used it at, since later
     //  generations are held behind that one anyway (ARRIVAL_PROTOCOL.md rule
@@ -1730,6 +1766,10 @@ namespace Realm {
     //  Also deliberately non-zero when there was no plan to retire at all - the
     //  question is about the count, not about the plan.
     gen_t retire_at_count_step_locked(gen_t absorbed_step_gen, PendingSends &sends);
+    // R11-05 - the same deferral for a BYPASSED ARRIVAL naming a generation
+    //  above the one about to open.  Called on the trigger path beside the one
+    //  above; see 'ts_bypass_retire_at'.
+    void retire_bypass_locked(PendingSends &sends);
     // R3-07 - the owner's bypass-slack valve: flush a generation whose
     //  bypassed arrivals have eaten past what the live plan left for them.
     void check_bypass_slack_locked(gen_t gen, Generation &g, PendingSends &sends);

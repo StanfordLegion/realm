@@ -1526,6 +1526,8 @@ namespace Realm {
     gather_declared_for = 0; // per-lifetime: a stale value retires a plan the
                              //  NEXT barrier on this slot just built
     ts_seen_bypassing.clear();
+    ts_bypass_retire_at = 0; // per-lifetime: a stale value retires the next
+                             //  allocation's first plan for this one's reason
     handle_first_gen.clear();
     generation.store_release(0);
   }
@@ -2222,6 +2224,13 @@ namespace Realm {
                           cur_plan.kids.end());
     inval_epoch = my_epoch;
     plan_rebuild_pending = true;
+    // R11-05 - A DEFERRED BYPASS RETIREMENT DIES WITH THE PLAN IT WAS ABOUT.
+    //  Whatever retired the plan, the replacement will be built from evidence
+    //  gathered while the bypassing node was already bypassing, so it gives
+    //  that node no tree share and there is nothing left to retire.  A value
+    //  surviving this would retire the NEXT plan for a reason that no longer
+    //  applies - the stale-reactivation shape of G11-01, one flag over.
+    ts_bypass_retire_at = 0;
 
     log_barrier.info() << "retiring barrier plan: " << me << " epoch=" << my_epoch;
   }
@@ -2668,6 +2677,37 @@ namespace Realm {
       counters.slack_valve_flushes++; // T-2: attributable, unlike owner_valve_flushes
       enter_flush_locked(g, gen, sends);
     }
+  }
+
+  // R11-05 - the deferred half of the bypass retirement.  Called on the trigger
+  //  path, after the watermark has moved, so 'generation.load() + 1' is the
+  //  generation about to open - the same place and the same test as
+  //  retire_at_count_step_locked's M-30 arm.
+  void BarrierImpl::retire_bypass_locked(PendingSends &sends)
+  {
+    REALM_BARRIER_ASSERT_LOCKED();
+    if(ts_bypass_retire_at == 0) {
+      return;
+    }
+    // AT OR BELOW, not equal: a drain that coalesces several generations into
+    //  one critical section steps straight over the named generation, which is
+    //  how the M-30 arm beside this one lost its retirement entirely and needed
+    //  the prune's answer as a backstop.  Here the state IS a generation rather
+    //  than a map entry, so nothing folds it away and the comparison suffices.
+    if(ts_bypass_retire_at > (generation.load() + 1)) {
+      return;
+    }
+    const gen_t named = ts_bypass_retire_at;
+    // one retirement per deferral, whether or not retire_plan_locked finds a
+    //  plan still to retire
+    ts_bypass_retire_at = 0;
+    if((my_epoch == 0) || plan_retired_locked()) {
+      return; // N-3: nothing to retire, so do not move the counter either
+    }
+    counters.bypass_retirements++;
+    log_barrier.info() << "retiring barrier plan at the generation a bypassing"
+                       << " node's arrival named: " << me << " gen=" << named;
+    retire_plan_locked(sends);
   }
 
   BarrierImpl::gen_t BarrierImpl::prune_alter_state_locked(gen_t watermark)
@@ -5337,6 +5377,11 @@ namespace Realm {
     //  to open, which is what lets rule 9's own retirement stay behind for an
     //  alteration naming a far-future generation.
     const gen_t stepped_at = retire_at_count_step_locked(absorbed_step_gen, sends);
+    // R11-05 - and the same deferral for a bypassed arrival that named a
+    //  generation above the one that was about to open when it arrived.  AFTER
+    //  the step retirement, so that when both are due the step's message - which
+    //  names the alteration - is the one in the log.
+    retire_bypass_locked(sends);
 
     // G11-01 - EVIDENCE FROM BEFORE A COUNT STEP DESCRIBES THE WRONG COUNT.
     //  'agg' was merged out of the flush maps of a generation at or below
@@ -6997,10 +7042,28 @@ namespace Realm {
         // at most once per node per barrier lifetime, so it stays bounded.
         const bool first_time = ts_seen_bypassing.insert(from).second;
         if(first_time && cur_plan.inplan) {
-          counters.bypass_retirements++;
-          log_barrier.info() << "retiring barrier plan for a bypassing node: " << me
-                             << " node=" << from << " altered=" << (local_ts != 0);
-          retire_plan_locked(sends);
+          // ... BUT NOT BEFORE THE GENERATION IT NAMES (M-30 for a bypassed
+          //  arrival; round 11, R11-05).  The plan is wrong from 'arrival_gen'
+          //  on and not before it: for every generation below, this node
+          //  arrives through the tree and the plan describes it exactly.
+          //  Retiring here charged a remote rank's far-future raise an eager
+          //  run from now until that generation, which is the cost M-30 removed
+          //  on the alteration path.  'farfut' only misses it because it makes
+          //  the OWNER the alterer, and an owner sends itself no message.
+          const gen_t wm = generation.load();
+          if(arrival_gen <= (wm + 1)) {
+            counters.bypass_retirements++;
+            log_barrier.info() << "retiring barrier plan for a bypassing node: " << me
+                               << " node=" << from << " gen=" << arrival_gen
+                               << " altered=" << (local_ts != 0);
+            retire_plan_locked(sends);
+          } else if((ts_bypass_retire_at == 0) || (arrival_gen < ts_bypass_retire_at)) {
+            // the EARLIEST outstanding one decides when the plan stops fitting
+            ts_bypass_retire_at = arrival_gen;
+            log_barrier.info() << "deferring the bypass retirement to the"
+                               << " generation it names: " << me << " node=" << from
+                               << " gen=" << arrival_gen << " watermark=" << wm;
+          }
         }
       }
 

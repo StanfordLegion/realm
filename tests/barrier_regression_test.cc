@@ -339,6 +339,12 @@ struct CounterSnap {
   //  saved it a run that never reached the hazard.
   unsigned long long slack;
   unsigned long long slack_install;
+  // R11-05: plans retired because a node was seen bypassing the tree.  The
+  //  oracle for the deferred half - 'flush_episodes' cannot serve, because a
+  //  bypassed arrival naming a FUTURE generation legitimately flushes THAT
+  //  generation through the slack valve and the counter cannot tell which
+  //  generation an episode was for.
+  unsigned long long bypass_retire;
 };
 
 // what the R4-03 gathering probes judge: the retirement count, the declaration
@@ -512,7 +518,7 @@ static CounterSnap snap(Barrier b)
       c.flush_episodes,       c.plan_rebuilds,           c.plan_rebuilds_declined,
       c.gathering_declared,   c.reports_received,        c.owner_valve_flushes,
       c.ts_arrivals_received, c.reloc_arrivals_received, c.backoff_forgotten,
-      c.slack_valve_flushes,  c.slack_install_flushes};
+      c.slack_valve_flushes,  c.slack_install_flushes,   c.bypass_retirements};
 }
 
 ////////////////////////////////////////////////////////////////////////
@@ -4195,6 +4201,18 @@ static void run_farfut(void)
     run_farfut_coalesce();
     return;
   }
+  // VARIANT 2 - THE ARRIVAL, NOT THE ALTERATION (round 11, R11-05).  Variant 0
+  //  below makes the far-future raise and NO arrival at it (count 0), so no
+  //  bypassed arrival ever reaches the owner and the only thing under test is
+  //  rule 9's deferral.  But the raise OBLIGES k+1 arrivals at the generation
+  //  it names, on the handle it returned, and a client may make them straight
+  //  away - A5 only requires that it still owed one when it called.  Those
+  //  arrivals carry the handle's timestamp, so they BYPASS the tree, and the
+  //  owner used to retire the live plan the moment it saw the first one from a
+  //  node, whatever generation it named.  Every generation between then and the
+  //  named one then ran eager - the same cost M-30 removed on the alteration
+  //  path, reached by the other half of the same call.
+  const bool early_arrival = (variant == 2);
   const int N = num_ranks();
   const int G = (opt_gens > 0) ? opt_gens : 60;
   // NOT named FAR: that is a legacy Windows macro (windef.h defines it empty
@@ -4224,7 +4242,12 @@ static void run_farfut(void)
   //  so the raise is legal (RULINGS.md A5), and nothing in this run ever
   //  reaches it.  arrive_on blocks until the call has returned on rank 1.
   const CounterSnap pre = snap(b);
-  arrive_on(1, at_gen(b, far_gen), 0, 0, /*alter=*/1);
+  //  'early_arrival' makes the two arrivals the raise obliges (k + 1 = 2, A2)
+  //  on the handle it returns, immediately, which is what sends the bypassed
+  //  arrival naming 'far_gen'.
+  arrive_on(1, at_gen(b, far_gen), early_arrival ? 2 : 0,
+            /*use_ts=*/early_arrival ? 1 : 0,
+            /*alter=*/1);
 
   // gens W+1..W+M - still PLAIN, and the pattern is identical to the window
   //  before the call.  M-30: these generations are owed the fast path.
@@ -4241,10 +4264,46 @@ static void run_farfut(void)
   const CounterSnap mid = snap(b);
   const unsigned long long d_fl = mid.flush - pre.flush;
   const unsigned long long d_reb = mid.rebuilds - pre.rebuilds;
-  printf("farfut: M-30 window gens %d-%d flush=%llu rebuilds=%llu (raise names %d)\n",
-         W + 1, W + M, d_fl, d_reb, far_gen);
+  const unsigned long long d_byp = mid.bypass_retire - pre.bypass_retire;
+  printf("farfut: M-30 window gens %d-%d flush=%llu rebuilds=%llu"
+         " bypass_retirements=%llu (raise names %d, early_arrival=%d)\n",
+         W + 1, W + M, d_fl, d_reb, d_byp, far_gen, int(early_arrival));
   fflush(stdout);
-  if((d_fl != 0) || (d_reb != 0)) {
+  // VARIANT 2 IS JUDGED ON THE RETIREMENT AND THE REBUILD, NOT ON 'flush'.  A
+  //  bypassed arrival naming a FUTURE generation legitimately flushes THAT
+  //  generation: R3-07's slack valve sees 'ts_acc + subtree_quota' exceed
+  //  expected() there and makes it eager, which is one generation's cost, far
+  //  away, and is what stops a relay stranding when it comes.  'flush_episodes'
+  //  cannot say which generation an episode was for, so insisting on zero here
+  //  would be an oracle that fails on correct behaviour - the broken-instrument
+  //  failure this round had four of.  What must be zero is the RETIREMENT of
+  //  the live plan and the rebuild that follows it, because those are what cost
+  //  the generations in this window their fast path.
+  if(early_arrival) {
+    if((d_reb != 0) || (d_byp != 0)) {
+      printf("farfut: FAIL - the two arrivals the raise obliges at generation %d,"
+             " made early, cost %llu plan rebuild(s) and %llu bypass retirement(s)"
+             " in generations %d-%d, whose arrival pattern never changed.  The"
+             " plan is wrong from the generation the arrival NAMES on and not"
+             " before it: for every generation below, rank 1 arrives through the"
+             " tree and the plan describes it exactly (round 11, R11-05; M-30 is"
+             " the same carve-out on the alteration half of this call)\n",
+             far_gen, d_reb, d_byp, W + 1, W + M);
+      fflush(stdout);
+      exit(5);
+    }
+    // ... AND THE DEFERRAL MUST ACTUALLY BE ARMED, or this variant is variant 0
+    //  with extra steps: without a bypassed arrival having reached the owner
+    //  there is nothing to defer and the zeros above mean nothing.
+    if(mid.ts == pre.ts) {
+      printf("farfut: INCOMPLETE - no timestamped arrival reached the owner in"
+             " this window (ts_arrivals_received unchanged), so the bypassed"
+             " arrival that this variant exists for was never sent and the"
+             " retirement had nothing to defer\n");
+      fflush(stdout);
+      exit(7);
+    }
+  } else if((d_fl != 0) || (d_reb != 0)) {
     printf("farfut: FAIL - a raise naming generation %d cost %llu flush episode(s)"
            " and %llu plan rebuild(s) in generations %d-%d, whose arrival pattern"
            " never changed.  RULINGS.md M-30: the carve-out covers the generation"
@@ -6702,7 +6761,8 @@ static const ModeInfo MODES[] = {
      "measures what relocation costs when every rank defers on the owner"},
     {"farfut", 4, false,
      "R8-03 a far-future raise must not flush every generation until it lands"
-     " ('-variant 1': M-30, the retirement survives a coalescing drain)"},
+     " ('-variant 1': M-30, the retirement survives a coalescing drain;"
+     " '-variant 2': R11-05, nor may the ARRIVAL the raise obliges)"},
     {"allalter", 4, false,
      "P5 an alteration must not cost a rank the fast path for ever"},
     {"arronly", 4, false, "P5/M-05 an ARRIVAL-ONLY rank must get the tree back too"},
