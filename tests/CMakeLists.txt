@@ -470,9 +470,32 @@ set(BARRIER_MULTIRANK_RANKS
 )
 set(_barrier_regression_multirank
     pwait arronly allalter farfut recovery relocall planreturn pullstag cycleN
-    relocswitch
+    relocswitch stepreact
 )
-if(MPIEXEC_EXECUTABLE AND (BARRIER_MULTIRANK_RANKS GREATER_EQUAL 4))
+# ... AND THE VARIANTS, which are separate PROBES and not separate settings of
+#  one.  'farfut -variant 1' and 'stepreact -variant 1' build a COALESCING
+#  drain - several generations completed in one critical section - and variant 0
+#  of each cannot reach that path at all.  Registering only variant 0 left the
+#  coalescing half of M-30 and the whole of G11-01's prune-side arm untested in
+#  CI, which is how both were found by a reviewer rather than by this suite.
+#  Each entry is 'name:mode:extra args'.
+set(_barrier_regression_multirank_variants
+    "farfut_coalesce:farfut:-variant;1" "stepreact_coalesce:stepreact:-variant;1"
+)
+# A LAUNCHER IS NOT A NETWORK (round 11, G11-04).  'mpiexec' being on PATH says
+#  only that four PROCESSES can be started; without a network module compiled in,
+#  Realm gives each of them its own single-rank runtime, num_ranks() is 1 in all
+#  four, and every probe here exits 77.  SKIP_RETURN_CODE turns that into a tidy
+#  "Skipped" - a test that could never run, in a build that could never run it,
+#  reported as if it had been considered.  The neighbouring poisoncap_overflow
+#  has no such escape: expect_fatal.cmake refuses to score a skip, so on a
+#  build with mpiexec and no network it goes RED for a reason that has nothing
+#  to do with the barrier.  Both are gated on a network module from here on.
+set(_realm_have_network FALSE)
+if(REALM_USE_GASNETEX OR REALM_USE_MPI OR REALM_USE_UCX)
+  set(_realm_have_network TRUE)
+endif()
+if(MPIEXEC_EXECUTABLE AND _realm_have_network AND (BARRIER_MULTIRANK_RANKS GREATER_EQUAL 4))
   # OVERSUBSCRIPTION, PORTABLY.  A runner may offer fewer slots than this asks
   #  for, and Open MPI REFUSES to start more ranks than it sees slots for.  The
   #  command-line flag for allowing it is not portable - '--oversubscribe' is
@@ -493,10 +516,18 @@ if(MPIEXEC_EXECUTABLE AND (BARRIER_MULTIRANK_RANKS GREATER_EQUAL 4))
   #  a machine that was never going to be able to run them.  It launches the
   #  requested ranks on a trivial program with exactly the environment the tests
   #  will use.
+  #  EXACTLY the command shape add_test() uses below, down to
+  #  ${CMAKE_TEST_LAUNCHER} in front and ${MPIEXEC_POSTFLAGS} behind the
+  #  program (round 11, G11-04).  A probe that omits either answers a different
+  #  question from the one the tests ask: on a cross-compiled or containerised
+  #  build the launcher prefix is what makes the program runnable at all, and
+  #  MPIEXEC_POSTFLAGS is where a site puts the flags its mpiexec requires.  A
+  #  probe that passes where the tests fail is worse than no probe.
   execute_process(
-    COMMAND ${CMAKE_COMMAND} -E env ${_barrier_mr_env} "${MPIEXEC_EXECUTABLE}"
-            ${MPIEXEC_NUMPROC_FLAG} ${BARRIER_MULTIRANK_RANKS} ${MPIEXEC_PREFLAGS}
-            ${CMAKE_COMMAND} -E true
+    COMMAND ${CMAKE_COMMAND} -E env ${_barrier_mr_env} ${CMAKE_TEST_LAUNCHER}
+            "${MPIEXEC_EXECUTABLE}" ${MPIEXEC_NUMPROC_FLAG}
+            ${BARRIER_MULTIRANK_RANKS} ${MPIEXEC_PREFLAGS} ${CMAKE_COMMAND} -E true
+            ${MPIEXEC_POSTFLAGS}
     RESULT_VARIABLE _barrier_mr_launch_rc
     OUTPUT_VARIABLE _barrier_mr_launch_out
     ERROR_VARIABLE _barrier_mr_launch_out
@@ -528,6 +559,28 @@ if(MPIEXEC_EXECUTABLE AND (BARRIER_MULTIRANK_RANKS GREATER_EQUAL 4))
                    "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
       )
       list(APPEND _integ_extra_tests barrier_regression_mr_${_m})
+      list(APPEND _barrier_mr_tests barrier_regression_mr_${_m})
+    endforeach()
+    foreach(_v IN LISTS _barrier_regression_multirank_variants)
+      string(REPLACE ":" ";" _vparts "${_v}")
+      list(GET _vparts 0 _vname)
+      list(GET _vparts 1 _vmode)
+      list(GET _vparts 2 _vargs)
+      add_test(
+        NAME barrier_regression_mr_${_vname}
+        COMMAND
+          ${CMAKE_COMMAND} -E env ${_barrier_mr_env} ${CMAKE_TEST_LAUNCHER}
+          "${MPIEXEC_EXECUTABLE}" ${MPIEXEC_NUMPROC_FLAG} ${BARRIER_MULTIRANK_RANKS}
+          ${MPIEXEC_PREFLAGS} $<TARGET_FILE:barrier_regression_test> ${MPIEXEC_POSTFLAGS}
+          -mode ${_vmode} ${_vargs} -ll:cpu 1 -ll:barrier_plan_radix 2
+      )
+      set_tests_properties(
+        barrier_regression_mr_${_vname}
+        PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 RESOURCE_LOCK
+                   "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+      )
+      list(APPEND _integ_extra_tests barrier_regression_mr_${_vname})
+      list(APPEND _barrier_mr_tests barrier_regression_mr_${_vname})
     endforeach()
   endif()
 endif()
@@ -550,7 +603,7 @@ endif()
 #  the summary line.  expect_fatal refuses to score a skip, which is how that
 #  came to light; not registering it at all is the honest answer, because then
 #  nothing claims to have been checked.
-if(MPIEXEC_EXECUTABLE)
+if(MPIEXEC_EXECUTABLE AND _realm_have_network)
   add_test(
     NAME barrier_regression_poisoncap_overflow
     COMMAND ${CMAKE_COMMAND}
@@ -738,13 +791,22 @@ list(APPEND _integ_extra_tests barrier_regression_zerocount)
 # NOT REGISTERED HERE: the mechanism modes (gateswb, ownerchain, gatewin,
 #  gatherconv, installslack, latedec, gatephase) and barrier_scale_test's own
 #  P_SLACK / P_HANDOFF phases need enough ranks to build a RELAY, which is 6 at
-#  radix 2.  Registering those at 6 ranks failed every CI config that has a
-#  launcher, in 0.02s - the launcher refused to start them, not a timeout - and
-#  CI runners put every rank on one small machine anyway, so the ranks are not
-#  really distributed and the cost is not worth the coverage.  They are run on a
-#  real multi-node cluster instead; 'barrier_regression_test list' prints each
-#  mode's minimum rank count, and every mode is exercised there at exactly that
-#  minimum.  What runs here is the subset that reaches its target at 2 ranks.
+#  radix 2.  CI runners put every rank on one small machine, so at 6 the ranks
+#  are not really distributed and the cost outruns the coverage.  They are run
+#  on a real multi-node cluster instead; 'barrier_regression_test list' prints
+#  each mode's minimum rank count, and every mode is exercised there at exactly
+#  that minimum.
+#
+#  THE SENTENCE THAT USED TO END THIS PARAGRAPH IS NO LONGER TRUE and is
+#  corrected rather than deleted, because it was cited as a reason not to try:
+#  it said "what runs here is the subset that reaches its target at 2 ranks",
+#  and claimed that registering anything at more "failed every CI config that
+#  has a launcher, in 0.02s - the launcher refused to start them".  That 0.02s
+#  refusal was 'prte-rmaps-base:alloc-error', an OVERSUBSCRIPTION refusal with a
+#  portable fix (the MCA variables in _barrier_mr_env above), not a limit of the
+#  runners.  The thirteen barrier_regression_mr_* probes registered above run at
+#  BARRIER_MULTIRANK_RANKS = 4 on every CI config that has both a launcher and a
+#  network module, and were measured at 4, 6 and 8 before being registered.
 
 add_integration_test(taskreg "${REALM_TEST_DIR}/taskreg.cc")
 add_integration_test(idcheck "${REALM_TEST_DIR}/idcheck.cc")
@@ -1184,6 +1246,26 @@ set_tests_properties(
   ${_integ_list} ${_integ_extra_tests} PROPERTIES PROCESSORS ${TEST_PROCESSORS} ENVIRONMENT
                                                   "${TEST_ENV}" LABELS "integration"
 )
+
+# ... AND THEN CORRECT THE RANK COUNT FOR THE ONES THAT DO NOT USE IT (round 11,
+#  G11-04).  The multi-rank barrier probes run on BARRIER_MULTIRANK_RANKS and
+#  not on TEST_PROCESSORS - that is the whole point of their own cache variable -
+#  so the blanket PROCESSORS above told ctest each of them occupies two slots
+#  when it occupies four.  'ctest -j' then runs more of them at once than the
+#  machine has cores, and every one of these probes fails by HANGING, which is
+#  precisely what an oversubscribed runner makes a healthy run look like.  This
+#  override comes AFTER the blanket call because the last writer wins.
+#
+#  REALM_TEST_EXPECTED_RANKS in ${TEST_ENV} is also wrong for them, and is left
+#  alone deliberately: only rank_count_check reads it, and these probes judge
+#  their own rank count against the 'min_ranks' column of their own mode table,
+#  exiting 77 when the run is too small.  Anything added to
+#  barrier_regression_test that reads it has to fix this too.
+if(_barrier_mr_tests)
+  set_tests_properties(
+    ${_barrier_mr_tests} PROPERTIES PROCESSORS ${BARRIER_MULTIRANK_RANKS}
+  )
+endif()
 
 string(REPLACE ";" " " TEST_ARGS "${TEST_ARGS}")
 

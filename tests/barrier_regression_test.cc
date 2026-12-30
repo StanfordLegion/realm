@@ -357,6 +357,15 @@ struct GatherSnap {
   //  not a result either.
   bool plan_live;
   unsigned backoff;
+  // G11-01: the owner threw away gathered evidence because the count stepped
+  //  above the generation it came from.  THE BRANCH ITSELF, which is why it is
+  //  here: every symptom of the bug it prevents - a reactivation, a rebuild, a
+  //  doubled backoff - is reachable from several other paths, so a probe that
+  //  watched only those could not say whether this branch ran.
+  unsigned long long stale_discarded;
+  // ... and what the live plan predicts, so "the stale plan went back out" can
+  //  be stated as a number rather than inferred.
+  long long subq;
 };
 
 // A3b: how many times the best-effort unheld-raise check fired on this
@@ -385,6 +394,8 @@ static GatherSnap gsnap(Barrier b)
   g.step_retirements = c.step_retirements;
   g.plan_live = (impl->my_epoch != 0) && (impl->inval_epoch < impl->my_epoch);
   g.backoff = impl->gather_backoff;
+  g.stale_discarded = c.stale_evidence_discarded;
+  g.subq = static_cast<long long>(impl->cur_plan.subtree_quota);
   return g;
 }
 
@@ -4241,6 +4252,240 @@ static void run_farfut(void)
 // added in its place, and deliberately: this rank raises for a FAR-FUTURE
 // generation, so it holds no floor below the generation it altered and floor
 // expiry is irrelevant to it.  The rate is the whole oracle here.
+// stepreact (round 11, G11-01) - EVIDENCE GATHERED BEFORE A COUNT STEP MUST NOT
+// BUILD THE PLAN FOR AFTER IT.
+//
+// M-30 defers rule 9's retirement to the generation the alteration NAMES, and
+// retire_at_count_step_locked performs it on the trigger path.  Two statements
+// later, in the SAME critical section, check_triggers_locked builds a plan from
+// whatever the drain gathered - and what it gathered came from a generation
+// BELOW the step.  The consequences chain:
+//
+//   - the plan computed from pre-step evidence is the pre-step plan, so its
+//     hash matches 'last_plan_hash';
+//   - the retirement two statements above has just made plan_retired_locked()
+//     true, so the identical-plan SKIP is bypassed and the REACTIVATION arm
+//     runs instead;
+//   - the stale plan goes straight back out with its pre-step subtree quota -
+//     one Invalidate and one NewPlan, back to back - and the gathering backoff
+//     doubles for a gathering that taught nothing.
+//
+// Net effect: the retirement M-30 exists to perform is undone one statement
+// after it happens, and 'farfut -variant 1' - which judges the retirement
+// itself - cannot see it, because the retirement really did occur.
+//
+// WHY A RAISE AND NOT A DROP.  Under a drop the reinstated plan OVER-predicts
+// and build_new_plan_locked's own over-predict decline catches it, so the only
+// loss is the wasted gathering.  Under a RAISE it under-predicts, which no
+// test downstream rejects: relays fire early, the remainder arrives behind
+// them, nothing hangs and nothing complains.  That is the case this probe
+// builds.
+//
+// THE ORACLE IS 'plan_reactivations', NOT the discard counter.  A mutation that
+// leaves the counter and removes only the 'have_agg = false' beside it would
+// pass an oracle that read the counter, so the counter is PRINTED as the proof
+// the branch ran and the verdict is taken from the symptom: a reactivation
+// inside the trigger that retired the plan, leaving a live plan whose
+// subtree_quota is below expected() at the generation it now governs.
+//
+// Variant 0 is the look-ahead arm: the step is at 'watermark + 1' and
+// 'alter_steps' still holds it.  Variant 1 is the coalescing arm: the drain
+// advances past the step in one critical section and the prune folds the entry
+// away, so the evidence is stale against a step that only the prune saw.
+static void run_stepreact(void)
+{
+  const int N = num_ranks();
+  if(N < 4) {
+    printf("stepreact: SKIP - needs at least 4 ranks, have %d\n", N);
+    fflush(stdout);
+    exit(77);
+  }
+  require_radix(2, "stepreact");
+  const int W = 10;        // warm generations: a plan is installed and settled
+  const int G_alt = W + 5; // the generation the raise names
+  Barrier b = Barrier::create_barrier(N);
+
+  for(int g = 1; g <= W; g++) {
+    for(int r = 0; r < N; r++) {
+      arrive_on(r, at_gen(b, g), 1);
+    }
+    if(!watch(at_gen(b, g), "stepreact", 30)) {
+      printf("stepreact: FAIL - stalled warming up at generation %d\n", g);
+      fflush(stdout);
+      exit(3);
+    }
+  }
+
+  // THE OWNER RAISES, for the same reason farfut -variant 1 makes the owner the
+  //  alterer: a REMOTE node's gated arrival reaches the owner as a ts-arrival
+  //  and retires the live plan on first sight (rule 8.1), which would leave
+  //  nothing for the retirement under study to retire and no live plan for the
+  //  reactivation to reinstate.  The owner applies its own alteration inline.
+  //
+  //  COUNT ZERO: this call ALTERS and does not arrive.  The arrivals the raise
+  //  obliges (k + 1 = 2, RULINGS.md A2) are made further down, on the handle
+  //  this one returned - 'my_ts' carries it, and 'use_ts' picks it back up.
+  arrive_on(0, at_gen(b, G_alt), 0, /*use_ts=*/1, /*alter=*/1);
+
+  // the generations between the warm-up and the deviation run normally
+  for(int g = W + 1; g <= G_alt - 3; g++) {
+    for(int r = 0; r < N; r++) {
+      arrive_on(r, at_gen(b, g), 1);
+    }
+    if(!watch(at_gen(b, g), "stepreact", 30)) {
+      printf("stepreact: FAIL - stalled at generation %d\n", g);
+      fflush(stdout);
+      exit(3);
+    }
+  }
+
+  // ONE DEVIATING GENERATION, to get a gathering DECLARED for the generation
+  //  that matters.  Rank 1 skips and rank 2 arrives twice, so the total is
+  //  still N and the generation completes, but the owner sees a pattern that
+  //  does not match the plan, flushes, and - with the deviating rank's report
+  //  arriving last, so the evidence for THIS generation is partial - declares a
+  //  gathering for the next one.  That is what puts the owner in flush mode at
+  //  G_alt - 1 and arms 'plan_rebuild_pending', which the drain's gather loop
+  //  requires before it will merge anything at all.
+  arrive_on(0, at_gen(b, G_alt - 2), 1);
+  for(int r = 3; r < N; r++) {
+    arrive_on(r, at_gen(b, G_alt - 2), 1);
+  }
+  arrive_on(2, at_gen(b, G_alt - 2), 2);
+  if(!watch(at_gen(b, G_alt - 2), "stepreact", 30)) {
+    printf("stepreact: FAIL - stalled at the deviating generation %d\n", G_alt - 2);
+    fflush(stdout);
+    exit(3);
+  }
+
+  // SAMPLED BEFORE THE TRIGGER UNDER STUDY.  A zero reactivation count below
+  //  means nothing unless there was a live plan to reactivate and a declared
+  //  gathering to produce the evidence.
+  const GatherSnap pre = gsnap(b);
+  printf("stepreact(v%d): before the trigger under study: plan_live=%d subq=%lld"
+         " declared_for=%llu step_retirements=%llu reactivations=%llu backoff=%u\n",
+         variant, int(pre.plan_live), pre.subq, pre.declared_for, pre.step_retirements,
+         pre.reactivations, pre.backoff);
+  fflush(stdout);
+
+  if(variant == 0) {
+    // LOOK-AHEAD ARM.  Generation G_alt - 1 completes on the OLD uniform
+    //  pattern, so the evidence is complete and reproduces the live plan
+    //  exactly, and at that trigger 'alter_steps' still holds the step at
+    //  G_alt = watermark + 1.
+    for(int r = 0; r < N; r++) {
+      arrive_on(r, at_gen(b, G_alt - 1), 1);
+    }
+    if(!watch(at_gen(b, G_alt - 1), "stepreact", 30)) {
+      printf("stepreact: FAIL - stalled at generation %d\n", G_alt - 1);
+      fflush(stdout);
+      exit(3);
+    }
+  } else {
+    // COALESCING ARM.  G_alt is filled FIRST and G_alt - 1 LAST, so a single
+    //  arrival drains both in one critical section: the loop advances the
+    //  watermark past the step, the prune folds the entry out of 'alter_steps',
+    //  and the look-ahead test above finds nothing.  The evidence still comes
+    //  from G_alt - 1, the generation the owner is flushing.
+    arrive_on(0, at_gen(b, G_alt), 2, /*use_ts=*/1, /*alter=*/0);
+    for(int r = 1; r < N; r++) {
+      arrive_on(r, at_gen(b, G_alt), 1);
+    }
+    for(int r = 0; r < N; r++) {
+      arrive_on(r, at_gen(b, G_alt - 1), 1);
+    }
+    if(!watch(at_gen(b, G_alt), "stepreact", 60)) {
+      printf("stepreact: FAIL - stalled draining generations %d-%d\n", G_alt - 1, G_alt);
+      fflush(stdout);
+      exit(3);
+    }
+  }
+
+  const GatherSnap at = gsnap(b);
+  printf("stepreact(v%d): AFTER: plan_live=%d subq=%lld expected_at_next=%d"
+         " step_retirements=+%llu reactivations=+%llu rebuilds=+%llu"
+         " stale_discarded=+%llu backoff=%u\n",
+         variant, int(at.plan_live), at.subq, N + 1,
+         at.step_retirements - pre.step_retirements, at.reactivations - pre.reactivations,
+         at.rebuilds - pre.rebuilds, at.stale_discarded - pre.stale_discarded,
+         at.backoff);
+  fflush(stdout);
+
+  // FINISH THE BARRIER LEGALLY whichever way the judgement goes, so a failure
+  //  is reported rather than turning into a hang in some later generation.
+  if(variant == 0) {
+    arrive_on(0, at_gen(b, G_alt), 2, /*use_ts=*/1, /*alter=*/0);
+    for(int r = 1; r < N; r++) {
+      arrive_on(r, at_gen(b, G_alt), 1);
+    }
+    if(!watch(at_gen(b, G_alt), "stepreact", 30)) {
+      printf("stepreact: FAIL - stalled completing the altered generation %d\n", G_alt);
+      fflush(stdout);
+      exit(3);
+    }
+  }
+  for(int g = G_alt + 1; g <= G_alt + 8; g++) {
+    for(int r = 0; r < N; r++) {
+      arrive_on(r, at_gen(b, g), 1);
+    }
+    if(!watch(at_gen(b, g), "stepreact", 30)) {
+      printf("stepreact: FAIL - stalled after the step, at generation %d\n", g);
+      fflush(stdout);
+      exit(3);
+    }
+  }
+
+  // ---- the preconditions, each of which makes the verdict meaningless ----
+  if(!pre.plan_live) {
+    printf("stepreact: INCOMPLETE - there was no live plan going into the"
+           " trigger under study, so there was nothing for the retirement to"
+           " retire and nothing for a reactivation to reinstate.  A zero says"
+           " nothing.  Something in the warm-up or the deviating generation"
+           " retired it - check the gathering counters above\n");
+    fflush(stdout);
+    exit(7);
+  }
+  if(at.step_retirements == pre.step_retirements) {
+    printf("stepreact: INCOMPLETE - the trigger under study did not retire the"
+           " plan at the alteration step at all, so it never reached the state"
+           " in which a stale rebuild REACTIVATES.  That is the M-30 defect"
+           " farfut covers, not this one; fix that first\n");
+    fflush(stdout);
+    exit(7);
+  }
+
+  // ---- the verdict ----
+  if(at.reactivations > pre.reactivations) {
+    printf("stepreact: FAIL - the trigger that retired the plan at the"
+           " alteration step (+%llu) REACTIVATED it in the same critical"
+           " section (+%llu) from evidence gathered below the step, leaving a"
+           " live plan whose subtree_quota is %lld against an expected count of"
+           " %d at the generation it now governs.  The M-30 retirement was"
+           " undone one statement after it happened (round 11, G11-01)\n",
+           at.step_retirements - pre.step_retirements,
+           at.reactivations - pre.reactivations, at.subq, N + 1);
+    fflush(stdout);
+    exit(5);
+  }
+  if(at.stale_discarded == pre.stale_discarded) {
+    printf("stepreact: INCOMPLETE - no reactivation, but the discard branch"
+           " never ran either, so this run did not reach the case under study"
+           " and the PASS would be free.  Either the drain gathered nothing"
+           " (the gathering was not declared, or the owner was not flushing at"
+           " generation %d) or the evidence came from at or above the step\n",
+           G_alt - 1);
+    fflush(stdout);
+    exit(7);
+  }
+  printf("stepreact: PASS - the trigger retired the plan at the step (+%llu)"
+         " and discarded the pre-step evidence (+%llu) instead of rebuilding"
+         " from it; no reactivation, and the plan is %s\n",
+         at.step_retirements - pre.step_retirements,
+         at.stale_discarded - pre.stale_discarded,
+         at.plan_live ? "live again from post-step evidence" : "retired");
+  fflush(stdout);
+}
+
 // arronly (RULINGS.md P5, M-05) - A RANK THAT ONLY ARRIVES MUST GET THE TREE
 // BACK TOO.
 //
@@ -5870,6 +6115,9 @@ static const ModeInfo MODES[] = {
      "R2-04 an over-predicting rebuild must be declined, or a legal run hangs"},
     {"netzero", 4, false,
      "P5/R11-02 one alteration that changes nothing must not cost the tree"},
+    {"stepreact", 4, false,
+     "M-30/G11-01 pre-step evidence must not rebuild the plan for after the step"
+     " ('-variant 1': the same thing across a coalescing drain)"},
     {"pwait", 2, false,
      "P1/M-32 a process consulting on a period must stop leaving and rejoining"
      " ('-variant P' sets the period)"},
@@ -5975,6 +6223,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_pwait();
   } else if(mode == "netzero") {
     run_netzero();
+  } else if(mode == "stepreact") {
+    run_stepreact();
   } else if(mode == "relocswitch") {
     run_relocswitch();
   } else if(mode == "remoteprecond") {

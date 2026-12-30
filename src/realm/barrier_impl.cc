@@ -1249,7 +1249,8 @@ namespace Realm {
             //  dump_counters below; there is no counter worth keeping that is
             //  not worth reporting.
             over_predict_declines | reloc_arrivals_received | transient_nonpositive |
-            unheld_raises_reported | floor_pulls | backoff_forgotten) != 0;
+            unheld_raises_reported | floor_pulls | backoff_forgotten |
+            stale_evidence_discarded) != 0;
   }
 
   // IMPLEMENTATION_PLAN section 5 - the counters' way out.  Everything in
@@ -1309,7 +1310,9 @@ namespace Realm {
                        << counters.gathering_failed_retirements
                        << " slack_valve_flushes=" << counters.slack_valve_flushes
                        << " slack_install_flushes=" << counters.slack_install_flushes
-                       << " step_retirements=" << counters.step_retirements;
+                       << " step_retirements=" << counters.step_retirements
+                       << " stale_evidence_discarded="
+                       << counters.stale_evidence_discarded;
   }
 
 #ifdef DEBUG_REALM
@@ -2444,15 +2447,36 @@ namespace Realm {
   // R2-04 / M-30 - retire the live plan when the NEXT generation is where an
   //  alteration takes effect.  Called on the trigger path, after the watermark
   //  has moved, so 'generation.load() + 1' is the generation about to open.
-  void BarrierImpl::retire_at_count_step_locked(bool step_took_effect,
-                                                PendingSends &sends)
+  BarrierImpl::gen_t BarrierImpl::retire_at_count_step_locked(gen_t absorbed_step_gen,
+                                                              PendingSends &sends)
   {
     REALM_BARRIER_ASSERT_LOCKED();
+    // G11-01 - THE ANSWER IS ABOUT THE COUNT, NOT ABOUT THE PLAN.  Both early
+    //  returns below are "there is no live plan to retire", and the caller's
+    //  question is a different one: at which generation did the count step?  It
+    //  stepped, or it did not, whether or not a plan happened to be installed -
+    //  and the caller must discard pre-step evidence either way, because with no
+    //  plan installed that evidence is not skipped as identical, it is
+    //  INSTALLED, with a quota computed for the count on the other side.
+    //
+    // THE GENERATION, NOT A FLAG, and this is the whole reason the value is a
+    //  generation: the caller compares it against the generation its evidence
+    //  came from.  'absorbed_step_gen' may be at or below that one (the step
+    //  landed before the gathered generation ran, so the evidence already
+    //  reflects it), and 'next_gen' never is.  The MAXIMUM of the two is the
+    //  highest generation at which the count is known to have moved, which is
+    //  the only one that can invalidate evidence below it.
+    const gen_t next_gen = generation.load() + 1;
+    const std::map<gen_t, int64_t>::const_iterator step = alter_steps.find(next_gen);
+    const bool step_opens_next = (step != alter_steps.end()) && (step->second != 0);
+    const gen_t stepped_at =
+        step_opens_next ? next_gen : absorbed_step_gen; // next_gen > absorbed
     if(!cur_plan.inplan && cur_plan.kids.empty()) {
-      return; // nothing installed to retire
+      return stepped_at; // nothing installed to retire
     }
     if(plan_retired_locked()) {
-      return; // N-3: nothing to retire, so do not move the counter either
+      // N-3: nothing to retire, so do not move the counter either
+      return stepped_at;
     }
     // M-30 - THE GENERATION A DEFERRED ALTERATION NAMES HAS COME UP.  Rule 9's
     //  retirement in apply_alter_locked fires only for an alteration naming the
@@ -2467,7 +2491,7 @@ namespace Realm {
     //  the raise obliges may not be in the live plan at all.
     // TWO WAYS THE COUNT CAN HAVE MOVED, AND BOTH ARE NEEDED.
     //
-    //   'step_took_effect' - the prune just absorbed a step, i.e. the watermark
+    //   'absorbed_step_gen' - the prune just absorbed a step, i.e. the watermark
     //      has REACHED the generation an alteration named.  This is the only
     //      one that survives a drain which coalesces several generations into
     //      one critical section: the loop advances the watermark past
@@ -2488,17 +2512,14 @@ namespace Realm {
     //  generation that stranded.  Both test the VALUE, not just the presence of
     //  an entry: a +k and a -k naming the same generation leave an entry of 0,
     //  and a plan that still fits must not be retired.
-    const gen_t next_gen = generation.load() + 1;
-    const std::map<gen_t, int64_t>::const_iterator step = alter_steps.find(next_gen);
-    const bool step_opens_next = (step != alter_steps.end()) && (step->second != 0);
-    if(step_took_effect || step_opens_next) {
+    if(stepped_at != 0) {
       counters.plan_rebuilds_declined++; // same signal: the plan stopped fitting
       counters.step_retirements++;       // ... and attributable, unlike that one
       log_barrier.info() << "retiring barrier plan at an alteration step: " << me
-                         << " gen=" << next_gen
-                         << (step_took_effect ? " (absorbed)" : " (next)");
+                         << " gen=" << stepped_at
+                         << (step_opens_next ? " (next)" : " (absorbed)");
       retire_plan_locked(sends);
-      return;
+      return stepped_at;
     }
     // R3-08: test the plan against the COUNT, not against a breakpoint entry.
     //  prune_alter_state_locked runs first and folds every entry at or below
@@ -2520,17 +2541,25 @@ namespace Realm {
     //  - this one and the over-predict decline in build_new_plan_locked - are
     //  the other places that weigh a plan's prediction against the count, and
     //  they were not taught.  Same family, one test over.
-    const gen_t next = generation.load() + 1;
-    const int64_t expected = expected_locked(next);
+    const int64_t expected = expected_locked(next_gen);
     const int64_t predicted = static_cast<int64_t>(cur_plan.subtree_quota);
     if(predicted <= expected) {
-      return;
+      return 0; // 'stepped_at' is 0 on this path, by the test above
     }
     counters.plan_rebuilds_declined++; // same signal: the plan stopped fitting
     log_barrier.info() << "retiring barrier plan that over-predicts: " << me
-                       << " gen=" << next << " quota=" << cur_plan.subtree_quota
+                       << " gen=" << next_gen << " quota=" << cur_plan.subtree_quota
                        << " predicted=" << predicted << " expected=" << expected;
     retire_plan_locked(sends);
+    // ZERO, and the distinction is the whole point of the return value.  This
+    //  retirement says the plan no longer fits a count that moved in some
+    //  EARLIER critical section - 'stepped_at' is 0 here, so nothing moved in
+    //  this one - which means the generation this trigger drained was already
+    //  governed by the moved count and the evidence it gathered describes it
+    //  correctly.  Discarding that evidence would throw away the very rebuild
+    //  this retirement exists to provoke and leave the barrier eager until the
+    //  next deviation produced some more.
+    return 0;
   }
 
   // OWNER ONLY - R3-07.  Quota-gated relays rest on a pigeonhole argument: if a
@@ -2563,7 +2592,7 @@ namespace Realm {
     }
   }
 
-  bool BarrierImpl::prune_alter_state_locked(gen_t watermark)
+  BarrierImpl::gen_t BarrierImpl::prune_alter_state_locked(gen_t watermark)
   {
     REALM_BARRIER_ASSERT_LOCKED();
     // ... AND SAY WHETHER A STEP WENT.  The caller on the trigger path has to
@@ -2579,10 +2608,21 @@ namespace Realm {
     //  generation leave an entry whose value is 0: the count never changes, so
     //  the live plan still fits and retiring it would buy an
     //  invalidate-and-reinstall broadcast for nothing.
-    bool absorbed_nonzero = false;
+    //  ... AND WHICH GENERATION THE LAST OF THEM WAS AT (round 11, G11-01).  A
+    //  bare "yes" is enough to decide the retirement, but not enough to decide
+    //  whether the caller's GATHERED EVIDENCE is stale: a drain that coalesces
+    //  generations g0..g3 into one critical section may hold evidence from g0
+    //  and absorb a step at g2, in which case the evidence predates the step -
+    //  while a drain that absorbs a step at g0 and gathers at g2 holds evidence
+    //  the step has already been applied to.  Only the generation can tell
+    //  those apart, so this returns the HIGHEST one it absorbed: if even that
+    //  one is at or below the evidence's generation then no step landed above
+    //  it, and the evidence is good.  'alter_steps' is a std::map, so the
+    //  entries come out in increasing key order and the last one wins.
+    gen_t highest_absorbed = 0;
     while(!alter_steps.empty() && (alter_steps.begin()->first <= watermark)) {
       if(alter_steps.begin()->second != 0) {
-        absorbed_nonzero = true;
+        highest_absorbed = alter_steps.begin()->first;
       }
       alter_floor += alter_steps.begin()->second;
       alter_steps.erase(alter_steps.begin());
@@ -2619,7 +2659,7 @@ namespace Realm {
           ts_floor.upper_bound(watermark);
       ts_floor.erase(ts_floor.begin(), it);
     }
-    return absorbed_nonzero;
+    return highest_absorbed;
   }
 
   // B01 - RECLAMATION FOR A NODE THAT NEVER CONSULTS.  Records are freed only
@@ -4955,6 +4995,12 @@ namespace Realm {
     //  a complete set of maps has to add up to (section 11.2).  Bypassed
     //  arrivals (rule 8.1) never touch a 'local_total' and so are in no map.
     int64_t agg_tree_arrivals = 0;
+    // G11-01 - WHICH GENERATION THE EVIDENCE DESCRIBES.  A drain can coalesce
+    //  several generations into one critical section and the highest one that
+    //  yields anything wins outright, so "the generation that was gathered" is
+    //  not 'trigger_gen' and is not knowable after the loop.  It is needed
+    //  below, to decide whether an alteration step landed above it.
+    gen_t agg_gen = 0;
 
     std::map<gen_t, Generation *>::iterator it = generations.begin();
     while((it != generations.end()) && (it->first == (generation.load() + 1)) &&
@@ -4992,6 +5038,7 @@ namespace Realm {
             have_agg = true;
             agg_complete = complete;
             agg_tree_arrivals = tree_arr;
+            agg_gen = it->first;
           }
         }
       }
@@ -5194,7 +5241,9 @@ namespace Realm {
     //  drains.  The real requirement is the narrow one on the declaration -
     //  never query below the generation the prune last absorbed through - and
     //  every caller satisfies it today.
-    const bool step_took_effect = prune_alter_state_locked(trigger_gen);
+    // the generation of the HIGHEST non-zero alteration step this prune absorbed,
+    //  or 0 if it absorbed none; see the declaration
+    const gen_t absorbed_step_gen = prune_alter_state_locked(trigger_gen);
 
     // R2-04 - BOUND THE LIVE PLAN'S LIFETIME.  A plan is checked against the
     //  count at its first generation; a decrease recorded for a LATER one
@@ -5209,7 +5258,65 @@ namespace Realm {
     //  alteration step - positive or negative - starts at the generation about
     //  to open, which is what lets rule 9's own retirement stay behind for an
     //  alteration naming a far-future generation.
-    retire_at_count_step_locked(step_took_effect, sends);
+    const gen_t stepped_at = retire_at_count_step_locked(absorbed_step_gen, sends);
+
+    // G11-01 - EVIDENCE FROM BEFORE A COUNT STEP DESCRIBES THE WRONG COUNT.
+    //  'agg' was merged out of the flush maps of a generation at or below
+    //  'trigger_gen', so the arrival amounts in it are the ones that satisfied
+    //  expected() on the LOW side of the step 'count_stepped' just reported.
+    //  build_new_plan_locked validates and installs for 'generation.load() + 1',
+    //  which is on the HIGH side.  Using it here undid the retirement that
+    //  happened two lines above, in the same critical section:
+    //
+    //    - the plan it computes is the pre-step one, so its hash matches
+    //      'last_plan_hash';
+    //    - the retirement above has just made plan_retired_locked() true, so
+    //      the identical-plan skip is bypassed and the REACTIVATION path runs;
+    //    - the stale plan goes back out with its pre-step subtree quota, one
+    //      Invalidate and one NewPlan back to back, and 'gather_backoff'
+    //      doubles for a gathering that taught nothing.
+    //
+    //  Under a RAISE the reinstated quota under-predicts, which is slow rather
+    //  than unsafe - relays fire early and the remainder arrives behind them -
+    //  but it is exactly the M-30 deferral that round 10's farfut -variant 1
+    //  was written to establish, undone one statement later.  Under a DROP the
+    //  over-predict decline in build_new_plan_locked catches it, so the
+    //  observable there is only the wasted gathering.
+    //
+    //  THE ANSWER IS TO THROW THE EVIDENCE AWAY, not to rebuild from it: there
+    //  is no post-step evidence to be had yet, because no generation governed
+    //  by the new count has run.  The retirement above puts every node eager,
+    //  their eager reports carry fresh maps, and enter_flush_locked re-arms
+    //  'plan_rebuild_pending' - so the rebuild happens one generation later
+    //  against a count that is actually true.  That one eager generation is
+    //  the price M-30 already accepted.
+    //  THE TEST IS PER-GENERATION, NOT A FLAG.  'stepped_at' is the generation
+    //  the count moved at and 'agg_gen' the generation the evidence came from,
+    //  and only a step STRICTLY ABOVE the evidence invalidates it.  A flag got
+    //  this wrong in both directions: a coalescing drain that absorbs a step at
+    //  g0 and gathers at g2 holds evidence the step is already in, and throwing
+    //  it away costs an eager generation for nothing; and the step-at-next arm
+    //  fires at the trigger before the prune absorbs the same step, so a flag
+    //  discarded twice for one alteration - the second time a generation that
+    //  really was governed by the new count.
+    if(have_agg && (stepped_at > agg_gen)) {
+      have_agg = false;
+      counters.stale_evidence_discarded++;
+      log_barrier.info() << "discarding pre-step gathered evidence: " << me
+                         << " gathered_at=" << agg_gen << " stepped_at=" << stepped_at
+                         << " trigger_gen=" << trigger_gen << " entries=" << agg.size();
+      // THE DECLARATION STILL HAS TO BE ANSWERED, or
+      //  check_plan_invariants_locked fires: it requires that a declaration
+      //  names a generation above the watermark and has a rebuild armed to act
+      //  on it.  A declaration at or below 'trigger_gen' was answered by the
+      //  evidence being discarded here - a retry would gather the same maps -
+      //  so it is cleared; one naming a LATER generation is untouched and
+      //  keeps its rebuild armed.
+      if((gather_declared_for != 0) && (gather_declared_for <= trigger_gen)) {
+        gather_declared_for = 0;
+      }
+      plan_rebuild_pending = (gather_declared_for != 0);
+    }
 
     // RULE 5 - the plan switch, in the SAME critical section as the trigger
     //  that motivated it (section 12: "count comparison and the plan switch

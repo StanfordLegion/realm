@@ -149,8 +149,9 @@ ARMS = {
     "noabsorb": {
         "file": BARRIER_CC,
         "edits": [(
-            """    if(step_took_effect || step_opens_next) {""",
-            """    if(step_opens_next) {""",
+            """    const gen_t stepped_at =
+        step_opens_next ? next_gen : absorbed_step_gen; // next_gen > absorbed""",
+            """    const gen_t stepped_at = step_opens_next ? next_gen : 0;""",
         )],
         "probe": "farfut -variant 1",
         "expect": "FAIL (step_retirements stays 0 across the coalescing drain)",
@@ -180,6 +181,26 @@ ARMS = {
                " looks and the relay waiting on the bypassing node's share waits"
                " for ever.  The only arm here whose probe is a unit test, because"
                " reaching it in a running program takes a race.",
+    },
+    "stalerebuild": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """      have_agg = false;
+      counters.stale_evidence_discarded++;""",
+            """      counters.stale_evidence_discarded++;""",
+        )],
+        "probe": "stepreact (and 'stepreact -variant 1')",
+        "expect": "FAIL (plan_reactivations rises inside the trigger that"
+                  " retired the plan, and the reinstated plan under-predicts)",
+        "why": "G11-01.  The retirement M-30 performs on the trigger path is"
+               " undone two statements later: the plan built from evidence"
+               " gathered BELOW the step reproduces the pre-step plan, its hash"
+               " matches 'last_plan_hash', and because the retirement has just"
+               " made plan_retired_locked() true the identical-plan skip is"
+               " bypassed and the REACTIVATION arm runs instead.  The arm leaves"
+               " the counter in place on purpose, so a probe that judged on the"
+               " counter rather than on the symptom would pass against it - that"
+               " is what the arm is for.",
     },
     "declineclear": {
         "file": BARRIER_CC,

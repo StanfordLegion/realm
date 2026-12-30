@@ -1517,6 +1517,13 @@ namespace Realm {
       //  does eagerly actually happened, and a drain that coalesces several
       //  generations is the case where it silently did not.
       uint64_t step_retirements = 0;
+      // round 11, G11-01: gathered evidence thrown away because the count
+      //  stepped at the generation boundary this trigger crossed, so the
+      //  evidence describes the wrong count.  The ONLY observable of that
+      //  branch - the symptom it prevents (a reactivation, a rebuild) is
+      //  reachable from several other paths, so a probe that watched those
+      //  could not tell this branch ran.
+      uint64_t stale_evidence_discarded = 0;
 
       // has anything at all happened worth reporting?
       bool any(void) const;
@@ -1696,16 +1703,33 @@ namespace Realm {
     // ARRIVAL_PROTOCOL section 8.8 - retention.  Fold the alteration steps at
     //  or below the watermark into the floor and drop the ts_floor breakpoints
     //  no arrival can name any more.
-    //  Returns TRUE if it absorbed at least one step with a non-zero delta,
-    //  i.e. if the count this barrier expects changed as the watermark moved.
-    //  retire_at_count_step_locked needs that answer and cannot recover it
-    //  afterwards, because the entry has been folded away by then.
-    bool prune_alter_state_locked(gen_t watermark);
+    //  Returns the GENERATION of the highest step with a non-zero delta that it
+    //  absorbed, or 0 if it absorbed none - i.e. the highest generation at or
+    //  below 'watermark' where the count this barrier expects changed as the
+    //  watermark moved.  retire_at_count_step_locked needs that answer and
+    //  cannot recover it afterwards, because the entry has been folded away by
+    //  then; the generation and not merely a yes/no, because the trigger path
+    //  also has to decide whether evidence gathered at some generation in the
+    //  same drain predates the step or already reflects it (round 11, G11-01).
+    gen_t prune_alter_state_locked(gen_t watermark);
     // R2-04 - retire the live plan before a generation whose expected count
     //  drops, so a plan is never left over-predicting a generation it governs.
-    //  'step_took_effect' is prune_alter_state_locked's answer for the prune
+    //  'absorbed_step_gen' is prune_alter_state_locked's answer for the prune
     //  that ran immediately before this, in the same critical section.
-    void retire_at_count_step_locked(bool step_took_effect, PendingSends &sends);
+    //
+    //  RETURNS THE GENERATION AT WHICH THE COUNT STEPPED in this critical
+    //  section, or 0 if it did not step: the maximum of 'absorbed_step_gen' and
+    //  the generation about to open when an alteration step starts there.  The
+    //  caller needs it because evidence it gathered BELOW that generation
+    //  describes a count that no longer applies, and installing a plan from it
+    //  undoes this very retirement one statement later (round 11, G11-01).
+    //
+    //  Deliberately 0 for the over-predict retirement at the bottom of the
+    //  function: reaching that test means the count moved in an EARLIER
+    //  critical section, so this trigger's evidence already reflects it.
+    //  Also deliberately non-zero when there was no plan to retire at all - the
+    //  question is about the count, not about the plan.
+    gen_t retire_at_count_step_locked(gen_t absorbed_step_gen, PendingSends &sends);
     // R3-07 - the owner's bypass-slack valve: flush a generation whose
     //  bypassed arrivals have eaten past what the live plan left for them.
     void check_bypass_slack_locked(gen_t gen, Generation &g, PendingSends &sends);
