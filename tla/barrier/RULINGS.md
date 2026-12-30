@@ -846,6 +846,32 @@ generation 1 from it and reporting success.
 there is nothing to profile — and `PRealm::Barrier::destroy_barrier()` must
 return the `Event` that the Realm call returns, rather than `void`.
 
+**A ZERO COUNT CARRYING A VALUE IS NOT AN ERROR AND IS NOT WARNED ABOUT, ON A
+REDUCTION BARRIER EITHER.** (M-36, 2026-12-29.) Round 11 reported
+`realm_barrier_arrive(&v, 0)` as a defect on both kinds of barrier - a value
+silently dropped. It is not: Z1 says a zero count does nothing and `realm_c.h`
+says in terms that it ignores `reduce_value`, and on a reduction barrier a count
+of zero satisfies no arrival, so there is no arrival for the value to belong to.
+Asked whether it should at least WARN for the reduction case, the maintainer was
+willing - *"If we want we can issue a warning about that case"* - and the answer
+is that it should not, because **M-17 already covers it**. A value supplied with
+a count of zero only loses information if the caller believed it was
+contributing while computing a share of zero, which is a MISCOMPUTED COUNT, and
+M-17 ruled that warning about a miscomputed zero count trains callers to silence
+the log. The reduction barrier makes the consequence worse - a wrong reduction
+result as well as a possible hang - but not the detection any different, so it
+does not escape the ruling. The one case where it genuinely loses a contribution
+is C5's split of more than `INT_MAX` reduction arrivals, where a zero-count call
+carrying the real value instead of the identity drops it; that is expert-only and
+is recorded here rather than guarded.
+
+What WAS wrong is that nothing said why `create` and `arrive` differ about a
+value the call cannot use, so the asymmetry has been reported as drift more than
+once. `realm_c.h` now states it: `create`'s value is the IDENTITY and its size is
+how the identity is validated (C5), so a value with a zero size there is a
+mis-specified operator; `arrive`'s value is one contribution and its count says
+how many arrivals it belongs to, and at zero it belongs to none.
+
 **C5. A reduction identity is validated by SIZE ALONE.** (M-20,
 2026-12-25.) Checking `sizeof(LHS) == sizeof(RHS)` is sufficient to accept a
 value as an identity; the implementation does not need to prove the types

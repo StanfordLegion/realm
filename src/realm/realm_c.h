@@ -1085,6 +1085,24 @@ realm_barrier_alter_arrival_count(realm_runtime_t runtime, realm_barrier_t barri
  * negative alteration is the one exception: it acts as an arrival and carries
  * no value.
  *
+ * THOSE TWO PARAGRAPHS DO NOT CONTRADICT EACH OTHER, and the order they are in
+ * is the whole of it: the zero-count rule above wins, because a \p count of 0
+ * satisfies no arrival and there is therefore no arrival for a value to belong
+ * to.  \c realm_barrier_arrive(rt, b, 0, ev, &v, sizeof v) returns
+ * \c REALM_SUCCESS and applies nothing, on a reduction barrier as on a plain
+ * one.  No warning is logged for it either, for the reason on the zero-count
+ * rule: a process that computes a share of zero and passes its value anyway is
+ * a correct program.
+ *
+ * NOR DOES IT CONTRADICT realm_barrier_create(), which DOES reject a value with
+ * a zero size.  The two calls are checking different things.  \c create's value
+ * is the reduction operator's IDENTITY and its size is how that identity is
+ * validated, so a value with a zero size there is a mis-specified operator and
+ * is rejected whatever else the call says.  \c arrive's value is one
+ * contribution among many and its \p count says how many arrivals it belongs
+ * to; at zero it belongs to none.  The asymmetry is deliberate and has been
+ * reported as drift more than once, which is why it is written down here.
+ *
  * A \p count greater than \c INT_MAX is only permitted when
  * \p reduce_value_size == 0.  The expected arrival count of any generation must
  * also stay at or below \c UINT32_MAX under every ordering of alterations.
