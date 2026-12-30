@@ -5391,6 +5391,125 @@ static void run_zeroval(void)
   fflush(stdout);
 }
 
+// ---------------------------------------------------------------------------
+// The four C++-interface misuses of round 11 (G11-07).  Each is a DETECTED
+// contract violation, so RULINGS.md M-31 requires a log_barrier.fatal() and an
+// abort() in every build - not a bare assert, which compiles out under
+// -DNDEBUG and leaves the misuse to corrupt state silently.  Each of these
+// four did exactly that before this round.
+//
+// WHY THEY ARE SEPARATE MODES.  Each has to be the LAST thing its process does,
+// because it ends the process; a single mode could only ever test the first of
+// them.  Each is registered with expect_fatal.cmake and an EXPECT pin, so the
+// test fails if the process dies for any other reason.
+
+// A GENERATION-0 HANDLE IS NOT A PHASE (C3).  On a non-owner this used to
+//  become a message naming generation 0, and the OWNER died tens of
+//  milliseconds later, in another process, with nothing left to name the call.
+//  The check is BEFORE the lookup, so this reproduces on one rank too - which
+//  is the point: it fails where the caller is.
+static void run_gen0alter(void)
+{
+  Barrier b = Barrier::create_barrier(num_ranks());
+  ID at0(b);
+  at0.barrier_generation() = 0;
+  Barrier b0 = at0.convert<Barrier>();
+  // Z1 FIRST, and it must NOT die: a zero call does nothing on any handle,
+  //  including this one, and returns before the rejection below is reached.
+  //  Without this the probe could pass against an implementation that rejects
+  //  generation 0 too early and breaks the ruling.
+  Barrier z = b0.alter_arrival_count(0);
+  printf("gen0alter: a zero alteration on a generation-0 handle returned"
+         " id=%llx (Z1: it must do nothing, not die)\n",
+         (unsigned long long)z.id);
+  printf("gen0alter: altering +1 on a handle naming generation 0 - this must"
+         " abort HERE, on rank %d\n",
+         int(Network::my_node_id));
+  fflush(stdout);
+  Barrier dead = b0.alter_arrival_count(1);
+  printf("gen0alter: FAIL - the call returned (id=%llx) instead of aborting\n",
+         (unsigned long long)dead.id);
+  fflush(stdout);
+  exit(5);
+}
+
+static void run_gen0arrive(void)
+{
+  Barrier b = Barrier::create_barrier(num_ranks());
+  ID at0(b);
+  at0.barrier_generation() = 0;
+  Barrier b0 = at0.convert<Barrier>();
+  b0.arrive(0); // Z1 again: must not die
+  printf("gen0arrive: arriving on a handle naming generation 0 - this must"
+         " abort\n");
+  fflush(stdout);
+  b0.arrive(1);
+  printf("gen0arrive: FAIL - the call returned instead of aborting\n");
+  fflush(stdout);
+  exit(5);
+}
+
+static void run_gen0result(void)
+{
+  Barrier b = Barrier::create_barrier(num_ranks());
+  ID at0(b);
+  at0.barrier_generation() = 0;
+  Barrier b0 = at0.convert<Barrier>();
+  long long v = 0;
+  printf("gen0result: get_result on a handle naming generation 0 - this must"
+         " abort.  Under -DNDEBUG it used to read out-of-bounds heap memory"
+         " and report a triggered result\n");
+  fflush(stdout);
+  (void)b0.get_result(&v, sizeof(v));
+  printf("gen0result: FAIL - the call returned instead of aborting\n");
+  fflush(stdout);
+  exit(5);
+}
+
+// A USER EVENT IS NOT A BARRIER.  get_previous_phase() used to decrement the
+//  'barrier_generation()' BIT FIELD of whatever id it was handed and return the
+//  result, so a UserEvent came back as the same event with its low bits changed
+//  - a handle the caller then waits on or arrives at.  Returning a corrupted
+//  handle silently is the failure M-19 fixed for advance_barrier() on
+//  NO_BARRIER, one call over.
+static void run_evprev(void)
+{
+  UserEvent u = UserEvent::create_user_event();
+  Barrier fake;
+  fake.id = u.id;
+  fake.timestamp = 0;
+  printf("evprev: user event id=%llx - get_previous_phase on it must abort,"
+         " not return a handle with the low bits changed\n",
+         (unsigned long long)u.id);
+  fflush(stdout);
+  Barrier prev = fake.get_previous_phase();
+  printf("evprev: FAIL - returned id=%llx (the input was %llx)\n",
+         (unsigned long long)prev.id, (unsigned long long)u.id);
+  fflush(stdout);
+  u.trigger();
+  exit(5);
+}
+
+// ... and the same handle passed to arrive(), which reaches
+//  RuntimeImpl::get_barrier_impl().  That was a bare assert(id.is_barrier()),
+//  so under -DNDEBUG the barrier table was indexed with 'barrier_barrier_idx()'
+//  bits taken from an event id.
+static void run_evarrive(void)
+{
+  UserEvent u = UserEvent::create_user_event();
+  Barrier fake;
+  fake.id = u.id;
+  fake.timestamp = 0;
+  printf("evarrive: user event id=%llx - arriving on it must abort\n",
+         (unsigned long long)u.id);
+  fflush(stdout);
+  fake.arrive(1);
+  printf("evarrive: FAIL - the call returned instead of aborting\n");
+  fflush(stdout);
+  u.trigger();
+  exit(5);
+}
+
 static void run_advpast(void)
 {
   Barrier b = Barrier::create_barrier(1);
@@ -6255,6 +6374,13 @@ static const ModeInfo MODES[] = {
      "R7-03b relocation that STARTS mid-run must not strand the mover's parent"},
     // both are pure local contract checks: no traffic, no second rank
     {"advpast", 1, false, "B1 advancing past the last phase returns NO_BARRIER"},
+    // G11-07 / M-31: four detected interface misuses, each of which must be a
+    //  fatal in EVERY build.  One mode each, because each ends the process.
+    {"gen0alter", 1, true, "C3/M-31 altering a handle naming generation 0 aborts"},
+    {"gen0arrive", 1, true, "C3/M-31 arriving on a handle naming generation 0 aborts"},
+    {"gen0result", 1, true, "C3/M-31 get_result on a generation-0 handle aborts"},
+    {"evprev", 1, true, "M-31 get_previous_phase on a user event aborts"},
+    {"evarrive", 1, true, "M-31 arriving on a user event aborts"},
     {"zeroval", 1, false,
      "Z1 a zero count does nothing, including with a size and a null value"},
     {"redbig", 1, true, "D6 a count above INT_MAX with a reduction value aborts"},
@@ -6360,6 +6486,16 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_relocswitch();
   } else if(mode == "remoteprecond") {
     run_remoteprecond();
+  } else if(mode == "gen0alter") {
+    run_gen0alter();
+  } else if(mode == "gen0arrive") {
+    run_gen0arrive();
+  } else if(mode == "gen0result") {
+    run_gen0result();
+  } else if(mode == "evprev") {
+    run_evprev();
+  } else if(mode == "evarrive") {
+    run_evarrive();
   } else if(mode == "advpast") {
     run_advpast();
   } else if(mode == "zeroval") {

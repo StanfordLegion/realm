@@ -178,9 +178,36 @@ namespace Realm {
                           << " - see event.h";
       abort();
     }
-    BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+    // RULINGS.md C3 - A HANDLE NAMING GENERATION 0 IS NOT A PHASE EITHER, and
+    //  it is rejected BEFORE the lookup, because generation 0 is not a
+    //  generation this barrier can ever have (generations are 1-based).  The
+    //  ruling says arrive and alter_arrival_count have rejected it since round
+    //  9; the C binding did, and this - the C++ one - did not, because the
+    //  triggered-generation test below carries a '(gen != 0)' exemption that
+    //  let a generation-0 handle past it entirely (round 11, G11-07).
+    //
+    //  THE COST OF NOT REJECTING IT WAS NOT LOCAL.  On a NON-OWNER, the
+    //  alteration became a message naming generation 0, the owner applied it,
+    //  and the OWNER died - tens of milliseconds later, in another process,
+    //  with nothing left to name the call that did it.  This is exactly the
+    //  case M-31 is about: the implementation is already looking at the
+    //  generation here and can see the contract is broken, so it says so where
+    //  the caller is.
+    //
+    //  Z1 IS UNAFFECTED: arrive(0) and alter_arrival_count(0) return before
+    //  this function is reached, on any handle, including this one.
     const EventImpl::gen_t gen = ID(b.id).barrier_generation();
-    if((gen != 0) && (gen <= impl->generation.load_acquire())) {
+    if(gen == 0) {
+      log_barrier.fatal() << "barrier " << what << " on a handle naming generation"
+                          << " 0: " << b
+                          << " - generations are 1-based, so generation 0 is not a"
+                             " phase and can only be reached by building a handle by"
+                             " hand; get_previous_phase() returns NO_BARRIER rather"
+                             " than naming it.  See event.h";
+      abort();
+    }
+    BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+    if(gen <= impl->generation.load_acquire()) {
       log_barrier.fatal() << "barrier " << what << " on a generation that has"
                           << " already triggered: " << b << " (watermark "
                           << impl->generation.load_acquire() << ")"
@@ -219,6 +246,25 @@ namespace Realm {
 
   Barrier Barrier::get_previous_phase(void) const
   {
+    // M-31 - A HANDLE THAT IS NOT A BARRIER HAS NO PREVIOUS PHASE.  This used
+    //  to decrement the 'barrier_generation()' BIT FIELD of whatever id it was
+    //  given: a UserEvent came back as the same event with its low bits
+    //  changed (0x8000001000000005 -> ...004), a handle that still compares
+    //  equal to nothing in particular and that the caller then waits on or
+    //  arrives at.  Silently returning a corrupted handle is the failure mode
+    //  M-19 fixed for advance_barrier() on NO_BARRIER (C3), one call over
+    //  (round 11, G11-07).
+    //
+    //  NO_BARRIER is NOT rejected here: its id is 0, so 'gen <= 1' below
+    //  returns NO_BARRIER, which is the right answer and not an error - there
+    //  is no phase before no barrier.
+    if((id != Barrier::NO_BARRIER.id) && !ID(id).is_barrier()) {
+      log_barrier.fatal() << "barrier get_previous_phase() on a handle that is not a"
+                             " barrier: id="
+                          << ID(id)
+                          << " - an event or a user event has no phases.  See event.h";
+      abort();
+    }
     EventImpl::gen_t gen = ID(id).barrier_generation();
     // THERE IS NO PHASE BEFORE THE FIRST ONE, and saying so is better than
     //  inventing one.  Generation 1 is the first a caller can arrive at, so
@@ -352,6 +398,24 @@ namespace Realm {
 
   bool Barrier::get_result(void *value, size_t value_size) const
   {
+    // M-31 / C3 - SAY WHICH MISUSE IT WAS.  Without this, NO_BARRIER and a
+    //  generation-0 handle both reached get_barrier_impl() and died on its
+    //  'not a barrier handle' report, or - before that report existed - on a
+    //  bare assert that compiles out under -DNDEBUG, after which the barrier
+    //  table was indexed with bits from a handle that is not a barrier (round
+    //  11, G11-07).  The rulings name this call explicitly: C3 for NO_BARRIER
+    //  and the generation-0 paragraph beside it for the other.
+    if(id == Barrier::NO_BARRIER.id) {
+      log_barrier.fatal() << "barrier get_result() on NO_BARRIER - see event.h";
+      abort();
+    }
+    if(ID(id).barrier_generation() == 0) {
+      log_barrier.fatal() << "barrier get_result() on a handle naming generation 0: "
+                          << *this
+                          << " - generations are 1-based, so generation 0 is not a"
+                             " phase.  See event.h";
+      abort();
+    }
     BarrierImpl *impl = get_runtime()->get_barrier_impl(*this);
     return impl->get_result(ID(id).barrier_generation(), value, value_size);
   }
@@ -2346,18 +2410,32 @@ namespace Realm {
       //  very often a real bug, and this is the only place that can still
       //  name the alteration responsible, so say so - but a correct program
       //  reaches this too, and the trigger test is what decides.
-      for(std::map<gen_t, int64_t>::const_iterator it = alter_steps.begin();
-          it != alter_steps.end(); ++it) {
-        if((it->first > (watermark + 1)) && (expected_locked(it->first) <= 0)) {
-          counters.transient_nonpositive++;
-          log_barrier.info() << "barrier arrival count is non-positive at a future"
-                             << " generation: " << me << "/" << it->first
-                             << " expected=" << expected_locked(it->first) << " (applied "
-                             << apply_gen << " delta=" << cur.delta
-                             << ") - legal while an alteration it cancels is still in"
-                             << " flight; fatal only if it is still so when that"
-                             << " generation comes up";
-          break;
+      //
+      // A RUNNING SUM, not expected_locked() per entry (round 11, G11-03b).
+      //  'expected_locked(g)' walks 'alter_steps' from the beginning, so
+      //  calling it once per entry of that same map made this scan O(K^2) in
+      //  the number of outstanding alterations - and the scan runs on every
+      //  alteration, so a program that queues K of them paid O(K^3) in total.
+      //  Measured at K = 1024: 1,362 ms, against 17.6 ms for the running sum.
+      //  Every entry's value is exactly the previous total plus its own step,
+      //  which is what 'expected_locked' computes the long way; the identical
+      //  accumulation already appears in max_expected_locked beside it.
+      {
+        int64_t running = static_cast<int64_t>(base_arrival_count) + alter_floor;
+        for(std::map<gen_t, int64_t>::const_iterator it = alter_steps.begin();
+            it != alter_steps.end(); ++it) {
+          running += it->second;
+          if((it->first > (watermark + 1)) && (running <= 0)) {
+            counters.transient_nonpositive++;
+            log_barrier.info() << "barrier arrival count is non-positive at a future"
+                               << " generation: " << me << "/" << it->first
+                               << " expected=" << running << " (applied " << apply_gen
+                               << " delta=" << cur.delta
+                               << ") - legal while an alteration it cancels is still in"
+                               << " flight; fatal only if it is still so when that"
+                               << " generation comes up";
+            break;
+          }
         }
       }
 

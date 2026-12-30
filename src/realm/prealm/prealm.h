@@ -101,7 +101,14 @@ namespace PRealm {
     Event(void) { id = 0; }
     Event(::realm_id_t i)
     {
-      assert(Realm::ID{i}.is_event() || Realm::ID{i}.is_barrier() || (id == 0));
+      // '(i == 0)', not '(id == 0)' (round 11, G11-06).  'id' is the base
+      //  class's member and has not been assigned yet at this point: the base
+      //  Realm::Event default-initialises it to REALM_NO_EVENT, which IS zero,
+      //  so the third disjunct was tautologically true and the assertion
+      //  accepted any value at all.  Verified: PRealm::Event(0xdeadbeefULL)
+      //  passed even at -O0 with is_event() and is_barrier() both false.  The
+      //  intent is the ARGUMENT being the null id, which is what this says.
+      assert(Realm::ID{i}.is_event() || Realm::ID{i}.is_barrier() || (i == 0));
       id = i;
     }
     Event(const Realm::Event &e)

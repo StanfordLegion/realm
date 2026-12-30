@@ -775,6 +775,53 @@ set_tests_properties(
 )
 list(APPEND _integ_extra_tests barrier_regression_zerocount)
 
+# G11-07 / M-31 - FIVE DETECTED INTERFACE MISUSES, each of which must be a
+#  log_barrier.fatal() and an abort() in EVERY build.  All five were a bare
+#  assert() or no check at all before round 11, so under -DNDEBUG each one
+#  corrupted state silently: a generation-0 handle read out-of-bounds heap
+#  memory and reported a triggered result; a non-owner generation-0 alteration
+#  killed the OWNER tens of milliseconds later in another process; a user event
+#  passed to get_previous_phase() came back as the same event with its low bits
+#  decremented; and one passed to arrive() indexed the barrier table with bits
+#  from an event id.
+#
+#  One test per misuse, because each ends the process, and expect_fatal.cmake
+#  rather than WILL_FAIL for the reason recorded above: WILL_FAIL does not
+#  invert a signal death and scores an exit-77 SKIP as a pass.  The REACHED pin
+#  is a line the probe prints BEFORE the fatal call, so a build that dies on the
+#  way there fails instead of passing; the EXPECT pin is the fatal's own text,
+#  so a death for any other reason fails too.
+#
+#  THESE RUN ON ONE RANK ON PURPOSE.  Every one of the checks is made before the
+#  handle is looked up or any message is sent, which is the whole point - the
+#  call fails where the caller is.  A rank count would add nothing.
+set(_barrier_fatal_iface
+    "gen0alter|gen0alter: altering +1|on a handle naming generation 0"
+    "gen0arrive|gen0arrive: arriving on a handle|on a handle naming generation 0"
+    "gen0result|gen0result: get_result on a handle|on a handle naming generation 0"
+    "evprev|evprev: user event|is not a barrier"
+    "evarrive|evarrive: user event|not a barrier handle"
+)
+foreach(_f IN LISTS _barrier_fatal_iface)
+  string(REPLACE "|" ";" _fparts "${_f}")
+  list(GET _fparts 0 _fmode)
+  list(GET _fparts 1 _freached)
+  list(GET _fparts 2 _fexpect)
+  add_test(
+    NAME barrier_regression_${_fmode}
+    COMMAND
+      ${CMAKE_COMMAND} "-DREACHED=${_freached}" "-DFORBID=${_fmode}: FAIL"
+      "-DEXPECT=${_fexpect}"
+      "-DCMD=${TEST_COMMAND_PREFIX};$<TARGET_FILE:barrier_regression_test>;${MPIEXEC_POSTFLAGS};-mode;${_fmode};-ll:cpu;2;-logfile;stderr"
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_fatal.cmake
+  )
+  set_tests_properties(
+    barrier_regression_${_fmode}
+    PROPERTIES TIMEOUT 300 RESOURCE_LOCK "$<REMOVE_DUPLICATES:${TEST_RESOURCE_LOCK}>"
+  )
+  list(APPEND _integ_extra_tests barrier_regression_${_fmode})
+endforeach()
+
 # D7's per-node arrival ceiling is UNREACHABLE BY A LEGAL PROGRAM, so its
 #  probe is retired rather than repaired.  RULINGS.md N2 caps a generation's
 #  expected count at UINT32_MAX, and a node's arrivals for one generation

@@ -2177,11 +2177,11 @@ namespace Realm {
     else
       assert(config->active_msg_handler_threads > 0);
 
-      // Coordinate a job identifer across all the nodes in order to use it for
-      // generating names in the system namespace (like files or sockets).  This needs
-      // to come before the modules make their memories, but after the network is
-      // initialized.  This cannot be currently done if GASNET1 is enabled, as the
-      // broadcast function is not available until after Module::attach
+    // Coordinate a job identifer across all the nodes in order to use it for
+    // generating names in the system namespace (like files or sockets).  This needs
+    // to come before the modules make their memories, but after the network is
+    // initialized.  This cannot be currently done if GASNET1 is enabled, as the
+    // broadcast function is not available until after Module::attach
 #if !defined(REALM_USE_GASNET1)
     {
       Config::job_id =
@@ -3245,14 +3245,24 @@ namespace Realm {
       return get_barrier_impl(e);
 
     log_runtime.fatal() << "invalid event handle: id=" << id;
-    assert(0 && "invalid event handle");
+    // M-31: the fatal above is the report, and abort() is what makes it one in
+    //  every build.  'assert(0)' compiles out under -DNDEBUG, after which this
+    //  returned a NULL EventImpl* to a caller that dereferences it.
+    abort();
     return 0;
   }
 
   GenEventImpl *RuntimeImpl::get_genevent_impl(Event e)
   {
     ID id(e);
-    assert(id.is_event());
+    // M-31, the mirror of the barrier lookup below: a bare assert here let a
+    //  BARRIER handle index the event table under -DNDEBUG.
+    if(!id.is_event()) {
+      log_runtime.fatal() << "not an event handle: id=" << id
+                          << " - an event call was made on a barrier or a"
+                             " hand-built id";
+      abort();
+    }
 
     GenEventImpl *impl;
     if(NodeID(id.event_creator_node()) == Network::my_node_id) {
@@ -3274,7 +3284,21 @@ namespace Realm {
   BarrierImpl *RuntimeImpl::get_barrier_impl(Event e)
   {
     ID id(e);
-    assert(id.is_barrier());
+    // RULINGS.md M-31 - A DETECTED VIOLATION IS REPORTED IN EVERY BUILD.  This
+    //  was a bare assert(id.is_barrier()), which compiles out under -DNDEBUG -
+    //  and then the lookup below indexes the barrier table with
+    //  'barrier_barrier_idx()' bits taken from a handle that is not a barrier,
+    //  which is a silent out-of-bounds read followed by a BarrierImpl* that
+    //  belongs to something else.  A UserEvent passed to Barrier::arrive() or
+    //  Barrier::alter_arrival_count() lands here, and this is the only place
+    //  that can still say which handle was passed (round 11, G11-07).
+    if(!id.is_barrier()) {
+      log_runtime.fatal() << "not a barrier handle: id=" << id
+                          << " - a barrier call was made on an event, a user"
+                             " event or a hand-built id.  NO_BARRIER reaches"
+                             " here too: its id is 0, which is not a barrier.";
+      abort();
+    }
 
     Node *n = &nodes[id.barrier_creator_node()];
     BarrierImpl *impl =
