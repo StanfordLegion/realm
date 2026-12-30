@@ -470,7 +470,7 @@ set(BARRIER_MULTIRANK_RANKS
 )
 set(_barrier_regression_multirank
     pwait arronly allalter farfut recovery relocall planreturn pullstag cycleN
-    relocswitch stepreact
+    relocswitch stepreact a7chain arrdepart
 )
 # ... AND THE VARIANTS, which are separate PROBES and not separate settings of
 #  one.  'farfut -variant 1' and 'stepreact -variant 1' build a COALESCING
@@ -495,7 +495,9 @@ set(_barrier_regression_multirank
 #  of a fix that does not work.  The probe is kept and run on the cluster
 #  because the argument above is an argument, not a proof; registering it here
 #  would put a red test in CI to record an open question.
-set(_barrier_regression_multirank_variants "farfut_coalesce|farfut|-variant 1")
+set(_barrier_regression_multirank_variants "farfut_coalesce|farfut|-variant 1"
+                                           "farfut_early|farfut|-variant 2"
+                                           "a7chain_overcancel|a7chain|-variant 1")
 # A LAUNCHER IS NOT A NETWORK (round 11, G11-04).  'mpiexec' being on PATH says
 #  only that four PROCESSES can be started; without a network module compiled in,
 #  Realm gives each of them its own single-rank runtime, num_ranks() is 1 in all
@@ -866,7 +868,7 @@ endforeach()
 #  has a launcher, in 0.02s - the launcher refused to start them".  That 0.02s
 #  refusal was 'prte-rmaps-base:alloc-error', an OVERSUBSCRIPTION refusal with a
 #  portable fix (the MCA variables in _barrier_mr_env above), not a limit of the
-#  runners.  The twelve barrier_regression_mr_* probes registered above run at
+#  runners.  The sixteen barrier_regression_mr_* probes registered above run at
 #  BARRIER_MULTIRANK_RANKS = 4 on every CI config that has both a launcher and a
 #  network module, and were measured at 4, 6 and 8 before being registered.
 

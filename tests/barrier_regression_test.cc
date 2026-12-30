@@ -6038,16 +6038,32 @@ static void run_a7chain(void)
          N, variant, k, j, net, owed);
   fflush(stdout);
 
+  // EXPECTED() IS ONLY EXACT ABOVE THE PRUNED WATERMARK, so the "generations
+  //  below the chain are untouched" half of the oracle is sampled WHILE THE
+  //  CHAIN IS BEING APPLIED and not at the end of the run.  The first version of
+  //  this probe read expected(W - 1) after the run and FAILED on a correct build
+  //  in all four configurations: prune_alter_state_locked folds every step at or
+  //  below the watermark into 'alter_floor' and erases it, so by then
+  //  expected(g) answers base + alter_floor = N + net for every generation below
+  //  the pruned watermark.  The function's own declaration says exactly that -
+  //  "never query below the generation the prune last absorbed through" - and
+  //  the probe violated its precondition.
+  int64_t exp_w_before = 0, exp_w_after = 0, exp_below_before = 0;
   for(int g = 1; g <= G; g++) {
     Barrier bg = at_gen(b, g);
     const int64_t exp_before = owner_expected(b, g);
     if(g == W) {
+      // sampled with the watermark still at W - 1, so both queries are at or
+      //  above 'watermark + 1' and exact
+      exp_w_before = owner_expected(b, W);
+      exp_below_before = owner_expected(b, W - 1);
       // THE CHAIN, and both alterations go through one call so the second is
       //  made on the handle the first returned (ArrArgs::alter2).  The 'owed'
       //  arrivals are made on that last handle, which is what A7 requires and
       //  what 'use_ts' carries.
       arrive_on(A, bg, owed, /*use_ts=*/1, /*alter=*/k, /*give_to=*/-1, Event::NO_EVENT,
                 /*alter2=*/-j);
+      exp_w_after = owner_expected(b, W);
     } else if(g > W) {
       // THE RAISE IS PERSISTENT, so the alterer owes 'net' extra arrivals at
       //  every later generation - and they go on a PLAIN handle, because the
@@ -6082,36 +6098,45 @@ static void run_a7chain(void)
   }
 
   // ---- the arithmetic, read from the owner ----
-  const int64_t exp_after = owner_expected(b, G);
   const int64_t want_after = int64_t(N) + net;
-  printf("a7chain: after the chain the owner expects %lld at generation %d"
-         " (N%+d = %lld)\n",
-         (long long)exp_after, G, net, (long long)want_after);
+  printf("a7chain: expected(%d) was %lld before the chain and %lld after"
+         " (want %d then N%+d = %lld); expected(%d), below it, was %lld\n",
+         W, (long long)exp_w_before, (long long)exp_w_after, N, net,
+         (long long)want_after, W - 1, (long long)exp_below_before);
   fflush(stdout);
-  if(exp_after != want_after) {
-    printf("a7chain: FAIL - a chained +%d then -%d must leave the count at N%+d"
-           " = %lld, and the owner has %lld.  The two alterations are applied in"
-           " chain order and both are persistent, so the net is the sum\n",
-           k, j, net, (long long)want_after, (long long)exp_after);
+  if(exp_w_before != int64_t(N)) {
+    printf("a7chain: INCOMPLETE - generation %d already expected %lld rather than"
+           " %d before the chain was applied, so something else had altered this"
+           " barrier and the comparison below says nothing\n",
+           W, (long long)exp_w_before, N);
+    fflush(stdout);
+    exit(7);
+  }
+  if(exp_w_after != want_after) {
+    printf("a7chain: FAIL - a chained +%d then -%d must leave generation %d"
+           " expecting N%+d = %lld, and the owner has %lld.  The two alterations"
+           " are applied in chain order and both are persistent, so the net is"
+           " the sum\n",
+           k, j, W, net, (long long)want_after, (long long)exp_w_after);
     fflush(stdout);
     exit(5);
   }
-  // ... AND THE GENERATIONS BELOW THE CHAIN MUST BE UNTOUCHED.  Both
-  //  alterations name generation W, so expected(W-1) is still N - a chain that
-  //  applied at the wrong generation would show here and nowhere else, because
-  //  the run completes either way.
-  const int64_t exp_below = owner_expected(b, W - 1);
-  if(exp_below != int64_t(N)) {
+  // ... AND THE GENERATION BELOW THE CHAIN MUST BE UNTOUCHED, measured at the
+  //  same moment: both alterations name W, so expected(W-1) is still N.  A
+  //  chain that applied at the wrong generation shows here, and after that the
+  //  only other evidence is that generations 1..W-1 each completed on exactly N
+  //  arrivals - which they did, or the run would have hung or over-arrived.
+  if(exp_below_before != int64_t(N)) {
     printf("a7chain: FAIL - generation %d is below the one the chain names and"
            " must still expect %d, not %lld\n",
-           W - 1, N, (long long)exp_below);
+           W - 1, N, (long long)exp_below_before);
     fflush(stdout);
     exit(5);
   }
   printf("a7chain: PASS - +%d then -%d owed %d arrival(s) on the chain's handle,"
-         " left the count at %lld from generation %d on, and did not touch"
-         " generation %d\n",
-         k, j, owed, (long long)exp_after, W, W - 1);
+         " moved generation %d from %d to %lld, did not touch generation %d, and"
+         " every one of %d generations triggered\n",
+         k, j, owed, W, N, (long long)exp_w_after, W - 1, G);
   fflush(stdout);
 }
 
