@@ -96,15 +96,14 @@ ARMS = {
     },
     "noovpred": {
         "file": BARRIER_CC,
+        # ANCHORED ON THE TEST AND ITS RETURN, not on the whole block.  The
+        #  block now carries a one-shot warning (round 11), and anchoring on its
+        #  full text made this arm un-appliable the moment that landed - which
+        #  --check caught, which is what --check is for.  Disabling the test is
+        #  enough to disable the guard; the body then cannot run.
         "edits": [(
-            """    if(total > expected) {
-      counters.plan_rebuilds_declined++;
-      counters.over_predict_declines++;
-      log_barrier.info() << "declining barrier plan rebuild (would over-predict): " << me
-                         << " sum=" << total << " expected=" << expected;
-      return;
-    }""",
-            """    (void)expected;""",
+            """    if(total > expected) {""",
+            """    if(false && (total > expected)) {""",
         )],
         "probe": "overpred",
         "expect": "UNKNOWN as of round 11 - probably UNCAUGHT.  See 'why'",
@@ -126,7 +125,14 @@ ARMS = {
                " generation in the same drain - and the discard covers both."
                " The decline is kept as defence in depth, and this arm is kept"
                " so the claim can be re-checked rather than believed.  Do not"
-               " delete either on the strength of this note alone.",
+               " delete either on the strength of this note alone."
+               "\n\n"
+               "AND IT NOW SAYS WHEN IT FIRES.  The decline warns once per"
+               " process at DEFAULT log level, because a guard nothing can reach"
+               " is a guard nothing is testing: if that warning is ever seen,"
+               " the UNKNOWN above resolves to REACHABLE, this arm gets a probe"
+               " that drives the case, and only then is the question of"
+               " removing the decline worth asking.",
     },
     "noforget": {
         "file": BARRIER_CC,
@@ -297,11 +303,11 @@ ARMS = {
       repeat_plan_hash = 0;
       return;
     }"""),
-            ("""      counters.over_predict_declines++;
-      log_barrier.info() << "declining barrier plan rebuild (would over-predict): " << me""",
-             """      counters.over_predict_declines++;
+            ("""      counters.plan_rebuilds_declined++;
+      counters.over_predict_declines++;""",
+             """      counters.plan_rebuilds_declined++;
       repeat_plan_hash = 0;
-      log_barrier.info() << "declining barrier plan rebuild (would over-predict): " << me"""),
+      counters.over_predict_declines++;"""),
         ],
         "probe": "netzero (registered as barrier_regression_mr_netzero)",
         "expect": "FAIL (the owner flushes every generation for the rest of the"

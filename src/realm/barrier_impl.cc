@@ -3796,6 +3796,44 @@ namespace Realm {
     if(total > expected) {
       counters.plan_rebuilds_declined++;
       counters.over_predict_declines++;
+      // WARNING, NOT INFO, AND ONCE PER PROCESS.  As of round 11 this branch has
+      //  no known reachable scenario: every way the gathered evidence can
+      //  over-predict the generation the plan would govern needs the count to
+      //  drop between the gathered generation and that one, which is a step at
+      //  'watermark + 1' or a step absorbed above the gathered generation in the
+      //  same drain - and check_triggers_locked's discard covers both, firing
+      //  BEFORE this function is reached.  Measured: the 'noovpred' arm no
+      //  longer breaks the 'overpred' probe, and 'overpred' reports
+      //  over_predict_declines=0 with stale_evidence_discarded=1.
+      //
+      //  The check is KEPT as defence in depth - "no scenario is known" is not
+      //  "no scenario exists" and this costs one comparison - but a guard that
+      //  nothing can reach is a guard nothing is testing, so it has to be able
+      //  to SAY when it fires.  'info' is off by default and dump_counters only
+      //  reports barriers with remote traffic, so a hit in the field would have
+      //  been invisible.  This warns at default level instead, and says what to
+      //  do with the sighting.
+      //
+      //  ONE-SHOT, because the unreachability claim might be wrong: if it is,
+      //  this could fire on every gathering of a long run, and a flood would be
+      //  worse than silence.  The per-barrier count stays in
+      //  'over_predict_declines' for attribution; the warning is the alarm.
+      {
+        static atomic<bool> warned(false);
+        bool expected_false = false;
+        if(warned.compare_exchange(expected_false, true)) {
+          log_barrier.warning()
+              << "barrier plan rebuild declined for OVER-PREDICTING, which round"
+                 " 11 believed unreachable: "
+              << me << " sum=" << total << " expected=" << expected
+              << " - the G11-01 discard in check_triggers_locked was expected to"
+                 " have thrown this evidence away first.  This is not a failure"
+                 " and the generation is safe; it means the branch IS reachable"
+                 " and needs a probe.  Please report it with the workload's"
+                 " arrival pattern.  Further occurrences are counted in"
+                 " 'over_predict_declines' and not warned about again.";
+        }
+      }
       log_barrier.info() << "declining barrier plan rebuild (would over-predict): " << me
                          << " sum=" << total << " expected=" << expected;
       return;
