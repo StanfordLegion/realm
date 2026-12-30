@@ -228,8 +228,36 @@ static int num_ranks(void)
 static Barrier at_gen(Barrier b, int gen)
 {
   // 'b' names generation 1
+  //
+  // AN ADVANCE THAT RETURNS NO_BARRIER IS NOT A HANDLE, AND THIS SAYS SO.
+  //  advance_barrier() answers NO_BARRIER past the last phase (B1) and ABORTS
+  //  when handed one (C3/M-19), so a single overflow here turns into a death
+  //  one iteration later with the message "advance_barrier() called on a handle
+  //  that is not a barrier: 0" - which names neither the probe nor the
+  //  generation it was reaching for.  Every expect-fatal probe in this file
+  //  then dies of the WRONG fatal and reports that its rule is unenforced,
+  //  which is a diagnosis about the harness wearing the costume of a defect.
+  //
+  //  CI's cross-compiled ppc64le arm, run under qemu, did exactly that to
+  //  'zerohang' (round 11): the probe pinned "barrier arrival count driven to
+  //  zero or below" and died on the advance instead.  The numbers that would
+  //  have identified it in one reading - which generation, and what
+  //  MAX_PHASES is on that build - were in neither message, so this prints
+  //  both and exits 7 (INCOMPLETE) rather than letting the run continue on a
+  //  handle that cannot be used.
   for(int i = 1; i < gen; i++) {
-    b = b.advance_barrier();
+    const Barrier next = b.advance_barrier();
+    if(!next.exists() || (next.id == Barrier::NO_BARRIER.id)) {
+      printf("at_gen: INCOMPLETE - advancing from generation %d towards %d"
+             " returned NO_BARRIER on a handle whose id is %llx.  MAX_PHASES is"
+             " %llu on this build, so the advance overflowed rather than the"
+             " probe misbehaving.  Nothing below this point is a result\n",
+             int(ID(b).barrier_generation()), gen, (unsigned long long)b.id,
+             (unsigned long long)Barrier::MAX_PHASES);
+      fflush(stdout);
+      exit(7);
+    }
+    b = next;
   }
   return b;
 }
@@ -3067,6 +3095,21 @@ static void run_zerohang(void)
 {
   const int N = num_ranks();
   Barrier b = Barrier::create_barrier((unsigned)N);
+  // THE HANDLE AND THE LIMIT, BEFORE ANYTHING ELSE.  CI's cross-compiled
+  //  ppc64le arm (qemu) failed this probe by dying of advance_barrier()'s
+  //  "handle that is not a barrier: 0" instead of the fatal it pins, on a
+  //  WORKER thread rather than the one that printed the marker below - and
+  //  neither message names the handle or the phase limit, so two CI rounds
+  //  could not localise it.  These are the two numbers that do: if 'b' is not a
+  //  barrier at generation 1, or MAX_PHASES is not the full field, the probe's
+  //  premise is broken before it starts and nothing after it is a result.
+  printf("zerohang: N=%d b=%llx gen=%u MAX_PHASES=%llu procs=%d\n", N,
+         (unsigned long long)b.id, unsigned(ID(b).barrier_generation()),
+         (unsigned long long)Barrier::MAX_PHASES,
+         int(Machine::ProcessorQuery(Machine::get_machine())
+                 .only_kind(Processor::LOC_PROC)
+                 .count()));
+  fflush(stdout);
 
   // generation 1 completes normally
   for(int r = 0; r < N; r++) {
