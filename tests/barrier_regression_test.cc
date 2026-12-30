@@ -5729,6 +5729,135 @@ static void run_evarrive(void)
   exit(5);
 }
 
+// a7chain (RULINGS.md A7 / M-36) - PARTIAL AND OVER-CANCELLATION.
+//
+// A7 says a chained '+k' then '-j' needs max(k+1-j, 0) arrivals on the LAST
+// handle in the chain.  Only the full-cancellation case k = j = 1 was exercised
+// in tree, by netzero, and the ledger recorded the general arithmetic as a gap.
+// This is the general case, in both directions:
+//
+//   variant 0, UNDER-cancelling: +3 then -1.  Net +2, and 3 arrivals owed on
+//      the chain's handle - the one held in reserve plus the three added, less
+//      the one withdrawn.  Every generation from here on expects N+2 and the
+//      alterer supplies 3 of them.
+//   variant 1, OVER-cancelling: +1 then -3.  Net -2, and ZERO arrivals owed:
+//      the chain withdraws the alterer's own reserved arrival and one more.
+//      M-36 ruled this legal and put the floor at zero - "the invariant we want
+//      to maintain is that total expected arrival count never goes negative" -
+//      so what bounds it is the COUNT and not the arithmetic.  Every generation
+//      from here on expects N-2 and two ranks make no arrival.
+//
+// THE ORACLE IS THE OWNER'S OWN 'expected' AT EACH STAGE, read under the mutex,
+// plus the fact that every generation triggers.  A probe that only checked for
+// a hang would pass on an implementation that got the arithmetic wrong in a way
+// the drivers happened to compensate for; a probe that only checked 'expected'
+// would pass on one that computed it correctly and then hung.
+static int64_t owner_expected(Barrier b, int gen)
+{
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+  AutoLock<> lock(impl->mutex);
+  return impl->expected_locked(gen);
+}
+
+static void run_a7chain(void)
+{
+  const int N = num_ranks();
+  if(N < 4) {
+    printf("a7chain: SKIP - needs at least 4 ranks, have %d\n", N);
+    fflush(stdout);
+    exit(77);
+  }
+  const int W = 6; // the generation the chain names
+  const int G = (opt_gens > 0) ? opt_gens : 16;
+  const int A = N - 1; // the alterer
+  const int k = (variant == 1) ? 1 : 3;
+  const int j = (variant == 1) ? 3 : 1;
+  const int owed = ((k + 1 - j) > 0) ? (k + 1 - j) : 0;
+  const int net = k - j;
+  Barrier b = Barrier::create_barrier(N);
+
+  printf("a7chain: N=%d variant=%d chain=+%d then -%d net=%+d owed_on_handle=%d"
+         " (A7: max(k+1-j, 0))\n",
+         N, variant, k, j, net, owed);
+  fflush(stdout);
+
+  for(int g = 1; g <= G; g++) {
+    Barrier bg = at_gen(b, g);
+    const int64_t exp_before = owner_expected(b, g);
+    if(g == W) {
+      // THE CHAIN, and both alterations go through one call so the second is
+      //  made on the handle the first returned (ArrArgs::alter2).  The 'owed'
+      //  arrivals are made on that last handle, which is what A7 requires and
+      //  what 'use_ts' carries.
+      arrive_on(A, bg, owed, /*use_ts=*/1, /*alter=*/k, /*give_to=*/-1, Event::NO_EVENT,
+                /*alter2=*/-j);
+    } else if(g > W) {
+      // THE RAISE IS PERSISTENT, so the alterer owes 'net' extra arrivals at
+      //  every later generation - and they go on a PLAIN handle, because the
+      //  chain's handle belongs to generation W (advancing clears the
+      //  timestamp, and carrying it forward would gate arrivals that never
+      //  needed gating).
+      if((1 + net) > 0) {
+        arrive_on(A, bg, 1 + net, 0);
+      }
+    } else {
+      arrive_on(A, bg, 1);
+    }
+    // the other ranks.  Under over-cancellation the count drops by 2 from W on,
+    //  and the alterer's own share is already gone with its reserved arrival -
+    //  so ONE more rank abstains from W on.  Nothing here is an alteration: a
+    //  barrier's count says how many arrivals, not which process makes them.
+    for(int r = 0; r < A; r++) {
+      const bool abstain = (variant == 1) && (g >= W) && (r == 1);
+      if(!abstain) {
+        arrive_on(r, bg, 1);
+      }
+    }
+    if(!watch(bg, "a7chain", 30)) {
+      printf("a7chain: FAIL - stalled at generation %d.  The owner expected %lld"
+             " there; the drivers supplied the arrivals A7's arithmetic says are"
+             " owed, so either the arithmetic or the application of the chain is"
+             " wrong\n",
+             g, (long long)exp_before);
+      fflush(stdout);
+      exit(3);
+    }
+  }
+
+  // ---- the arithmetic, read from the owner ----
+  const int64_t exp_after = owner_expected(b, G);
+  const int64_t want_after = int64_t(N) + net;
+  printf("a7chain: after the chain the owner expects %lld at generation %d"
+         " (N%+d = %lld)\n",
+         (long long)exp_after, G, net, (long long)want_after);
+  fflush(stdout);
+  if(exp_after != want_after) {
+    printf("a7chain: FAIL - a chained +%d then -%d must leave the count at N%+d"
+           " = %lld, and the owner has %lld.  The two alterations are applied in"
+           " chain order and both are persistent, so the net is the sum\n",
+           k, j, net, (long long)want_after, (long long)exp_after);
+    fflush(stdout);
+    exit(5);
+  }
+  // ... AND THE GENERATIONS BELOW THE CHAIN MUST BE UNTOUCHED.  Both
+  //  alterations name generation W, so expected(W-1) is still N - a chain that
+  //  applied at the wrong generation would show here and nowhere else, because
+  //  the run completes either way.
+  const int64_t exp_below = owner_expected(b, W - 1);
+  if(exp_below != int64_t(N)) {
+    printf("a7chain: FAIL - generation %d is below the one the chain names and"
+           " must still expect %d, not %lld\n",
+           W - 1, N, (long long)exp_below);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("a7chain: PASS - +%d then -%d owed %d arrival(s) on the chain's handle,"
+         " left the count at %lld from generation %d on, and did not touch"
+         " generation %d\n",
+         k, j, owed, (long long)exp_after, W, W - 1);
+  fflush(stdout);
+}
+
 static void run_advpast(void)
 {
   Barrier b = Barrier::create_barrier(1);
@@ -6595,6 +6724,9 @@ static const ModeInfo MODES[] = {
     {"relocswitch", 4, false,
      "R7-03b relocation that STARTS mid-run must not strand the mover's parent"},
     // both are pure local contract checks: no traffic, no second rank
+    {"a7chain", 4, false,
+     "A7/M-36 a chained +k then -j owes max(k+1-j, 0) arrivals"
+     " ('-variant 1': the OVER-cancelling case, +1 then -3)"},
     {"advpast", 1, false, "B1 advancing past the last phase returns NO_BARRIER"},
     // G11-07 / M-31: four detected interface misuses, each of which must be a
     //  fatal in EVERY build.  One mode each, because each ends the process.
@@ -6710,6 +6842,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_relocswitch();
   } else if(mode == "remoteprecond") {
     run_remoteprecond();
+  } else if(mode == "a7chain") {
+    run_a7chain();
   } else if(mode == "gen0alter") {
     run_gen0alter();
   } else if(mode == "gen0arrive") {

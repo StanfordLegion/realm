@@ -335,9 +335,13 @@ namespace Realm {
      * generation it names is still open; the runtime reclaims the barrier once
      * that generation has triggered, which is its problem and not yours.
      *
-     * A BARRIER MUST COMPLETE AT LEAST ONE GENERATION FIRST. There is no legal
-     * way to destroy a barrier that was created and never used - if an error
-     * path may create one and skip it, run a generation anyway.
+     * A BARRIER MUST CAUSE AT LEAST ONE GENERATION TO TRIGGER. There is no
+     * legal way to destroy a barrier that was created and never used - if an
+     * error path may create one and skip it, run a generation anyway. This is
+     * an obligation on the PROGRAM and not on the ORDERING: the generation need
+     * not have triggered by the time you call this, which is what the paragraph
+     * above says. Making every arrival and then destroying straight away is
+     * fine.
      *
      * NO_BARRIER MAY NOT BE DESTROYED, and neither may a handle naming
      * generation 0: both fail the lookup of the barrier itself. Note this does
@@ -649,10 +653,19 @@ namespace Realm {
      *
      * PARTIAL CANCELLATION COMPOSES AS THE ARITHMETIC SUGGESTS, and the full
      * cancellation above is one case of it rather than the rule: a chained
-     * `+k` followed by `-j` needs `k + 1 - j` arrivals on the handle. Withdraw
-     * three of five and four arrivals are still owed on it; withdraw all five
-     * and the alterer's own reserved arrival with them, as above, and none
-     * are.
+     * `+k` followed by `-j` needs `max(k + 1 - j, 0)` arrivals on the handle.
+     * Withdraw three of five and four arrivals are still owed on it; withdraw
+     * all five and the alterer's own reserved arrival with them, as above, and
+     * none are.
+     *
+     * YOU MAY CANCEL MORE THAN YOU RAISED. `h = b.alter(+1); h.alter(-3);` is
+     * legal, and the arrival obligation floors at zero rather than going
+     * negative - such a chain owes no arrival on the handle. What bounds it is
+     * not this rule but the COUNT: the total expected arrival count of a
+     * generation may never go to zero or below. Those are independent. The
+     * chain above on a barrier expecting 8 leaves 6 and is fine; the same
+     * chain on a barrier expecting 2 is illegal, and Realm aborts when it sees
+     * the count of the next generation to trigger go non-positive.
      *
      * THE RULE APPLIES TO YOU TOO WHEN YOU KEEP THE HANDLE. If you raise and
      * then make the added arrivals yourself, make them on the handle you got

@@ -36,9 +36,21 @@ outstanding. Where the two disagree, `event.h` is wrong and should be fixed.
 Dated 2026-12-25, extended 2026-12-28. Rulings are grouped by subject; the IDs
 are the review rounds they came from (R7-* = round 7 tier 3, Q8-* = round 8,
 M-01..M-22 = the maintainer's answers to the merged round-9 question set,
-M-23..M-35 = round 10 and the discussion after it. M-23 is WITHDRAWN - see the note under P1 - and the
-number is retained rather than reused so that an older citation of it is
-recognisable).
+M-23..M-35 = round 10 and the discussion after it, M-36 = round 11. M-23 is
+WITHDRAWN - see the note under P1 - and the number is retained rather than
+reused so that an older citation of it is recognisable).
+
+M-36 IS ONE ID FOR SEVERAL ANSWERS given in one round-11 exchange, which is a
+departure from one-id-per-answer and is deliberate: all of them are
+CLARIFICATIONS OR NARROWINGS of rulings already recorded, not new rules, and
+splitting them would make an existing entry cite a higher id than itself for a
+correction to its own wording. They are: the destruction rule's wording ("cause
+one generation to trigger", not "complete one generation before destruction",
+under L1); M-34's scope narrowed to barrier message protocols; A7's `k+1-j`
+with a floor at zero and the invariant that makes it one; and the absence of
+any guarantee or query for a recycled slot's phase and poison budget (under
+L2). The costed acceptances of M-32 and M-35 were re-confirmed in the same
+exchange and are recorded in place rather than renumbered.
 
 ---
 
@@ -129,7 +141,7 @@ with identical harness traffic):
 One gap, now closed by a scope ruling, and one withdrawal:
 
   - **THE EVENT LAYER IS OUT OF SCOPE, and R9-11 is not a defect.** (M-34,
-    2026-12-28.) A program in which every process defers its arrival on the
+    2026-12-28; NARROWED 2026-12-29, see the note at the end of this entry.) A program in which every process defers its arrival on the
     SAME event, hosted on the barrier's owner, costs the owner N-1 event-layer
     subscribes per generation when a fresh event is minted each generation.
     Barrier aggregation stays intact - the barrier layer is flat at the radix -
@@ -167,6 +179,21 @@ One gap, now closed by a scope ruling, and one withdrawal:
          P4's measured curve says costs more than the hop saves.
 
     A precondition on a NEIGHBOUR costs nothing either way.
+
+    **AND THE SCOPE OF THIS RULING IS BARRIER MESSAGE PROTOCOLS, NOT EVERY
+    EVENT DATA STRUCTURE.** (M-36, 2026-12-29.) Round 10's write-up and the
+    response built on it generalised M-34 into a statement about the event
+    layer as a whole - that no scalability obligation attaches to any event
+    data structure. Asked directly, the maintainer said: *"I think you over
+    generalised my statement to all event data structures. Do you agree with
+    that?"* - and the generalisation is wrong. What was ruled out of scope is
+    ONE thing: the cost of N-1 processes subscribing to a precondition event
+    hosted on the barrier's owner, which happens outside the barrier
+    implementation and is not reachable from any barrier message protocol. It
+    is not a ruling that `GenEventImpl`'s own subscriber handling, or any other
+    event structure, is exempt from the scalability rules in this file. Those
+    were not asked about and are not settled here. Any claim of the broader
+    form in an earlier response document is withdrawn.
   - **WITHDRAWN: M-23, the drift ruling. The measurement behind it was
     start-up cost.** (2026-12-28.) It reported the owner handling up to 9.80
     messages per generation at a lead of 16, and the maintainer ruled that
@@ -393,6 +420,19 @@ and makes the cycle curve worse, as recorded above.
         O(N) at the owner, since an eager generation is one where every process
         reports directly - plus one gathering generation and the install. Paid
         ONCE per permanent change.
+      * **FOR A RETURN TO AN EARLIER PATTERN IT IS ABOUT 64, NOT 32**, and
+        round 11 asked for that to be stated. A plan matching the SECOND hash
+        slot is not installed on sight: R6-01 requires the same plan from two
+        gatherings running, so that an alternation is not churned. The second
+        of those two gatherings has to get past the backoff as well, so a
+        return pays up to two full countdowns - about 64 deviating generations
+        - where a move to a brand-new plan pays one. That is still bounded, is
+        still paid once, and the maintainer's acceptance covers it: *"The
+        acceptance still stands."* P5's own sentence - a return must not take
+        longer than a move to a brand-new pattern - is about the SETTLING
+        COUNT N, which `planreturn -variant 1` measures in flush episodes and
+        which is 1 in both cases; it is not about the countdown in front of
+        the first gathering.
 
     **AND WHAT IT IS PROPORTIONAL TO, which is not duration.** The ruling's
     reasoning was that the cost scales with how long the previous pattern ran.
@@ -548,11 +588,25 @@ handle is wrong: nobody arrives there.
     once that generation has triggered, which is the implementation's problem
     and not the caller's. (`realm_c.h` carried the deleted deadline text until
     round 9 and no longer does — see L3.)
-  - **A barrier must complete at least one generation before destruction.**
-    (M-08.) There is no legal way to destroy a barrier that was created and
-    never used: *"Why did it allocate the barrier otherwise?"* A client with
-    an error path that may create a barrier and skip it must still run one
-    generation.
+  - **A barrier must CAUSE at least one generation to trigger.** (M-08,
+    reworded under M-36.) There is no legal way to destroy a barrier that was
+    created and never used: *"Why did it allocate the barrier otherwise?"* A
+    client with an error path that may create a barrier and skip it must still
+    run one generation.
+
+    **THE WORDING MATTERS AND THE OLD WORDING WAS WRONG.** (M-36, 2026-12-29.)
+    This rule read "a barrier must complete at least one generation **before
+    destruction**", and the maintainer corrected it: *"I never said a barrier
+    must complete one generation before being destroyed. I said a barrier must
+    cause one generation to trigger before being destroyed."* The obligation is
+    on the PROGRAM - the barrier must cause a generation to trigger - and not
+    on the ORDERING of that against the `destroy_barrier()` call. Destroying a
+    barrier whose arrivals have all been made but whose generation has not yet
+    triggered is legal; M-06 already says destruction may be called before the
+    named generation has triggered, and the two statements were in tension. No
+    implementation change follows: nothing in the implementation reads the
+    ordering, and `destroy_barrier()` is a no-op that defers reclamation to the
+    trigger either way.
   - **`NO_BARRIER.destroy_barrier()` is ILLEGAL**, in C++ as well as in C.
     (M-08.) It fails the lookup of the barrier data structure. Note this does
     NOT conflict with Z1: a zero-delta `arrive`/`alter` on `NO_BARRIER` is a
@@ -591,6 +645,19 @@ What a recycled slot promises (M-10 … M-13, 2026-12-25):
   - **`create_barrier` may return a barrier with FEWER than `MAX_PHASES`
     phases remaining.** (M-12.) Not implemented today, and deliberately not
     precluded: a client may not assume a fresh barrier has the full range.
+  - **AND THERE IS NO GUARANTEE ABOUT THE POISON BUDGET EITHER, NOR ANY WAY TO
+    ASK.** (M-36, 2026-12-29.) Round 11 asked what a client may assume about
+    the remaining phase and poisoned-generation budget of a recycled slot. The
+    maintainer's ruling: *"I don't think the implementation provides any
+    guarantee about this today. We may want to provide interfaces to query how
+    many remaining generations are in a barrier or how many poisoned
+    generations have been used, but there's no guarantee you get a fresh
+    barrier that still has the maximum available number of generations or
+    poisoned generations."* So M-12 extends to the poison budget, and the
+    absence of a query is recorded as a known gap rather than an oversight: a
+    client that needs to know cannot find out, and a `create_barrier` that
+    silently hands back a slot with one poisoned generation left is conforming.
+    Any future interface for this is new API, not a bug fix.
   - **An alteration naming a generation beyond the destroyed one is UNDEFINED
     BEHAVIOUR.** (M-13.) So is any other in-flight operation that reaches past
     the end of the allocation. This is a use-after-free; the implementation may
@@ -690,11 +757,33 @@ It came from a reviewer's question list and was transcribed here as an
 illustration without being checked against the two rules it sits beside. The
 ruling about whose clock decides is unaffected; only the example was wrong.
 
-**A7. A chained raise of `+k` followed by `-j` needs `k+1-j` arrivals on the
-handle.** (M-15, 2026-12-25.) Partial cancellation composes exactly as the
-arithmetic suggests. `event.h` documents only the full `-(k+1)` cancellation,
-which is one case of this rule rather than the rule itself; it should state
-the general form.
+**A7. A chained raise of `+k` followed by `-j` needs `max(k+1-j, 0)` arrivals
+on the handle.** (M-15, 2026-12-25; the floor and the invariant are M-36,
+2026-12-29.) Partial cancellation composes exactly as the arithmetic suggests.
+`event.h` documents only the full `-(k+1)` cancellation, which is one case of
+this rule rather than the rule itself; it should state the general form.
+
+**THE FLOOR IS AT ZERO, AND `j > k+1` IS LEGAL.** Round 11 asked whether a
+chain may cancel MORE than the raise obliged - `+1` then `-3`, say, which the
+bare arithmetic makes "minus one arrivals". The maintainer's ruling: **yes,
+this is allowed**, and what bounds it is not the arrival obligation but the
+count:
+
+> *"The invariant we want to maintain is that total expected arrival count
+> never goes negative."*
+
+So the obligation on the caller is `max(k+1-j, 0)` arrivals on the LAST handle
+in the chain - a chain that over-cancels owes none - and the thing that makes a
+chain illegal is driving a generation's expected count to zero or below, which
+is N1 and is checked where it is real rather than transient (at the trigger
+test, and at `watermark + 1` when the alteration is applied). The two rules are
+independent: `+1` then `-3` on a barrier expecting 8 leaves 6 and owes no
+arrival, and the same chain on a barrier expecting 2 is illegal because the
+count, not the arithmetic, goes wrong.
+
+A7's general arithmetic is exercised in tree only for the full-cancellation
+case `k = j = 1` (`netzero`); `k != j` and the over-cancelling case are a
+recorded gap in `CONTRACT_LEDGER.md`.
 
 ## 6. The C API
 

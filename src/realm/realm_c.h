@@ -1039,6 +1039,11 @@ realm_status_t REALM_EXPORT realm_barrier_get_previous_phase(
  *    needs k+1 arrivals on it: the one held in reserve and the k just added.
  *    An arrival made on the pre-alteration handle carries no timestamp, so the
  *    owner cannot tell it from one issued before the raise.
+ *  - A CHAINED LOWERING CANCELS THEM, AND THE COUNT FLOORS AT ZERO. A +k
+ *    followed by a -j on the handle it returned needs max(k+1-j, 0) arrivals
+ *    on the LAST handle in the chain. Cancelling more than was raised is legal
+ *    and owes nothing; what bounds it is the count, below, and not this
+ *    arithmetic.
  *
  * Lowering carries no such requirement - a negative \p delta is itself an
  * arrival - but the count must remain POSITIVE at every generation. Driving it
