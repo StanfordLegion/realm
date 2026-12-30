@@ -385,7 +385,30 @@ namespace Realm {
      */
     Event destroy_barrier(void);
 
-    static const ::realm_event_gen_t MAX_PHASES;
+    /**
+     * The highest generation a barrier handle can name.
+     *
+     * COMPILE TIME, NOT A RUNTIME GLOBAL, and that is a fix rather than a
+     * tidy-up. This used to be a namespace-scope `const` with DYNAMIC
+     * initialization, defined in barrier_impl.cc as
+     * `(realm_event_gen_t(1) << REALM_EVENT_GENERATION_BITS) - 1`. Until that
+     * initializer runs the object is zero-initialized, and
+     * advance_barrier()'s only overflow test is `if(gen > MAX_PHASES) return
+     * NO_BARRIER;` - so with MAX_PHASES still 0, EVERY advance silently
+     * returns NO_BARRIER and the next one aborts with "called on a handle
+     * that is not a barrier: 0". The order of dynamic initialization across
+     * translation units is unspecified, so that was a latent
+     * static-initialization-order hazard on any configuration whose
+     * initializer order differs - and `advpast`, the probe for the overflow
+     * rule, PASSES with a zero MAX_PHASES because it only asserts that
+     * advancing the last phase yields NO_BARRIER, which a zero satisfies for
+     * entirely the wrong reason.
+     *
+     * It is a pure compile-time expression with no reason to be initialized at
+     * runtime, and it is now spelled with the same macro the C binding uses
+     * (REALM_BARRIER_MAX_PHASES) so the two cannot drift apart.
+     */
+    static constexpr ::realm_event_gen_t MAX_PHASES = REALM_BARRIER_MAX_PHASES;
 
     /**
      * Advance a barrier to the next phase, returning a new barrier

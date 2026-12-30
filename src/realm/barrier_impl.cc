@@ -42,8 +42,28 @@ namespace Realm {
 
   /*static*/ const Barrier Barrier::NO_BARRIER = {/* zero-initialization */};
 
-  /*static*/ const ::realm_event_gen_t Barrier::MAX_PHASES =
-      (::realm_event_gen_t(1) << REALM_EVENT_GENERATION_BITS) - 1;
+  // Barrier::MAX_PHASES is a 'static constexpr' member as of round 11 and so is
+  //  implicitly inline - there is no out-of-line definition here any more, and
+  //  the reason is on the declaration in event.h: as a dynamically initialized
+  //  global it read ZERO until its initializer ran, which makes every
+  //  advance_barrier() return NO_BARRIER.
+  //
+  // THE TWO THINGS THAT HAVE TO BE TRUE ABOUT IT, now checked at compile time
+  //  on every platform rather than by a DEBUG_REALM assert on a path a probe
+  //  has to reach first.
+  static_assert(Barrier::MAX_PHASES == REALM_BARRIER_MAX_PHASES,
+                "Barrier::MAX_PHASES must equal the C binding's"
+                " REALM_BARRIER_MAX_PHASES - the two are the same rule and a"
+                " divergence makes C and C++ disagree about which handles exist");
+  static_assert(REALM_EVENT_GENERATION_BITS < (8 * sizeof(::realm_event_gen_t)),
+                "the generation field must fit in realm_event_gen_t with room"
+                " for the shift: '1 << REALM_EVENT_GENERATION_BITS' is undefined"
+                " at or above the type's width, which would make MAX_PHASES"
+                " garbage rather than merely wrong");
+  static_assert(Barrier::MAX_PHASES > 0,
+                "a zero MAX_PHASES makes EVERY advance_barrier() return"
+                " NO_BARRIER, and advpast passes anyway because it only checks"
+                " that advancing the LAST phase does so");
 
   /*static*/ Barrier Barrier::create_barrier(unsigned expected_arrivals,
                                              ReductionOpID redop_id /*= 0*/,

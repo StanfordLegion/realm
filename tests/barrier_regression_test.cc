@@ -247,13 +247,22 @@ static Barrier at_gen(Barrier b, int gen)
   //  handle that cannot be used.
   for(int i = 1; i < gen; i++) {
     const Barrier next = b.advance_barrier();
-    if(!next.exists() || (next.id == Barrier::NO_BARRIER.id)) {
-      printf("at_gen: INCOMPLETE - advancing from generation %d towards %d"
-             " returned NO_BARRIER on a handle whose id is %llx.  MAX_PHASES is"
-             " %llu on this build, so the advance overflowed rather than the"
-             " probe misbehaving.  Nothing below this point is a result\n",
-             int(ID(b).barrier_generation()), gen, (unsigned long long)b.id,
-             (unsigned long long)Barrier::MAX_PHASES);
+    // THE HANDLE IT GAVE BACK MUST NAME THE GENERATION ASKED FOR.  Checking
+    //  'exists()' alone was not enough: an advance can also hand back a handle
+    //  at the WRONG generation, and every rate and flush oracle in this file
+    //  would then measure a different generation from the one it names while
+    //  still producing a plausible number.  Both failures are caught by
+    //  comparing against the counter this loop already has.
+    if(!next.exists() || (next.id == Barrier::NO_BARRIER.id) ||
+       (ID(next).barrier_generation() != EventImpl::gen_t(i + 1))) {
+      printf("at_gen: INCOMPLETE - advancing from generation %d towards %d gave"
+             " back id=%llx (generation %d), wanted generation %d.  MAX_PHASES"
+             " is %llu and REALM_BARRIER_MAX_PHASES is %llu on this build."
+             "  Nothing below this point is a result\n",
+             int(ID(b).barrier_generation()), gen, (unsigned long long)next.id,
+             int(ID(next).barrier_generation()), i + 1,
+             (unsigned long long)Barrier::MAX_PHASES,
+             (unsigned long long)REALM_BARRIER_MAX_PHASES);
       fflush(stdout);
       exit(7);
     }
@@ -3110,6 +3119,24 @@ static void run_zerohang(void)
                  .only_kind(Processor::LOC_PROC)
                  .count()));
   fflush(stdout);
+  // ... AND THE PREMISE IS CHECKED, NOT JUST PRINTED.  ctest's
+  //  --output-on-failure means the line above is invisible on a PASS, so a
+  //  printf alone tells us nothing about the runs that work - which is how the
+  //  first instrumented run came back green and taught us nothing.  This
+  //  asserts the two things the probe's premise rests on, so a build where
+  //  either is wrong says so on every arm instead of dying later of an
+  //  unrelated fatal.
+  if((Barrier::MAX_PHASES != REALM_BARRIER_MAX_PHASES) ||
+     (ID(b).barrier_generation() != 1)) {
+    printf("zerohang: INCOMPLETE - the probe's premise does not hold on this"
+           " build: a fresh barrier names generation %u (wanted 1) and"
+           " MAX_PHASES is %llu (wanted %llu).  Nothing below this point is a"
+           " result\n",
+           unsigned(ID(b).barrier_generation()), (unsigned long long)Barrier::MAX_PHASES,
+           (unsigned long long)REALM_BARRIER_MAX_PHASES);
+    fflush(stdout);
+    exit(7);
+  }
 
   // generation 1 completes normally
   for(int r = 0; r < N; r++) {
