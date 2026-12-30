@@ -505,6 +505,11 @@ struct ArrArgs {
   int alter;
   int give_to;
   Event pre;
+  // A SECOND ALTERATION, CHAINED ON THE FIRST ONE'S HANDLE.  'h =
+  //  b.alter(+k).alter(-j)' is the shape RULINGS.md A7's arithmetic is about,
+  //  and the handle that the k+1-j arrivals must be made on is the LAST one in
+  //  the chain.  Zero means no second alteration.
+  int alter2 = 0;
 };
 
 struct SetTs {
@@ -522,6 +527,12 @@ static void arr_task(const void *data, size_t, const void *, size_t, Processor)
   Barrier h = a.b;
   if(a.alter != 0) {
     Barrier r = h.alter_arrival_count(a.alter);
+    if(a.alter2 != 0) {
+      // chained, on the handle the first alteration returned.  The owner holds
+      //  the second behind the first (the per-node chain), and the arrivals go
+      //  on the LAST handle - see ArrArgs::alter2.
+      r = r.alter_arrival_count(a.alter2);
+    }
     // THE ALTERER KEEPS THE HANDLE EVEN WHEN IT HANDS ONE OVER.
     //  alter_arrival_count returns the handle TO THE CALLER, and a raise
     //  obliges the caller to make its reserved arrival ON IT - so dropping it
@@ -545,9 +556,9 @@ static void arr_task(const void *data, size_t, const void *, size_t, Processor)
 }
 
 static void arrive_on(int rank, Barrier bg, int count, int use_ts = 0, int alter = 0,
-                      int give_to = -1, Event pre = Event::NO_EVENT)
+                      int give_to = -1, Event pre = Event::NO_EVENT, int alter2 = 0)
 {
-  ArrArgs a{bg, count, use_ts, alter, give_to, pre};
+  ArrArgs a{bg, count, use_ts, alter, give_to, pre, alter2};
   cpu(rank).spawn(ARR, &a, sizeof(a)).wait();
 }
 
@@ -4348,6 +4359,98 @@ static void run_arronly(void)
   fflush(stdout);
 }
 
+// netzero (RULINGS.md P5, round 11 R11-02) - ONE ALTERATION THAT CHANGES
+// NOTHING MUST NOT COST THE TREE.
+//
+// The whole program, done ONCE by one rank and never again:
+//
+//     Barrier h = b.alter_arrival_count(+1).alter_arrival_count(-1);
+//     h.arrive(1);
+//
+// The count is what it was, every rank's share is what it was, and a raise of
+// +1 cancelled by a chained -1 needs k+1-j = 1 arrival on the handle, which is
+// the one that rank owed anyway.  P5's first bullet says an alteration in the
+// PAST may not cost the fast path: stop altering, let the counts repeat, and
+// the tree is owed again.
+//
+// Round 11 found the owner flushing every generation for the rest of the run
+// after exactly this - 9 of 20 runs never settling at 4 ranks.  The cause was
+// round 10 clearing the repeat watch on every DECLINING gathering: a return to
+// the previous plan needs two gatherings that agree, every deviating
+// generation between them declines for partial evidence, so the first
+// gathering's memory was erased before the second could run and the
+// confirmation became unreachable.
+//
+// THE ORACLE IS A LATE WINDOW, and a vacuity check on an early one.  A late
+// window alone would pass on a build that never deviated at all - so the
+// alteration must be SEEN (the flush around it) and then forgotten.
+static void run_netzero(void)
+{
+  const int N = num_ranks();
+  const int W = 20;                              // settle a plan first
+  const int G = (opt_gens > 0) ? opt_gens : 200; // long enough to be sure
+  const int S = W + ((G - W) / 2);               // the late window starts here
+  require_radix(2, "netzero");
+  Barrier b = Barrier::create_barrier(N);
+  const int A = N - 1;
+
+  CounterSnap at_alter{};
+  CounterSnap at_late{};
+  for(int g = 1; g <= G; g++) {
+    if(g == W) {
+      at_alter = snap(b);
+      // the raise and its chained cancellation, then the ONE arrival the
+      //  arithmetic leaves owed, on the handle the chain returned
+      arrive_on(A, at_gen(b, g), 1, /*use_ts=*/1, /*alter=*/1, -1, Event::NO_EVENT,
+                /*alter2=*/-1);
+    }
+    for(int r = 0; r < N; r++) {
+      if((g == W) && (r == A)) {
+        continue; // already arrived, on the handle
+      }
+      arrive_on(r, at_gen(b, g), 1);
+    }
+    if(!watch(at_gen(b, g), "netzero", 60)) {
+      printf("netzero: FAIL - stalled at generation %d\n", g);
+      fflush(stdout);
+      exit(3);
+    }
+    if(g == S) {
+      at_late = snap(b);
+    }
+  }
+  const CounterSnap end = snap(b);
+  const double late = double(end.flush - at_late.flush) / double(G - S);
+  const unsigned long long around = at_late.flush - at_alter.flush;
+  printf("netzero: N=%d gens=%d altered_at=%d | flush around it=%llu | late window"
+         " %d-%d flush/gen=%.3f rebuilds=%llu\n",
+         N, G, W, around, S, G, late, end.rebuilds - at_late.rebuilds);
+  fflush(stdout);
+
+  if(around == 0) {
+    printf("netzero: INCOMPLETE - the alteration produced no flush episode at"
+           " all, so the owner never noticed it and a quiet late window says"
+           " nothing.  Check that rank %d actually altered\n",
+           A);
+    fflush(stdout);
+    exit(7);
+  }
+  if(late > 0.02) {
+    printf("netzero: FAIL - the owner is still flushing %.3f times per generation"
+           " %d generations after a single alteration that changed NOTHING - not"
+           " the count, not any rank's share.  RULINGS.md P5: an alteration in"
+           " the past may not cost the fast path, and this one has been over"
+           " since generation %d (R11-02)\n",
+           late, G - S, W);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("netzero: PASS - %.3f flush/gen in the late window; the tree came back"
+         " after a net-zero alteration\n",
+         late);
+  fflush(stdout);
+}
+
 // pwait (RULINGS.md P1/M-32, round 10 PF-6) - A PROCESS THAT CONSULTS ON A
 // PERIOD MUST STOP LEAVING AND REJOINING.
 //
@@ -5765,6 +5868,8 @@ static const ModeInfo MODES[] = {
      "P1/M-21 arrival-only ranks must not storm the owner every 64 generations"},
     {"overpred", 8, false,
      "R2-04 an over-predicting rebuild must be declined, or a legal run hangs"},
+    {"netzero", 4, false,
+     "P5/R11-02 one alteration that changes nothing must not cost the tree"},
     {"pwait", 2, false,
      "P1/M-32 a process consulting on a period must stop leaving and rejoining"
      " ('-variant P' sets the period)"},
@@ -5868,6 +5973,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_overpred();
   } else if(mode == "pwait") {
     run_pwait();
+  } else if(mode == "netzero") {
+    run_netzero();
   } else if(mode == "relocswitch") {
     run_relocswitch();
   } else if(mode == "remoteprecond") {

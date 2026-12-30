@@ -1654,7 +1654,10 @@ namespace Realm {
 
     // OWNER ONLY - a timestamp has just been applied, so every parked stream
     //  gated on it may now be counted
-    void open_ts_gates_locked(Barrier::timestamp_t ts);
+    //  Takes 'sends' because opening a gate can oblige the owner to flush: a
+    //  generation whose bypassed total just grew may have passed the plan's
+    //  slack, and nothing else re-weighs it (R11-01).
+    void open_ts_gates_locked(Barrier::timestamp_t ts, PendingSends &sends);
 
     // OWNER ONLY - ARRIVAL_PROTOCOL rule 9.  Retire the current plan: send the
     //  invalidation down the tree being retired and retire this node's own

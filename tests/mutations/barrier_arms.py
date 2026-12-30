@@ -100,7 +100,6 @@ ARMS = {
             """    if(total > expected) {
       counters.plan_rebuilds_declined++;
       counters.over_predict_declines++;
-      repeat_plan_hash = 0; // see the partial-evidence branch above
       log_barrier.info() << "declining barrier plan rebuild (would over-predict): " << me
                          << " sum=" << total << " expected=" << expected;
       return;
@@ -162,6 +161,48 @@ ARMS = {
                " the step away and the look-ahead test finds nothing.  A"
                " POSITIVE alteration has no other backstop, because the quota"
                " comparison beside it only trips on a plan that OVER-predicts.",
+    },
+    "noslackreopen": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """        check_bypass_slack_locked(it->first, g, sends);""",
+            """        (void)sends;""",
+        )],
+        "probe": "realm_unit_tests --gtest_filter=*OpeningAGateReweighsTheBypassSlack*",
+        "expect": "FAIL (the generation does not go eager when the gate opens)",
+        "why": "R11-01.  A bypassed arrival is weighed against the plan's slack"
+               " when it is RECEIVED; one whose gate is still shut has not been"
+               " counted yet, so that check passes on it, and the line this arm"
+               " removes is the one that counts it.  Before M-30 every"
+               " alteration retired the plan and covered this by accident; M-30"
+               " retires only at the alteration's own generation, and not at all"
+               " when the step nets to zero - so with a net-zero step nothing"
+               " looks and the relay waiting on the bypassing node's share waits"
+               " for ever.  The only arm here whose probe is a unit test, because"
+               " reaching it in a running program takes a race.",
+    },
+    "conformclear": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """        if(conformed) {
+          repeat_plan_hash = 0;
+        }""",
+            """        if(false) {
+          repeat_plan_hash = 0;
+        }""",
+        )],
+        "probe": "netzero, and cycleN at 4 ranks",
+        "expect": "FAIL (the owner thrashes between two plans; cycleN exceeds"
+                  " its guard on roughly half of all runs)",
+        "why": "R11-02 / G11-02c.  'repeat_plan_hash' says the gathering before"
+               " this one proposed exactly this plan, and a generation that"
+               " fits the LIVE plan is positive evidence the pattern is not"
+               " switching - so the watch must not survive it.  Without this,"
+               " 'B -> A(conforming) -> B' lets a single gathering of A match a"
+               " watch armed before the conforming generation and install A on"
+               " sight.  Round 10 put the clear on the DECLINE paths instead,"
+               " where it fires on every deviating generation and makes the"
+               " two-gathering confirmation unreachable.",
     },
     "churnwindow": {
         "file": BARRIER_CC,

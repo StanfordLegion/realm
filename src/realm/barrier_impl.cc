@@ -2051,7 +2051,7 @@ namespace Realm {
   //  the alteration is a legal refinement: the model expresses it as
   //  RecvTsDirect becoming ENABLED, and merging an enabling action with the
   //  action it enables never exposes a state the model does not have.
-  void BarrierImpl::open_ts_gates_locked(Barrier::timestamp_t ts)
+  void BarrierImpl::open_ts_gates_locked(Barrier::timestamp_t ts, PendingSends &sends)
   {
     REALM_BARRIER_ASSERT_LOCKED();
     const gen_t watermark = generation.load();
@@ -2076,6 +2076,40 @@ namespace Realm {
         }
         sit->second.counted = true;
         credit_arrivals_locked(g, sit->second.seen);
+
+        // R11-01 - THE SLACK HAS TO BE RE-WEIGHED HERE, AND THIS IS A HANG.
+        //
+        //  Every bypassed arrival is weighed against the plan's slack WHEN IT
+        //  IS RECEIVED (check_bypass_slack_locked).  An arrival whose gate is
+        //  still shut has not been counted yet, so that check passes on it -
+        //  and this is the line that counts it, which did not check again.
+        //
+        //  Until M-30 that was covered by accident: applying ANY alteration
+        //  retired the live plan, and a retired plan makes everything eager.
+        //  M-30 retires only when the alteration's generation is the one about
+        //  to open, and deliberately not at all when the step nets to zero (a
+        //  +k and a -k naming the same generation leave the count unchanged, so
+        //  the plan still fits).  With a net-zero step, nothing looks: the
+        //  bypassed total grows past the slack, the tree can no longer reach
+        //  its predicted total, every tree node sits at or below quota, and the
+        //  relay waiting on the bypassing node's share waits FOR EVER.
+        //
+        //  Found in round 11 on a 5-rank program with one message delayed, and
+        //  the model agrees - M-30 alone is clean over 5,049,818 states; M-30
+        //  plus the way this function counts a waiting arrival violates
+        //  NextCanTrigger; adding this check makes it clean again.
+        //
+        //  HERE RATHER THAN AT THE CALL SITE, and the cost is why.  A loop over
+        //  every open generation after each alteration is O(K) per alteration
+        //  on a barrier holding K of them, which round 11 measured as 1.8x
+        //  slower than doing nothing.  A generation's slack can only have
+        //  changed if its bypassed total just changed, which is exactly this
+        //  branch - so the check is paid once per stream actually unblocked.
+        //
+        //  check_bypass_slack_locked needs no 'did we retire' guard: it
+        //  already returns immediately when the plan is retired or not
+        //  installed, which is every case where there is nothing to protect.
+        check_bypass_slack_locked(it->first, g, sends);
       }
     }
   }
@@ -2326,7 +2360,7 @@ namespace Realm {
 
       // step 2 - the gate this timestamp was holding shut is now open
       if(cur.ts != 0) {
-        open_ts_gates_locked(cur.ts);
+        open_ts_gates_locked(cur.ts, sends);
       }
 
       // step 3 - RULE 9.  The plan is now wrong whichever way the count moved
@@ -3410,22 +3444,22 @@ namespace Realm {
     //  and that flush is exactly what makes the gathering complete.
     if((tree_arrivals > 0) && (gathered != tree_arrivals)) {
       counters.plan_rebuilds_declined++;
-      // THE REPEAT WATCH DOES NOT SURVIVE A GATHERING THAT CAME BACK WITH
-      //  SOMETHING ELSE.  'repeat_plan_hash' means "the gathering immediately
-      //  before this one proposed exactly this plan", which is the whole reason
-      //  a second match counts as a confirmation.  The install path and the
-      //  identical-plan path both maintain it; these DECLINE paths return
-      //  before the hash block and did not, so a watch armed for plan A
-      //  survived any number of gatherings that found something different and
-      //  the next single gathering of A matched it and installed A on sight.
-      //  Three gatherings, A proposed by the first and the third, and the
-      //  two-gathering confirmation fired anyway.
+      // THE REPEAT WATCH IS NOT CLEARED HERE, AND ROUND 11 IS WHY.  Round 10
+      //  cleared it on this path and the two declines below, reasoning that a
+      //  gathering which came back with something else should break the
+      //  confirmation chain.  The reasoning is fine and the placement is fatal:
+      //  EVERY DEVIATING GENERATION BETWEEN TWO GATHERINGS YIELDS PARTIAL
+      //  EVIDENCE, so the watch was erased before the second gathering could
+      //  ever run, the confirmation became unreachable, and a pattern that
+      //  returned to an earlier plan never got its tree back - one rank doing
+      //  'alter(+1).alter(-1)' ONCE cost the barrier its tree for the rest of
+      //  the run (R11-02, measured at 9 of 20 runs never settling at 4 ranks).
       //
-      //  NOT cleared on the "did not gather at all" path above: there the owner
-      //  declined to LOOK, so there is no intervening proposal to break the
-      //  chain, and clearing there would make the confirmation unreachable
-      //  whenever the backoff is armed.
-      repeat_plan_hash = 0;
+      //  What breaks the chain is a generation that CONFORMS to the live plan -
+      //  positive evidence that the plan still fits, so whatever the watch is
+      //  waiting to confirm is not what is happening.  That test lives on the
+      //  trigger path, beside the quiet-run counter, which is the only place
+      //  that sees a generation conform.
       log_barrier.info() << "declining barrier plan rebuild (partial evidence): " << me
                          << " gen=" << (generation.load()) << " gathered=" << gathered
                          << " of " << tree_arrivals;
@@ -3532,7 +3566,6 @@ namespace Realm {
     //  only a bypassing node yields gathered > 0 with total == 0, and returning
     //  above skipped the decline, the declaration, and this clear.
     if(total <= 0) {
-      repeat_plan_hash = 0; // see the partial-evidence branch above
       return;
     }
 
@@ -3560,7 +3593,6 @@ namespace Realm {
     if(total > expected) {
       counters.plan_rebuilds_declined++;
       counters.over_predict_declines++;
-      repeat_plan_hash = 0; // see the partial-evidence branch above
       log_barrier.info() << "declining barrier plan rebuild (would over-predict): " << me
                          << " sum=" << total << " expected=" << expected;
       return;
@@ -5037,7 +5069,34 @@ namespace Realm {
       //  invalidation broadcast and the extra gatherings buy churn.  It was
       //  tried, measured and reverted; see RULINGS.md P4 and mutate_cycle.py.
       if(owner == Network::my_node_id) {
-        if(it->second->flushing) {
+        // WHAT IT MEANS FOR A GENERATION TO CONFORM, in one place, because two
+        //  things ask: the quiet-run counter below and the repeat watch.
+        //
+        //  'did not flush' is NOT enough, and round 11 found both halves of
+        //  that.  A generation with no live plan to conform to - a positive
+        //  alteration keeping the plan retired while arrivals bypass - has
+        //  'flushing == false' and was counted as quiet, so the owner forgot a
+        //  backoff on the strength of generations that conformed to nothing
+        //  (G11-02a).  So a generation conforms only if there was a live plan
+        //  AND it fitted.
+        const bool conformed = !it->second->flushing && cur_plan.inplan &&
+                               (my_epoch != 0) && !plan_retired_locked();
+        // THE REPEAT WATCH IS BROKEN BY POSITIVE EVIDENCE, not by a decline.
+        //  'repeat_plan_hash' says "the gathering before this one proposed
+        //  exactly this plan", and a generation that fits the LIVE plan says
+        //  the pattern is not switching - so whatever the watch is waiting to
+        //  confirm is not happening and it must not be allowed to confirm it
+        //  later.  Without this, 'B -> A(conforming) -> B' let a single
+        //  gathering of A match a watch armed before the conforming generation
+        //  and install A on sight, thrashing A and B against each other: 9 of
+        //  20 runs of the CI 'cycleN' probe failed its guard on a quiet machine
+        //  (G11-02c).  Round 10 put this clear on the DECLINE paths instead,
+        //  where it fires on every deviating generation and makes the
+        //  confirmation unreachable (R11-02).
+        if(conformed) {
+          repeat_plan_hash = 0;
+        }
+        if(!conformed) {
           conforming_run = 0;
         } else if(++conforming_run >= GATHER_BACKOFF_FORGET) {
           conforming_run = 0;
