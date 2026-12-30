@@ -181,6 +181,37 @@ ARMS = {
                " for ever.  The only arm here whose probe is a unit test, because"
                " reaching it in a running program takes a race.",
     },
+    "declineclear": {
+        "file": BARRIER_CC,
+        "edits": [
+            ("""      log_barrier.info() << "declining barrier plan rebuild (partial evidence): " << me""",
+             """      repeat_plan_hash = 0;
+      log_barrier.info() << "declining barrier plan rebuild (partial evidence): " << me"""),
+            ("""    if(total <= 0) {
+      return;
+    }""",
+             """    if(total <= 0) {
+      repeat_plan_hash = 0;
+      return;
+    }"""),
+            ("""      counters.over_predict_declines++;
+      log_barrier.info() << "declining barrier plan rebuild (would over-predict): " << me""",
+             """      counters.over_predict_declines++;
+      repeat_plan_hash = 0;
+      log_barrier.info() << "declining barrier plan rebuild (would over-predict): " << me"""),
+        ],
+        "probe": "netzero",
+        "expect": "FAIL (the owner flushes every generation for the rest of the"
+                  " run after one alteration that changed nothing)",
+        "why": "R11-02.  This restores what round 10 did: clearing the repeat"
+               " watch on the DECLINE paths.  Every deviating generation"
+               " between two gatherings declines for partial evidence, so the"
+               " first gathering's memory is erased before the second can run,"
+               " the two-gathering confirmation becomes unreachable, and a"
+               " return to an earlier plan never installs.  The reasoning was"
+               " sound and the placement was fatal - it is the arm for the"
+               " half of R11-02 that can be reproduced without a race.",
+    },
     "conformclear": {
         "file": BARRIER_CC,
         "edits": [(
