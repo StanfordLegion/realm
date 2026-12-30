@@ -2163,10 +2163,20 @@ namespace Realm {
         //  its predicted total, every tree node sits at or below quota, and the
         //  relay waiting on the bypassing node's share waits FOR EVER.
         //
-        //  Found in round 11 on a 5-rank program with one message delayed, and
-        //  the model agrees - M-30 alone is clean over 5,049,818 states; M-30
-        //  plus the way this function counts a waiting arrival violates
-        //  NextCanTrigger; adding this check makes it clean again.
+        //  Found in round 11 on a 5-rank program with one message delayed.
+        //
+        //  THE MODEL AGREES, BUT NOT FROM THIS TREE, and the citation is marked
+        //  rather than dropped.  A round-11 review reported that adding only
+        //  M-30 to BarrierArrive.tla is clean over 5,049,818 states, that
+        //  adding the way this function counts a waiting arrival as well
+        //  violates NextCanTrigger, and that adding this check makes it clean
+        //  again over 5,703,293.  Two caveats a later reader needs: the spec
+        //  edit that produces it is in that review's artifacts and NOT in
+        //  tla/barrier, so the run cannot be reproduced from this repository;
+        //  and both figures were read before battery.py's states_of() was
+        //  corrected, so they are almost certainly GENERATED state counts
+        //  rather than distinct ones (round 11, G11-09).  What carries this
+        //  change in tree is the deterministic unit test named below.
         //
         //  HERE RATHER THAN AT THE CALL SITE, and the cost is why.  A loop over
         //  every open generation after each alteration is O(K) per alteration

@@ -3398,14 +3398,22 @@ static void run_amsg(void)
 //     'ts_seen_bypassing' and spends the one bypass retirement it has for that
 //     node.  A plan is then rebuilt that accounts for the leaf's two arrivals,
 //     and the leaf is back in the tree once its arrival floor expires.
-//   - Then the leaf issues a NET-ZERO chain naming a far-future generation F -
-//     '+1' then '-1' on the handle it returns - and makes the one arrival A7's
-//     arithmetic leaves owed there, on that handle.  Nothing else can save it:
-//     the step is ZERO, so neither rule 9 nor M-30's step retirement fires (a
-//     +k and a -k at one generation leave the count unchanged and the plan
-//     still fits); the node has been seen bypassing, so there is no second
-//     retirement; and no plan switch happens in between, so the install-time
-//     half never runs.
+//   - Then a NET-ZERO STEP is built at a far-future generation F out of TWO
+//     SEPARATE alterations: the OWNER lowers F by one and the LEAF raises it by
+//     one, and the leaf makes both of the arrivals its raise obliges on the
+//     handle it got back.  Nothing else can save it: the step at F is ZERO, so
+//     neither rule 9 nor M-30's step retirement fires (a +k and a -k at one
+//     generation leave the count unchanged and the plan still fits); the node
+//     has been seen bypassing, so there is no second bypass retirement; and no
+//     plan switch happens in between, so the install-time half never runs.
+//
+//     TWO CALLS AND NOT A CHAIN, and a chain is what the first version of this
+//     used.  'apply_alter_locked' handles a NEGATIVE delta by calling
+//     enter_flush_from_locked(apply_gen), which makes that generation eager -
+//     so a chained '-j' cancels the very hazard the probe is building.  Issued
+//     against a generation that has no record yet, that flush finds nothing to
+//     mark and the plan stays live into it.  A lowering needs no arrival on its
+//     handle (A5), so the owner owes nothing extra for its half.
 //   - At F the owner holds ts_acc = 1 and a subtree quota that still includes
 //     the leaf's full share, so the tree cannot reach its predicted total, the
 //     relay above the leaf sits at or below quota, and nothing flushes.  The
@@ -3414,6 +3422,33 @@ static void run_amsg(void)
 // Without the valve this HANGS at F, which 'watch' reports as a timeout.  With
 // it, the run completes AND the valve is seen to have fired - both are checked,
 // because a run that never reached the hazard also completes.
+// WHICH OF THE VALVE'S FOUR EARLY RETURNS STOPPED IT.  'slack_valve = 0' says
+//  the receipt-time check did not flush; it does not say why, and three attempts
+//  at this probe have now ended with that number and no explanation.
+//  check_bypass_slack_locked returns early on a reduction barrier, on a
+//  non-owner, on a generation ALREADY FLUSHING, with no plan installed, or with
+//  the plan retired - and then flushes only when
+//  'ts_acc + subtree_quota > expected(gen)'.  This prints every term, read under
+//  the mutex, so "it did not fire" becomes "it did not fire BECAUSE".
+static void valve_state(Barrier b, int gen, const char *when)
+{
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+  AutoLock<> lock(impl->mutex);
+  const bool live = (impl->my_epoch != 0) && (impl->inval_epoch < impl->my_epoch);
+  auto it = impl->generations.find(BarrierImpl::gen_t(gen));
+  const bool have = (it != impl->generations.end());
+  printf(
+      "valveleaf: [%s] gen=%d record=%d flushing=%d ts_acc=%lld"
+      " subtree_quota=%lld expected=%lld inplan=%d plan_live=%d"
+      " watermark=%llu slack_valve=%llu\n",
+      when, gen, int(have), have ? int(it->second->flushing) : -1,
+      have ? (long long)it->second->ts_acc : -1, (long long)impl->cur_plan.subtree_quota,
+      (long long)impl->expected_locked(BarrierImpl::gen_t(gen)),
+      int(impl->cur_plan.inplan), int(live), (unsigned long long)impl->generation.load(),
+      (unsigned long long)impl->counters.slack_valve_flushes);
+  fflush(stdout);
+}
+
 static void run_valveleaf_netzero(void)
 {
   const int N = num_ranks();
@@ -3431,13 +3466,13 @@ static void run_valveleaf_netzero(void)
   const int leaf = N - 1;
   const int A = 4;     // the first, covered bypass
   const int W = 14;    // settle a plan again after it
-  const int F = W + 8; // the net-zero chain's generation
+  const int F = W + 8; // the generation the net-zero step names
   const int G = (opt_gens > 0) ? opt_gens : (F + 4);
   Barrier b = Barrier::create_barrier(N);
   printf("valveleaf: variant 1, N=%d gens=%d - rank %d bypasses once at"
-         " generation %d (spending the one bypass retirement), then makes a"
-         " NET-ZERO chain naming generation %d\n",
-         N, G, leaf, A, F);
+         " generation %d (spending the one bypass retirement), then the owner"
+         " lowers and rank %d raises generation %d - a NET-ZERO step\n",
+         N, G, leaf, A, leaf, F);
   fflush(stdout);
 
   // (1) the first raise, with both of its obliged arrivals on the handle
@@ -3475,16 +3510,40 @@ static void run_valveleaf_netzero(void)
   //  one of them goes on the chain's handle and bypasses, the other is plain and
   //  goes through the tree.  That is what leaves the tree one short of its quota
   //  at F with nothing but the valve to notice.
-  arrive_on(leaf, at_gen(b, F), 1, /*use_ts=*/1, /*alter=*/1, /*give_to=*/-1,
-            Event::NO_EVENT, /*alter2=*/-1);
+  //  THE OWNER MAKES THE '-1' AND THE LEAF THE '+1', and they are separate
+  //  calls rather than a chain on one handle.  A chained '-j' is applied by
+  //  'apply_alter_locked' with delta < 0, which calls
+  //  enter_flush_from_locked(apply_gen) and makes that generation EAGER - so a
+  //  chain cancels the very hazard the probe is building.  Issued against a
+  //  generation that has no record yet, the flush finds nothing to mark and the
+  //  plan stays live into it.  A lowering needs no arrival on its handle (A5),
+  //  so the owner owes nothing extra, and the leaf's '+1' still obliges k+1 = 2
+  //  there - one of which goes on the handle and bypasses.
+  valve_state(b, F, "before the chain");
+  (void)at_gen(b, F).alter_arrival_count(-1);
+  arrive_on(leaf, at_gen(b, F), 2, /*use_ts=*/1, /*alter=*/1);
+  valve_state(b, F, "after the chain and the bypassed arrivals");
 
+  //  At F the count is N+1 again (the owner's -1 and the leaf's +1 cancel), the
+  //  leaf has already made its two arrivals on the handle, and the OWNER owes
+  //  nothing there - its own share was removed by its own lowering, which is
+  //  itself an arrival (rule 9).  So F receives (N-2) + 2 + 1 = N+1.
   for(int g = W + 1; g <= G; g++) {
     for(int r = 0; r < N; r++) {
-      int cnt = (r == leaf) ? 2 : 1;
-      if((r == leaf) && (g == F)) {
-        cnt = 1; // one already made, on the chain's handle
+      if((g == F) && (r == leaf)) {
+        continue; // both already made, on the handle the raise returned
       }
-      arrive_on(r, at_gen(b, g), cnt);
+      if((g == F) && (r == 0)) {
+        // THE OWNER'S LOWERING IS ITS ARRIVAL (rule 9), so arriving again here
+        //  would OVER-ARRIVE generation F.  Counted: (N - 2) ranks at one each,
+        //  the leaf's two on its handle, and the owner's lowering - which is
+        //  (8 - 2) + 2 + 1 = 9 = expected(F) at eight ranks.
+        continue;
+      }
+      arrive_on(r, at_gen(b, g), (r == leaf) ? 2 : 1);
+    }
+    if(g == F) {
+      valve_state(b, F, "at F, after every arrival");
     }
     if(!watch(at_gen(b, g), "valveleaf", 60)) {
       printf("valveleaf: FAIL - stalled at generation %d with rank %d's net-zero"
