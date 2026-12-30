@@ -1200,6 +1200,17 @@ namespace Realm {
     // WRITE SITES: handle_remote_ts_arrival (set), retire_bypass_locked
     //  (cleared when it fires), retire_plan_locked (cleared), init() and the
     //  destructor (per-lifetime).  Read on the trigger path only.
+    //
+    // WHAT IT MEANS FOR THE RECEIPT-TIME SLACK VALVE.  A node's FIRST bypassed
+    //  arrival now always ends with the plan retired at or before the
+    //  generation that arrival names, so the valve's receipt-time half
+    //  (check_bypass_slack_locked) is not what saves that generation - the
+    //  retirement is.  The valve remains load-bearing for the SECOND and later
+    //  bypassed arrivals from the same node, where 'ts_seen_bypassing' already
+    //  holds it and no retirement follows.  Round 11 could not build an in-tree
+    //  program that isolates that case; 'valveleaf -variant 1' is the attempt
+    //  and it prints every term of the valve's test so the next one starts from
+    //  data.  Do not conclude the valve is dead code from this note.
     gen_t ts_bypass_retire_at = 0;
 
     // RULE 8.1 - how long a handle's timestamp keeps an arrival off the tree:

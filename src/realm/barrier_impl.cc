@@ -5388,9 +5388,17 @@ namespace Realm {
     //  alteration naming a far-future generation.
     const gen_t stepped_at = retire_at_count_step_locked(absorbed_step_gen, sends);
     // R11-05 - and the same deferral for a bypassed arrival that named a
-    //  generation above the one that was about to open when it arrived.  AFTER
-    //  the step retirement, so that when both are due the step's message - which
-    //  names the alteration - is the one in the log.
+    //  generation above the one that was about to open when it arrived.
+    //
+    // AFTER the step retirement, and the ORDER DECIDES SOMETHING.  If the step
+    //  retirement fires here it calls retire_plan_locked, which clears
+    //  'ts_bypass_retire_at' - so a bypass retirement due in the same critical
+    //  section is DROPPED rather than performed twice, and the log names the
+    //  alteration rather than the bypass.  That is correct and not an
+    //  accident: one retirement is one invalidation broadcast and one rebuild,
+    //  and the rebuild that follows is from evidence gathered while the node
+    //  was already bypassing, so it gives that node no tree share and there is
+    //  nothing left for a second retirement to fix.
     retire_bypass_locked(sends);
 
     // G11-01 - EVIDENCE FROM BEFORE A COUNT STEP DESCRIBES THE WRONG COUNT.
