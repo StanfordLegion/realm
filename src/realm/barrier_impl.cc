@@ -5698,6 +5698,27 @@ namespace Realm {
       //  ahead this node has got.
       if((sender == Network::my_node_id) && (barrier_gen > last_arrive_gen)) {
         last_arrive_gen = barrier_gen;
+        // ... AND AN ARRIVAL AFTER A DEPARTURE IS A RETURN (M-32, round 11,
+        //  G11-08).  'last_depart_wm' non-zero means this node asked to leave
+        //  the notification set and the request has not been judged yet.  An
+        //  arrival issued after that is proof the node is still participating,
+        //  so the departure was premature and is charged as churn - exactly as
+        //  a re-subscribe is.  Without this the only thing that counted as a
+        //  return was re-entering the set, so a rank that departs and then goes
+        //  on ARRIVING - producers that take turns, a rank that waits once
+        //  every few thousand generations - was never judged at all: depart_K
+        //  stayed at its initial value, the next quiet stretch asked to leave
+        //  again after the same 8 generations, and the leave/rejoin ran for the
+        //  life of the barrier.  The backoff could only grow if the detector
+        //  fired and the detector could only fire if the node came back, which
+        //  is the same circular shape PF-6 found in the churn window.
+        //
+        //  It does NOT re-subscribe: participating is not the same as needing
+        //  to be told, and a rank that only arrives still does not want
+        //  notifications.  The only effect is on what the NEXT departure costs.
+        if(last_depart_wm != 0) {
+          note_rejoin_locked();
+        }
       }
 
       // barriers are owned by their creator node for their whole life, but a

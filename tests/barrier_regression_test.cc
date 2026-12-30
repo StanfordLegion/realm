@@ -146,6 +146,9 @@ enum
   PS_JUDGE,
   PW_WAIT,
   PW_JUDGE,
+  AD_ARRIVE,
+  AD_WAITARR,
+  AD_JUDGE,
 };
 
 enum
@@ -366,6 +369,13 @@ struct GatherSnap {
   // ... and what the live plan predicts, so "the stale plan went back out" can
   //  be stated as a number rather than inferred.
   long long subq;
+  // R3-07's slack valve, because it decides WHICH generation a coalescing drain
+  //  gathers from: an alteration's own reserved arrival is bypassed, so at the
+  //  generation the alteration names 'ts_acc + subtree_quota' can exceed
+  //  expected() and the valve flushes that generation - which then yields
+  //  evidence of its own, above the step rather than below it.  A probe for
+  //  G11-01's prune-side arm has to be able to say whether that happened.
+  unsigned long long slack_valve;
 };
 
 // A3b: how many times the best-effort unheld-raise check fired on this
@@ -395,6 +405,7 @@ static GatherSnap gsnap(Barrier b)
   g.plan_live = (impl->my_epoch != 0) && (impl->inval_epoch < impl->my_epoch);
   g.backoff = impl->gather_backoff;
   g.stale_discarded = c.stale_evidence_discarded;
+  g.slack_valve = c.slack_valve_flushes;
   g.subq = static_cast<long long>(impl->cur_plan.subtree_quota);
   return g;
 }
@@ -2595,14 +2606,15 @@ static void run_shrinklatch(void)
   //
   //  The gate only starts declining when removing a node stops reducing the
   //  multicast cost, which needs a sub_set large enough to have structure -
-  //  around 69 ranks on the default fanout.  Rather than declare min_ranks=69
-  //  and make every min-rank sweep pay for 69 ranks, the probe says plainly
+  //  64 ranks (round 11, G11-08 measured the first decline at N = 64; an
+  //  earlier estimate here said 69).  Rather than declare min_ranks=64
+  //  and make every min-rank sweep pay for 64 ranks, the probe says plainly
   //  which half it covered, and asserts the other half only where it is
   //  reachable.
   if(declined == 0) {
     printf("shrinklatch: NOTE - the cost test never declined at N=%d, so this"
            " run covered 'shrinking still happens' but NOT 'shrinking is"
-           " correctly gated'.  The gated half needs ~69 ranks.\n",
+           " correctly gated'.  The gated half needs 64 ranks.\n",
            N);
   } else {
     printf("shrinklatch: the cost test declined %llu time(s), so the gate was"
@@ -4466,11 +4478,11 @@ static void run_stepreact(void)
   const GatherSnap at = gsnap(b);
   printf("stepreact(v%d): AFTER: plan_live=%d subq=%lld expected_at_next=%d"
          " step_retirements=+%llu reactivations=+%llu rebuilds=+%llu"
-         " stale_discarded=+%llu backoff=%u\n",
+         " stale_discarded=+%llu backoff=%u slack_valve=+%llu\n",
          variant, int(at.plan_live), at.subq, N + 1,
          at.step_retirements - pre.step_retirements, at.reactivations - pre.reactivations,
-         at.rebuilds - pre.rebuilds, at.stale_discarded - pre.stale_discarded,
-         at.backoff);
+         at.rebuilds - pre.rebuilds, at.stale_discarded - pre.stale_discarded, at.backoff,
+         at.slack_valve - pre.slack_valve);
   fflush(stdout);
 
   // FINISH THE BARRIER LEGALLY whichever way the judgement goes, so a failure
@@ -4486,12 +4498,24 @@ static void run_stepreact(void)
       exit(3);
     }
   }
+  // THE RAISE IS PERSISTENT, so every generation above G_alt expects N + 1 and
+  //  the owner keeps making two arrivals.  Getting this wrong is a HANG one
+  //  generation past the step rather than a verdict: the first run of this
+  //  probe had every rank arrive once here, generation G_alt + 1 was one
+  //  arrival short, and the probe reported "stalled after the step" on a build
+  //  whose fix had just been shown to work by the numbers printed above it.
+  //  The arrivals go on a PLAIN handle - the handle the raise returned belongs
+  //  to G_alt, and carrying its timestamp forward would keep the owner out of
+  //  the arrival tree for generations that never needed it.
   for(int g = G_alt + 1; g <= G_alt + 8; g++) {
-    for(int r = 0; r < N; r++) {
+    arrive_on(0, at_gen(b, g), 2);
+    for(int r = 1; r < N; r++) {
       arrive_on(r, at_gen(b, g), 1);
     }
     if(!watch(at_gen(b, g), "stepreact", 30)) {
-      printf("stepreact: FAIL - stalled after the step, at generation %d\n", g);
+      printf("stepreact: FAIL - stalled after the step, at generation %d"
+             " (expected=%d)\n",
+             g, N + 1);
       fflush(stdout);
       exit(3);
     }
@@ -4534,8 +4558,15 @@ static void run_stepreact(void)
            " never ran either, so this run did not reach the case under study"
            " and the PASS would be free.  Either the drain gathered nothing"
            " (the gathering was not declared, or the owner was not flushing at"
-           " generation %d) or the evidence came from at or above the step\n",
-           G_alt - 1);
+           " generation %d) or the evidence came from AT OR ABOVE the step, in"
+           " which case it is post-step and must NOT be discarded.  The"
+           " slack_valve count above decides between them: the raise's own"
+           " reserved arrival is bypassed, so at generation %d"
+           " 'ts_acc + subtree_quota' can exceed expected() and the valve"
+           " flushes THAT generation - which then yields evidence of its own,"
+           " above the step, and the drain prefers the highest generation that"
+           " yields anything\n",
+           G_alt - 1, G_alt);
     fflush(stdout);
     exit(7);
   }
@@ -4781,6 +4812,168 @@ static void run_netzero(void)
 // period, and at least one departure AND one backoff to show the cycle was
 // reached at all.  Without the second half this probe would pass on an
 // implementation that simply never departs, which is a different bug.
+// arrdepart (round 11, G11-08 / M-32) - A RANK THAT DEPARTS AND GOES ON
+// ARRIVING HAS RETURNED.
+//
+// M-27 made an arrival evidence of participation, so a rank that arrives every
+// generation is never asked to leave.  'Producers that take turns' is the shape
+// in between: a rank that arrives in bursts with long quiet gaps between them.
+// Each gap is long enough to be judged idle, so it departs; its next arrival
+// proves it was still participating, so the departure was premature.
+//
+// Nothing counted that as a return before this round.  The only thing that did
+// was re-entering the notification set, which an arrival-only rank never does -
+// so depart_K stayed at its initial 8, the next gap asked to leave after the
+// same 8 generations, and the cycle ran for the life of the barrier.  The
+// backoff could only grow if the detector fired and the detector could only
+// fire if the node came back, which is the circular shape PF-6 found in the
+// churn window, one path over.
+//
+// THE ORACLE IS THE DEPARTURE COUNT AGAINST THE NUMBER OF GAPS.  With the
+// backoff charged, K doubles on each return and passes the gap length after a
+// handful; without it, the count tracks the number of gaps.  Judged on rank 1,
+// which owns the counters.
+static void ad_arrive(const void *data, size_t, const void *, size_t, Processor)
+{
+  const RlArgs &a = *static_cast<const RlArgs *>(data);
+  at_gen(a.b, a.gen).arrive(1);
+}
+static void ad_waitarr(const void *data, size_t, const void *, size_t, Processor)
+{
+  const RlArgs &a = *static_cast<const RlArgs *>(data);
+  at_gen(a.b, a.gen).arrive(1);
+  bool p = false;
+  at_gen(a.b, a.gen).wait_faultaware(p);
+}
+static void ad_judge(const void *data, size_t, const void *, size_t, Processor)
+{
+  const RlArgs &a = *static_cast<const RlArgs *>(data);
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(a.b);
+  uint64_t departs = 0, backoffs = 0, rejoins = 0;
+  unsigned k = 0;
+  {
+    AutoLock<> lock(impl->mutex);
+    departs = impl->counters.departs_sent;
+    backoffs = impl->counters.churn_backoffs;
+    rejoins = impl->counters.leave_rejoin_cycles;
+    k = impl->depart_K;
+  }
+  const int bursts = (a.red > 0) ? (a.red / ((a.gen > 0) ? a.gen : 1)) : 0;
+  printf("arrdepart: rank %d gap=%d gens=%d bursts=%d departs=%llu"
+         " churn_backoffs=%llu leave_rejoin=%llu depart_K=%u\n",
+         Network::my_node_id, a.gen, a.red, bursts, (unsigned long long)departs,
+         (unsigned long long)backoffs, (unsigned long long)rejoins, k);
+  fflush(stdout);
+
+  if(departs < 2) {
+    printf("arrdepart: INCOMPLETE - rank %d made %llu departure request(s), so"
+           " there was no repeated leave-and-return for this probe to measure."
+           " Either the gaps are shorter than the eligibility threshold or the"
+           " rank never left the set at all; raise -gens or the gap\n",
+           Network::my_node_id, (unsigned long long)departs);
+    fflush(stdout);
+    exit(7);
+  }
+  // EVERY DEPARTURE THAT WAS FOLLOWED BY AN ARRIVAL MUST HAVE BEEN CHARGED.
+  //  The last one need not be - the run can end with the rank out of the set -
+  //  so the bound is 'departs - 1' rather than equality.
+  if(backoffs + 1 < departs) {
+    printf("arrdepart: FAIL - rank %d asked to leave %llu times and only %llu"
+           " of those were charged as churn.  It kept arriving after each"
+           " departure, which is proof it was still participating, so every"
+           " departure but possibly the last was premature and must cost a"
+           " backoff (RULINGS.md M-32)\n",
+           Network::my_node_id, (unsigned long long)departs,
+           (unsigned long long)backoffs);
+    fflush(stdout);
+    exit(5);
+  }
+  // ... AND THE CHARGE MUST HAVE BOUGHT SOMETHING.  Over 'bursts' gaps, a
+  //  backoff doubling from DEPART_K_INITIAL passes the gap length after
+  //  log2(gap/8) returns, so the departures stop; without it the count tracks
+  //  the gaps.  The allowance is deliberately loose - three times the doublings
+  //  needed - because what is being tested is convergence, not a count.
+  unsigned doublings = 0;
+  for(unsigned t = BarrierImpl::DEPART_K_INITIAL; t < unsigned(a.gen); t *= 2) {
+    doublings++;
+  }
+  const uint64_t allowance = 3 * (doublings + 2);
+  if(departs > allowance) {
+    printf("arrdepart: FAIL - rank %d asked to leave %llu times over %d"
+           " generations in %d burst(s) with a gap of %d.  %llu is of the order"
+           " of the number of gaps rather than of log2(gap/%u)=%u, so the"
+           " backoff never outgrew the gap and this rank leaves and rejoins for"
+           " the life of the barrier\n",
+           Network::my_node_id, (unsigned long long)departs, a.red, bursts, a.gen,
+           (unsigned long long)departs, unsigned(BarrierImpl::DEPART_K_INITIAL),
+           doublings);
+    fflush(stdout);
+    exit(5);
+  }
+  if(k <= BarrierImpl::DEPART_K_INITIAL) {
+    printf("arrdepart: FAIL - rank %d ended with depart_K=%u, so no return was"
+           " ever judged as churn\n",
+           Network::my_node_id, k);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("arrdepart: PASS - rank %d left %llu time(s) over %d gap(s), every one"
+         " but at most the last charged (%llu), and depart_K reached %u\n",
+         Network::my_node_id, (unsigned long long)departs, bursts,
+         (unsigned long long)backoffs, k);
+  fflush(stdout);
+}
+
+static void run_arrdepart(void)
+{
+  const int N = num_ranks();
+  const int gap = (variant > 0) ? variant : 64;
+  const int G = (opt_gens > 0) ? opt_gens : (gap * 20);
+  if(N < 2) {
+    printf("arrdepart: SKIP - needs at least 2 ranks\n");
+    fflush(stdout);
+    exit(77);
+  }
+  // TWO arrivals per generation.  The owner always makes one; rank 1 makes the
+  //  other once per 'gap' generations, and on every other generation the owner
+  //  makes it instead.  A barrier's count says how many arrivals, not which
+  //  process makes them, so this is a legal program.
+  Barrier b = Barrier::create_barrier(2);
+  std::vector<Event> pending;
+
+  for(int g = 1; g <= G; g++) {
+    const bool burst = ((g % gap) == 0);
+    if(g == 1) {
+      // ONE WAIT, AT THE START, and it is load-bearing: 'consulted_since_join'
+      //  gates the churn judgment, because a rank that has never waited is
+      //  leaving a set it joined for bookkeeping alone (R5-08).  Without this
+      //  the departures here would never be judged and the probe would measure
+      //  that exemption instead of the behaviour under test.
+      RlArgs w{b, g, 0};
+      pending.push_back(cpu(1).spawn(AD_WAITARR, &w, sizeof(w)));
+      usleep(2000);
+      at_gen(b, g).arrive(1);
+    } else if(burst) {
+      RlArgs w{b, g, 0};
+      cpu(1).spawn(AD_ARRIVE, &w, sizeof(w)).wait();
+      at_gen(b, g).arrive(1);
+    } else {
+      at_gen(b, g).arrive(2);
+    }
+    if(!watch(at_gen(b, g), "arrdepart", 60)) {
+      printf("arrdepart: FAIL - stalled at generation %d\n", g);
+      fflush(stdout);
+      exit(3);
+    }
+  }
+  Event::merge_events(pending).wait();
+
+  printf("arrdepart: N=%d gens=%d gap=%d bursts=%d\n", N, G, gap, G / gap);
+  fflush(stdout);
+  RlArgs ja{b, gap, G};
+  cpu(1).spawn(AD_JUDGE, &ja, sizeof(ja)).wait();
+}
+
 static void run_pwait(void)
 {
   const int N = num_ranks();
@@ -4910,20 +5103,46 @@ static void run_overpred(void)
     }
   }
   const GatherSnap end = gsnap(b);
-  printf("overpred: N=%d gens=%d over_predict_declines=%llu declined=%llu"
-         " rebuilds=%llu\n",
-         N, G, end.overpred, end.declined, end.rebuilds);
+  printf("overpred: N=%d gens=%d over_predict_declines=%llu"
+         " stale_evidence_discarded=%llu declined=%llu rebuilds=%llu\n",
+         N, G, end.overpred, end.stale_discarded, end.declined, end.rebuilds);
   fflush(stdout);
-  if(end.overpred == 0) {
-    printf("overpred: INCOMPLETE - the run completed but no rebuild was ever"
-           " declined for over-predicting, so it did not reach the case it"
-           " exists for.  Completion alone proves nothing here\n");
+  // WHICH GUARD STOPPED IT, AND THE ANSWER CHANGED IN ROUND 11.  This probe
+  //  used to require 'over_predict_declines > 0', and on this head it reports
+  //  zero: the G11-01 discard now fires FIRST.  The gathering is declared for
+  //  generation 20, the lowering's step opens at 21, and at the trigger of 20
+  //  retire_at_count_step_locked reports that the count stepped - so the
+  //  evidence gathered at 20 is thrown away before build_new_plan_locked ever
+  //  computes a plan to decline.  That is strictly cheaper than computing one
+  //  and refusing it, and it is the same defect being prevented.
+  //
+  //  SO THE ORACLE IS 'ONE OF THE TWO FIRED', not a particular one.  Pinning it
+  //  to 'over_predict_declines' would now fail on a correct build, which is the
+  //  broken-instrument failure this round had four of.  Pinning it to
+  //  'stale_evidence_discarded' instead would be the same mistake in the other
+  //  direction the next time the order changes.
+  //
+  //  AND THE OVER-PREDICT DECLINE IS NOW DEFENCE IN DEPTH.  Every way the
+  //  gathered evidence can over-predict the generation the plan would govern
+  //  requires the count to drop between the gathered generation and that one -
+  //  which is a step at 'watermark + 1' or a step absorbed above the gathered
+  //  generation in the same drain, and the discard covers both.  No scenario is
+  //  known that still reaches the decline, so a mutation arm that removes it
+  //  may no longer be caught here; that is recorded rather than papered over.
+  if((end.overpred == 0) && (end.stale_discarded == 0)) {
+    printf("overpred: INCOMPLETE - the run completed but NEITHER guard fired:"
+           " no rebuild was declined for over-predicting and no pre-step"
+           " evidence was discarded, so the plan that would over-predict was"
+           " never computed at all and this run did not reach the case.  Check"
+           " that the gathering was declared for generation %d\n",
+           target_g - 1);
     fflush(stdout);
     exit(7);
   }
-  printf("overpred: PASS - %llu over-predicting rebuild(s) declined; generation"
-         " %d triggered\n",
-         end.overpred, target_g);
+  printf("overpred: PASS - generation %d triggered; the over-predicting plan was"
+         " stopped by %llu over-predict decline(s) and %llu discard(s) of"
+         " pre-step evidence\n",
+         target_g, end.overpred, end.stale_discarded);
   fflush(stdout);
 }
 
@@ -6370,6 +6589,9 @@ static const ModeInfo MODES[] = {
     {"pwait", 2, false,
      "P1/M-32 a process consulting on a period must stop leaving and rejoining"
      " ('-variant P' sets the period)"},
+    {"arrdepart", 2, false,
+     "M-32/G11-08 a rank that departs and goes on ARRIVING has returned, and"
+     " pays for it ('-variant G' sets the gap between bursts)"},
     {"relocswitch", 4, false,
      "R7-03b relocation that STARTS mid-run must not strand the mover's parent"},
     // both are pure local contract checks: no traffic, no second rank
@@ -6478,6 +6700,8 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_overpred();
   } else if(mode == "pwait") {
     run_pwait();
+  } else if(mode == "arrdepart") {
+    run_arrdepart();
   } else if(mode == "netzero") {
     run_netzero();
   } else if(mode == "stepreact") {
@@ -6586,6 +6810,9 @@ int main(int argc, char **argv)
                {PS_JUDGE, ps_judge},
                {PW_WAIT, pw_wait},
                {PW_JUDGE, pw_judge},
+               {AD_ARRIVE, ad_arrive},
+               {AD_WAITARR, ad_waitarr},
+               {AD_JUDGE, ad_judge},
                {AM_LOOP, am_loop},
                {AM_LEAD, am_lead},
                {HY_ARRIVE, hy_arrive},

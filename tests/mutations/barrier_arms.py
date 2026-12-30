@@ -107,12 +107,26 @@ ARMS = {
             """    (void)expected;""",
         )],
         "probe": "overpred",
-        "expect": "HANG at the generation the alteration names",
+        "expect": "UNKNOWN as of round 11 - probably UNCAUGHT.  See 'why'",
         "why": "R2-04.  A plan gathered before a decrement takes effect"
                " predicts the pre-alteration total; installing it leaves a"
                " relay below a subtree quota no arrival can reach, and a relay"
                " below quota goes silent.  Round 10 deleted this and EVERY"
-               " in-tree test still passed, which is why 'overpred' exists.",
+               " in-tree test still passed, which is why 'overpred' exists."
+               "\n\n"
+               "ROUND 11 MOVED THE GUARD THAT ACTUALLY FIRES.  The G11-01"
+               " discard throws the pre-step evidence away at the trigger"
+               " BEFORE build_new_plan_locked computes a plan to decline, so"
+               " 'overpred' now reports over_predict_declines=0 on a correct"
+               " build and this arm is probably not caught by it any more."
+               " Every way the gathered evidence can over-predict the"
+               " generation the plan would govern needs the count to drop"
+               " between the gathered generation and that one, which is a step"
+               " at 'watermark + 1' or a step absorbed above the gathered"
+               " generation in the same drain - and the discard covers both."
+               " The decline is kept as defence in depth, and this arm is kept"
+               " so the claim can be re-checked rather than believed.  Do not"
+               " delete either on the strength of this note alone.",
     },
     "noforget": {
         "file": BARRIER_CC,
@@ -201,6 +215,27 @@ ARMS = {
                " the counter in place on purpose, so a probe that judged on the"
                " counter rather than on the symptom would pass against it - that"
                " is what the arm is for.",
+    },
+    "noarrivereturn": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """        if(last_depart_wm != 0) {
+          note_rejoin_locked();
+        }""",
+            """        (void)0;""",
+        )],
+        "probe": "arrdepart",
+        "expect": "FAIL (departures track the number of gaps; depart_K stays 8)",
+        "why": "RULINGS.md M-32, round 11 G11-08.  An arrival issued after a"
+               " departure request is proof the node is still participating, so"
+               " the departure was premature.  Without this the only thing that"
+               " counted as a return was re-entering the notification set, which"
+               " an arrival-only rank never does - so depart_K stayed at 8, the"
+               " next gap asked to leave after the same 8 generations, and"
+               " 'producers that take turns' leave and rejoin for the life of"
+               " the barrier.  Same circular shape as the churn window: the"
+               " backoff could only grow if the detector fired, and the detector"
+               " could only fire if the node came back.",
     },
     "declineclear": {
         "file": BARRIER_CC,
