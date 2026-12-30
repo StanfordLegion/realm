@@ -225,7 +225,9 @@ ARMS = {
             """        (void)0;""",
         )],
         "probe": "arrdepart",
-        "expect": "FAIL (departures track the number of gaps; depart_K stays 8)",
+        "expect": "FAIL (leave_rejoin=0 and depart_K stays 8; measured at 8"
+                  " ranks: clean 1/1/1/16 against 1/0/0/8 for"
+                  " departs/rejoins/backoffs/K)",
         "why": "RULINGS.md M-32, round 11 G11-08.  An arrival issued after a"
                " departure request is proof the node is still participating, so"
                " the departure was premature.  Without this the only thing that"
@@ -374,8 +376,8 @@ ARMS = {
             expected_locked(it->first);""",
              """        const bool over_slack = false;"""),
         ],
-        "probe": "valveleaf",
-        "expect": "HANG",
+        "probe": "valveleaf -variant 1",
+        "expect": "HANG at the generation the net-zero chain names",
         "why": "R3-07.  With rule 8.1's membership set deleted, the owner's"
                " slack valve is the ONLY thing that stops a bypassing leaf"
                " stranding its relay.  No in-tree test failed without it until"
@@ -383,7 +385,19 @@ ARMS = {
                " passes with the valve deleted.  The valve has TWO halves, one"
                " at receipt of a bypassed arrival and one at plan install, and"
                " an arm has to remove both: they guard the same thing from two"
-               " directions and either alone is enough to keep the probe alive.",
+               " directions and either alone is enough to keep the probe alive."
+               "\n\n"
+               "AND THE PROBE IS VARIANT 1, NOT VARIANT 0.  Removing both halves"
+               " of the valve is still not enough to make variant 0 hang:"
+               " measured at 8 ranks it COMPLETES, because the BYPASS RETIREMENT"
+               " fires on the first bypassed arrival the owner ever sees from a"
+               " node and makes everything eager, and the plan switch that"
+               " follows covers the rest.  An oracle that reads the valve's own"
+               " counter cannot see this either, since the arm deletes the"
+               " increment: clean and arm both report zero.  Variant 1 spends"
+               " the one bypass retirement early and then uses a NET-ZERO chain,"
+               " which neither rule 9 nor M-30 retires for - so nothing is left"
+               " covering and the oracle is the hang itself.",
     },
 }
 

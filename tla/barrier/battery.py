@@ -687,7 +687,8 @@ def classify(out, rc, err):
             #  'bounded clean'.  An Error is not a bound.
             if line.startswith("Error:") or line.startswith("***") or (
                     "Exception" in line) or ("OutOfMemory" in line) or (
-                    "StackOverflowError" in line) or line.startswith("java.lang."):
+                    "StackOverflowError" in line) or line.startswith("java.lang.") or (
+                    ("java.lang." in line) and ("Error" in line)):
                 best = line
         return best
 
@@ -696,6 +697,33 @@ def classify(out, rc, err):
         tail = (err or "").strip().splitlines()
         hint = tail[-1] if tail else "no diagnosis on either stream"
     return ("ERROR rc=%s %s" % (rc, hint[:100]), ERRORED)
+
+
+# ANY java.lang.* Error, NOT A LIST OF THE ONES WE HAVE SEEN (round 11, G11-09).
+#  The timeout scan used to look for the literal substring 'java.lang.Error',
+#  which NEVER APPEARS: Java prints the subclass name, so NoClassDefFoundError,
+#  InternalError and AssertionError all went unmatched and a run that died of
+#  one was reported as 'bounded clean to depth N'.  Matching the package prefix
+#  catches the whole family including the ones nobody has hit yet, which is the
+#  point - an enumerated list of failure modes is a list of the failures that
+#  have already cost a round.
+#
+#  'Exception' stays as a bare substring because TLC prints its own
+#  'Exception in thread ...' banner and some messages name an exception without
+#  a package.  'OutOfMemory' likewise appears as 'java.lang.OutOfMemoryError'
+#  and also inside TLC's own advice text.
+def jvm_broke(text):
+    t = text or ""
+    if ("OutOfMemory" in t) or ("Exception" in t):
+        return True
+    for line in t.splitlines():
+        line = line.strip()
+        # 'java.lang.<Something>Error', anywhere on the line: a stack trace
+        #  indents the frames but names the class at the head of the block, and
+        #  TLC sometimes prefixes it.
+        if ("java.lang." in line) and ("Error" in line):
+            return True
+    return False
 
 
 def run_tlc(specfile, spec, cfg, module, timeout, stats=None):
@@ -731,8 +759,7 @@ def run_tlc(specfile, spec, cfg, module, timeout, stats=None):
             #  every mutation measured against it meant nothing.
             d = depth_of(out)
             both = out + errtxt
-            broken = any(m in both for m in ("OutOfMemory", "Exception",
-                                             "StackOverflowError", "java.lang.Error"))
+            broken = jvm_broke(both)
             if broken or (d == 0):
                 return ("ERROR killed at depth %d after %ds%s"
                         % (d, timeout, " (out of memory / exception)" if broken else
@@ -924,8 +951,61 @@ def check_no_duplicate_rows():
     return bad
 
 
+# A NEGATIVE SELF-TEST FOR THE TWO READERS THAT DECIDE VERDICTS (round 11,
+#  G11-09).  Both had silently stopped reading what they claim to read -
+#  states_of() returned the GENERATED count rather than the distinct one, and
+#  the timeout scan looked for a literal 'java.lang.Error' that Java never
+#  prints - and in both cases the battery went on reporting clean sweeps.  A
+#  reader of TLC's output is a parser, and a parser with no negative test is a
+#  parser that will one day accept anything.  Runs in milliseconds with no Java.
+def selftest():
+    bad = 0
+
+    def check(what, got, want):
+        nonlocal bad
+        ok = (got == want)
+        bad += (0 if ok else 1)
+        print("  %-5s %-46s got %r, want %r" % ("ok" if ok else "FAIL", what,
+                                                got, want))
+
+    # states_of: the DISTINCT count, which is the token before the word
+    #  'distinct' and not the first number on the line
+    check("states_of: distinct, not generated",
+          states_of("Model checking completed.  No error has been found.\n"
+                    "827102 states generated, 106935 distinct states found, "
+                    "0 states left on queue.\n"),
+          106935)
+    check("states_of: commas stripped",
+          states_of("1,000 states generated, 250 distinct states found.\n"), 250)
+    check("states_of: no such line", states_of("Progress(3) at ...\n"), 0)
+
+    # jvm_broke: every java.lang.*Error, not an enumerated list of the ones
+    #  that have already cost a round
+    for name in ("NoClassDefFoundError", "InternalError", "AssertionError",
+                 "OutOfMemoryError", "StackOverflowError"):
+        check("jvm_broke: java.lang.%s" % name,
+              jvm_broke("java.lang.%s: something\n" % name), True)
+    check("jvm_broke: nested in a stack trace",
+          jvm_broke("\tat tlc2.TLC.main(TLC.java:1)\njava.lang.AssertionError\n"),
+          True)
+    check("jvm_broke: a healthy progress line",
+          jvm_broke("Progress(21) at 2026-12-29: 827102 states generated\n"), False)
+    check("jvm_broke: a healthy completion",
+          jvm_broke("Model checking completed. No error has been found.\n"), False)
+
+    # depth_of, since the timeout path treats depth 0 as 'explored nothing'
+    check("depth_of: reads the last Progress line",
+          depth_of("Progress(3) at x: 1 states\nProgress(21) at y: 2 states\n"), 21)
+    check("depth_of: none", depth_of("nothing here\n"), 0)
+
+    print("battery selftest:", "PASS" if bad == 0 else "%d FAILURE(S)" % bad)
+    return 0 if bad == 0 else 1
+
+
 def main():
     which = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if which == "selftest":
+        return selftest()
     names = list(SUITES) if which == "all" else [which]
     # 'liveness' is not a mutation suite, so it is not in SUITES; 'all' still
     #  has to run it, or 'all' does not mean all.
@@ -934,8 +1014,8 @@ def main():
     #  name away silently left an empty battery reporting PASS, which is the
     #  worst possible answer to "did the battery pass".
     if (which != "all") and (which not in SUITES) and not do_live:
-        print("battery: unknown suite %r - choose from %s, liveness, all"
-              % (which, ", ".join(sorted(SUITES))))
+        print("battery: unknown suite %r - choose from %s, liveness, selftest,"
+              " all" % (which, ", ".join(sorted(SUITES))))
         return 2
     names = [n for n in names if n in SUITES]
     # patterns first: the duplicate check below mutates the spec to fingerprint

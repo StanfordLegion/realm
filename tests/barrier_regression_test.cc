@@ -3378,8 +3378,172 @@ static void run_amsg(void)
 // ORACLE: the run completes AND 'slack_valve_flushes' is non-zero.  Completion
 // alone is not enough - a run that never reached the stranding also completes,
 // which is exactly how P_SLACK came to pass with the valve deleted.
+// VARIANT 1 - THE SLACK VALVE WITH NOTHING ELSE COVERING FOR IT (round 11,
+// G11-05).
+//
+// Variant 0 below was published as the probe that makes the 'novalve' arm HANG,
+// and it does not: with both halves of the valve compiled out the run COMPLETES.
+// Two things cover for the valve there - the bypass retirement, which fires on
+// the first bypassed arrival the owner ever sees from a node and makes
+// everything eager, and the plan switch that follows it.  A probe whose oracle
+// is the valve's own counter cannot see that, because an arm that deletes the
+// valve deletes the counter's increment too: the clean run and the arm both
+// report zero and the probe says INCOMPLETE either way.  Measured at 8 ranks on
+// both arms: slack_valve = 0, slack_install = 1 clean and 0 with the arm, run
+// completing in both.
+//
+// So this variant removes every cover and makes the ORACLE THE HANG:
+//
+//   - The leaf bypasses ONCE EARLY, at generation A, so the owner adds it to
+//     'ts_seen_bypassing' and spends the one bypass retirement it has for that
+//     node.  A plan is then rebuilt that accounts for the leaf's two arrivals,
+//     and the leaf is back in the tree once its arrival floor expires.
+//   - Then the leaf issues a NET-ZERO chain naming a far-future generation F -
+//     '+1' then '-1' on the handle it returns - and makes the one arrival A7's
+//     arithmetic leaves owed there, on that handle.  Nothing else can save it:
+//     the step is ZERO, so neither rule 9 nor M-30's step retirement fires (a
+//     +k and a -k at one generation leave the count unchanged and the plan
+//     still fits); the node has been seen bypassing, so there is no second
+//     retirement; and no plan switch happens in between, so the install-time
+//     half never runs.
+//   - At F the owner holds ts_acc = 1 and a subtree quota that still includes
+//     the leaf's full share, so the tree cannot reach its predicted total, the
+//     relay above the leaf sits at or below quota, and nothing flushes.  The
+//     receipt-time valve is the only thing that opens it.
+//
+// Without the valve this HANGS at F, which 'watch' reports as a timeout.  With
+// it, the run completes AND the valve is seen to have fired - both are checked,
+// because a run that never reached the hazard also completes.
+static void run_valveleaf_netzero(void)
+{
+  const int N = num_ranks();
+  if(N < 6) {
+    // a LEAF UNDER A RELAY is what this is about, and at radix 2 that needs a
+    //  tree of depth 3 - six ranks.  Below that the leaf is the owner's own
+    //  child and there is no relay to strand.
+    printf("valveleaf: SKIP - variant 1 needs at least 6 ranks for a leaf under"
+           " a relay at radix 2, have %d\n",
+           N);
+    fflush(stdout);
+    exit(77);
+  }
+  require_radix(2, "valveleaf");
+  const int leaf = N - 1;
+  const int A = 4;     // the first, covered bypass
+  const int W = 14;    // settle a plan again after it
+  const int F = W + 8; // the net-zero chain's generation
+  const int G = (opt_gens > 0) ? opt_gens : (F + 4);
+  Barrier b = Barrier::create_barrier(N);
+  printf("valveleaf: variant 1, N=%d gens=%d - rank %d bypasses once at"
+         " generation %d (spending the one bypass retirement), then makes a"
+         " NET-ZERO chain naming generation %d\n",
+         N, G, leaf, A, F);
+  fflush(stdout);
+
+  // (1) the first raise, with both of its obliged arrivals on the handle
+  arrive_on(leaf, at_gen(b, A), 2, /*use_ts=*/1, /*alter=*/1);
+
+  for(int g = 1; g <= W; g++) {
+    for(int r = 0; r < N; r++) {
+      int cnt = 1;
+      if(r == leaf) {
+        if(g == A) {
+          continue; // both already made, on the handle the raise returned
+        }
+        if(g > A) {
+          cnt = 2; // the raise is persistent
+        }
+      }
+      arrive_on(r, at_gen(b, g), cnt);
+    }
+    if(!watch(at_gen(b, g), "valveleaf", 60)) {
+      printf("valveleaf: FAIL - stalled at generation %d, before the case under"
+             " study (the first raise at %d)\n",
+             g, A);
+      fflush(stdout);
+      exit(3);
+    }
+  }
+  const CounterSnap settled = snap(b);
+  printf("valveleaf: after settling: bypass_retirements=%llu rebuilds=%llu"
+         " slack=%llu slack_install=%llu\n",
+         settled.bypass_retire, settled.rebuilds, settled.slack, settled.slack_install);
+  fflush(stdout);
+
+  // (2) THE NET-ZERO CHAIN, and the one arrival A7 leaves owed, on its handle.
+  //  The leaf owes 2 arrivals at F in all (its base plus the persistent raise);
+  //  one of them goes on the chain's handle and bypasses, the other is plain and
+  //  goes through the tree.  That is what leaves the tree one short of its quota
+  //  at F with nothing but the valve to notice.
+  arrive_on(leaf, at_gen(b, F), 1, /*use_ts=*/1, /*alter=*/1, /*give_to=*/-1,
+            Event::NO_EVENT, /*alter2=*/-1);
+
+  for(int g = W + 1; g <= G; g++) {
+    for(int r = 0; r < N; r++) {
+      int cnt = (r == leaf) ? 2 : 1;
+      if((r == leaf) && (g == F)) {
+        cnt = 1; // one already made, on the chain's handle
+      }
+      arrive_on(r, at_gen(b, g), cnt);
+    }
+    if(!watch(at_gen(b, g), "valveleaf", 60)) {
+      printf("valveleaf: FAIL - stalled at generation %d with rank %d's net-zero"
+             " chain naming generation %d.  One of its two arrivals there carries"
+             " the chain's timestamp and bypasses the tree, while the live plan"
+             " still gives it a quota of two - so the relay above it sits at or"
+             " below quota and nothing flushes.  The step is ZERO, so neither"
+             " rule 9 nor M-30 retires the plan; the node has already been seen"
+             " bypassing, so there is no second bypass retirement; and no plan"
+             " switch happens here, so the install-time half of the valve never"
+             " runs.  The receipt-time valve is the only thing that opens this,"
+             " and this is the hang (round 11, G11-05)\n",
+             g, leaf, F);
+      fflush(stdout);
+      exit(3);
+    }
+  }
+
+  const CounterSnap end = snap(b);
+  print_owner_counters(b, "valveleaf");
+  // ---- the preconditions, each of which makes the completion meaningless ----
+  if(end.ts == settled.ts) {
+    printf("valveleaf: INCOMPLETE - no timestamped arrival reached the owner"
+           " after the settling window, so the bypassed arrival this variant is"
+           " built around was never sent\n");
+    fflush(stdout);
+    exit(7);
+  }
+  if(end.bypass_retire != settled.bypass_retire) {
+    printf("valveleaf: INCOMPLETE - the owner retired the plan for a bypassing"
+           " node AGAIN (%llu -> %llu) after the settling window.  That covers"
+           " for the valve, which is the whole thing this variant removes:"
+           " 'ts_seen_bypassing' was supposed to already hold rank %d\n",
+           settled.bypass_retire, end.bypass_retire, leaf);
+    fflush(stdout);
+    exit(7);
+  }
+  const unsigned long long fired =
+      (end.slack - settled.slack) + (end.slack_install - settled.slack_install);
+  if(fired == 0) {
+    printf("valveleaf: INCOMPLETE - the run completed and NEITHER half of the"
+           " valve fired after the settling window, so something else is still"
+           " covering for it and the completion proves nothing\n");
+    fflush(stdout);
+    exit(7);
+  }
+  printf("valveleaf: PASS - variant 1: %llu valve flush(es) after the settling"
+         " window (%llu at receipt, %llu at the plan switch) and generation %d"
+         " triggered, with no second bypass retirement to cover for it\n",
+         fired, end.slack - settled.slack, end.slack_install - settled.slack_install, F);
+  fflush(stdout);
+}
+
 static void run_valveleaf(void)
 {
+  if(variant == 1) {
+    run_valveleaf_netzero();
+    return;
+  }
   const int N = num_ranks();
   const int far_gen = 6; // the generation the raise NAMES
   const int G = (opt_gens > 0) ? opt_gens : (far_gen + 10);
@@ -4924,34 +5088,67 @@ static void ad_judge(const void *data, size_t, const void *, size_t, Processor)
          (unsigned long long)backoffs, (unsigned long long)rejoins, k);
   fflush(stdout);
 
-  if(departs < 2) {
-    printf("arrdepart: INCOMPLETE - rank %d made %llu departure request(s), so"
-           " there was no repeated leave-and-return for this probe to measure."
-           " Either the gaps are shorter than the eligibility threshold or the"
-           " rank never left the set at all; raise -gens or the gap\n",
-           Network::my_node_id, (unsigned long long)departs);
+  // THE RANK MUST HAVE LEFT AT ALL.  Nothing below means anything otherwise.
+  if(departs == 0) {
+    printf("arrdepart: INCOMPLETE - rank %d never asked to leave, so there was"
+           " no premature departure for an arrival to answer.  Either the gaps"
+           " are shorter than the eligibility threshold or something is holding"
+           " it in the set; raise the gap\n",
+           Network::my_node_id);
     fflush(stdout);
     exit(7);
   }
-  // EVERY DEPARTURE THAT WAS FOLLOWED BY AN ARRIVAL MUST HAVE BEEN CHARGED.
-  //  The last one need not be - the run can end with the rank out of the set -
-  //  so the bound is 'departs - 1' rather than equality.
-  if(backoffs + 1 < departs) {
-    printf("arrdepart: FAIL - rank %d asked to leave %llu times and only %llu"
-           " of those were charged as churn.  It kept arriving after each"
-           " departure, which is proof it was still participating, so every"
-           " departure but possibly the last was premature and must cost a"
-           " backoff (RULINGS.md M-32)\n",
-           Network::my_node_id, (unsigned long long)departs,
+  // ONE DEPARTURE IS ENOUGH, AND THAT IS WHAT THE RUN PRODUCES.  An earlier
+  //  version of this oracle demanded two or more and reported INCOMPLETE on
+  //  both arms (measured at gap 64 and 128 over 1,280 and 2,560 generations:
+  //  departs = 1 every time).  The reason is structural: a departed rank is no
+  //  longer in the notification set, so it is told no watermark, so
+  //  consider_departure_locked never runs again for it and it CANNOT depart a
+  //  second time - the only ways back in are a wait or a reclaim pull, and an
+  //  arrival-only rank with no records does neither.  Asking for a count that
+  //  the design forbids is the broken-instrument failure this round had four
+  //  of, and both arms agreeing was the tell.
+  //
+  //  THE CLAIM IS THE CHARGE, NOT THE COUNT.  What the fix does is make the
+  //  arrivals after a departure count as a RETURN, so the departure is judged
+  //  and the backoff grows - which is what makes the NEXT one, in a longer or
+  //  differently shaped run, cost more.  Measured at 8 ranks:
+  //    clean          departs=1 leave_rejoin=1 churn_backoffs=1 depart_K=16
+  //    noarrivereturn departs=1 leave_rejoin=0 churn_backoffs=0 depart_K=8
+  if(rejoins == 0) {
+    printf("arrdepart: FAIL - rank %d asked to leave %llu time(s) and then went"
+           " on ARRIVING in %d burst(s), which is proof it was still"
+           " participating - but no return was counted (leave_rejoin=0).  The"
+           " departure was premature and RULINGS.md M-32 charges it: without"
+           " that, depart_K stays at %u, the next gap asks to leave after the"
+           " same %u generations, and the cycle runs for the life of the"
+           " barrier - the backoff can only grow if the detector fires and the"
+           " detector can only fire if the node comes back\n",
+           Network::my_node_id, (unsigned long long)departs, bursts,
+           unsigned(BarrierImpl::DEPART_K_INITIAL),
+           unsigned(BarrierImpl::DEPART_K_INITIAL));
+    fflush(stdout);
+    exit(5);
+  }
+  // ... AND EVERY RETURN CHARGED EXACTLY ONCE, which is M-32 in both directions
+  //  and the same statement 'hysteresis' makes about a consulting rank.
+  if(backoffs != rejoins) {
+    printf("arrdepart: FAIL - rank %d recorded %llu return(s) and %llu churn"
+           " backoff(s).  M-32 charges every return exactly once: fewer means a"
+           " return went unjudged, more means one was charged repeatedly and"
+           " depart_K ratchets on a rank that is not churning\n",
+           Network::my_node_id, (unsigned long long)rejoins,
            (unsigned long long)backoffs);
     fflush(stdout);
     exit(5);
   }
-  // ... AND THE CHARGE MUST HAVE BOUGHT SOMETHING.  Over 'bursts' gaps, a
-  //  backoff doubling from DEPART_K_INITIAL passes the gap length after
-  //  log2(gap/8) returns, so the departures stop; without it the count tracks
-  //  the gaps.  The allowance is deliberately loose - three times the doublings
-  //  needed - because what is being tested is convergence, not a count.
+  // ... AND THE DEPARTURES MUST NOT TRACK THE NUMBER OF GAPS.  This is the
+  //  upper guard rather than the claim: the run produces one departure today,
+  //  but a future change that puts a departed arrival-only rank back in the set
+  //  would make repeated departures possible, and then the count is what
+  //  matters.  The allowance is deliberately loose - three times the doublings
+  //  a backoff needs to outgrow the gap - because what is being tested is
+  //  convergence, not a count.
   unsigned doublings = 0;
   for(unsigned t = BarrierImpl::DEPART_K_INITIAL; t < unsigned(a.gen); t *= 2) {
     doublings++;
@@ -4976,10 +5173,11 @@ static void ad_judge(const void *data, size_t, const void *, size_t, Processor)
     fflush(stdout);
     exit(5);
   }
-  printf("arrdepart: PASS - rank %d left %llu time(s) over %d gap(s), every one"
-         " but at most the last charged (%llu), and depart_K reached %u\n",
+  printf("arrdepart: PASS - rank %d left %llu time(s) over %d gap(s) and its"
+         " later arrivals were counted as %llu return(s), charged %llu backoff(s),"
+         " leaving depart_K at %u\n",
          Network::my_node_id, (unsigned long long)departs, bursts,
-         (unsigned long long)backoffs, k);
+         (unsigned long long)rejoins, (unsigned long long)backoffs, k);
   fflush(stdout);
 }
 
@@ -6751,7 +6949,8 @@ static const ModeInfo MODES[] = {
     {"amsg", 4, false,
      "P1/M-21 messages the OWNER handles per generation, by handler name"},
     {"valveleaf", 8, false,
-     "the slack valve is the only guard against a bypassing leaf stranding a relay"},
+     "the slack valve is the only guard against a bypassing leaf stranding a"
+     " relay ('-variant 1': G11-05, with nothing else covering for it)"},
     {"hist", 8, false, "P4/P5 a barrier's history must not make the next change slower"},
     {"cycleN", 4, false,
      "P4 measures the cycle curve: flush rate vs run length ('-variant R')"},
