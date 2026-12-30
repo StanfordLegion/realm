@@ -45,18 +45,36 @@ trap 'rm -rf "${T}"' EXIT
 cp "${DIR}"/*.tla "${T}/" 2>/dev/null || { echo "no .tla files in ${DIR}"; exit 2; }
 cd "${T}" || exit 2
 
+# THE EXIT STATUS COUNTS, NOT ONLY THE MESSAGE (round 11, G11-09).  This used
+#  to judge SANY purely by grepping its output for known error phrases, so any
+#  failure that does not produce one of them - a missing jar, an unsupported
+#  class version, a JVM that cannot start, an OOM, a kill - printed "ok" for
+#  every module and the script exited 0.  A checker that cannot distinguish
+#  "parsed cleanly" from "never ran" reports a clean sweep for a run that did
+#  nothing, which is the failure this whole file exists to prevent one level
+#  down.  Both tests now have to pass, and a non-zero status with no recognised
+#  message is reported as its own kind of failure rather than folded into the
+#  parse errors.
 bad=0
+broken=0
 for f in *.tla; do
   out=$("${J}" -cp "${JAR}" tla2sany.SANY "${f}" 2>&1)
+  rc=$?
   if echo "${out}" | grep -qiE "\*\*\*Parse Error|Fatal errors|Semantic error"; then
     printf "  FAIL  %s\n" "${f}"
     echo "${out}" | grep -iE "Parse Error|Encountered|Fatal|Semantic error|line [0-9]" \
       | head -4 | sed 's/^/        /'
     bad=$((bad + 1))
+  elif [[ ${rc} -ne 0 ]]; then
+    printf "  ERROR %s - SANY exited %d with no parse or semantic error in its\n" \
+      "${f}" "${rc}"
+    printf "        output, so this module was NOT CHECKED.  The first lines:\n"
+    echo "${out}" | head -4 | sed 's/^/        /'
+    broken=$((broken + 1))
   else
     printf "  ok    %s\n" "${f}"
   fi
 done
 echo "----"
-echo "modules: $(ls *.tla | wc -l)  failing: ${bad}"
-exit $(( bad > 0 ))
+echo "modules: $(ls *.tla | wc -l)  failing: ${bad}  not checked: ${broken}"
+exit $(( (bad + broken) > 0 ))

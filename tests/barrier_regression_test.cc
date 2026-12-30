@@ -2478,15 +2478,22 @@ static void run_shrinklatch(void)
   const int stop_wait = 20;
   Barrier b = Barrier::create_barrier(N);
   std::vector<Event> prev(N, Event::NO_EVENT);
-  // Every rank keeps ARRIVING throughout and stops WAITING after 'stop_wait', so
-  //  the subscribers go idle while the barrier stays in use.  Letting the owner
-  //  supply the whole count instead makes the idle ranks fall behind and
-  //  re-subscribe to pull, which perturbs the set and masks the very behaviour
-  //  this probe exists to catch.
-  for(int g = 1; g <= G; g++) {
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+  // UP TO 'stop_wait' every rank arrives and waits; after it they do NEITHER
+  //  and the owner supplies the whole count.
+  //
+  // THEY USED TO GO ON ARRIVING, and that is what broke this probe (round 11,
+  //  R11-06).  The comment that used to sit here defended it: "letting the
+  //  owner supply the whole count instead makes the idle ranks fall behind and
+  //  re-subscribe to pull, which perturbs the set".  M-27 then made an ARRIVAL
+  //  evidence of participation, so a rank that is still arriving every
+  //  generation is not idle, rightly never asks to leave, nothing shrinks, and
+  //  the probe failed its own 'applied == 0' assertion on 6 runs out of 6.  The
+  //  code was right and the instrument was wrong.
+  for(int g = 1; g <= stop_wait; g++) {
     at_gen(b, g).arrive(1);
     for(int r = 1; r < N; r++) {
-      GcArgs a{at_gen(b, g), 1, (g <= stop_wait) ? 1 : 0};
+      GcArgs a{at_gen(b, g), 1, 1};
       prev[r] = cpu(r).spawn(GC_WAITARR, &a, sizeof(a), prev[r]);
     }
     if(!watch(at_gen(b, g), "shrinklatch", 30)) {
@@ -2494,9 +2501,44 @@ static void run_shrinklatch(void)
     }
   }
   Event::merge_events(prev).wait();
+
+  // THE QUIET PHASE RUNS UNTIL THE OBSERVABLE SAYS SO, not for a fixed number
+  //  of generations and not behind a sleep.  The owner now satisfies every
+  //  generation by itself, so it can run the whole remaining budget faster than
+  //  one departure request can cross the network, and a fixed count either
+  //  finishes before the requests land (which is the instrument, not the code)
+  //  or wastes the rest of the run.  Each idle rank is still a SUBSCRIBER, so
+  //  the owner's notifications keep reaching it and are what drive its
+  //  departure decision - there is nothing to poll and no timer here: the loop
+  //  advances generations, which is the unit the idle counter is measured in,
+  //  and stops when every other rank has asked to leave.
+  int gens_run = stop_wait;
+  size_t quiet_wm = 0;
+  for(int g = stop_wait + 1; g <= G; g++) {
+    at_gen(b, g).arrive(N);
+    if(!watch(at_gen(b, g), "shrinklatch", 30)) {
+      exit(3);
+    }
+    gens_run = g;
+    uint64_t received = 0, applied_now = 0;
+    {
+      AutoLock<> lock(impl->mutex);
+      received = impl->counters.departs_received;
+      applied_now = impl->counters.shrinks_applied;
+      quiet_wm = impl->sub_set.size();
+    }
+    if((received >= static_cast<uint64_t>(N - 1)) && (applied_now > 0)) {
+      break;
+    }
+  }
+  printf("shrinklatch: the quiet phase ran %d generation(s) of a %d budget,"
+         " leaving sub_set=%zu\n",
+         gens_run - stop_wait, G - stop_wait, quiet_wm);
+  fflush(stdout);
+  // one quiescence wait, for the last reply still in flight.  It is not what
+  //  makes the departures happen - the loop above already observed them.
   usleep(300000);
 
-  BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
   size_t set_sz = 0;
   uint64_t applied = 0, declined = 0;
   {
@@ -2505,14 +2547,34 @@ static void run_shrinklatch(void)
     applied = impl->counters.shrinks_applied;
     declined = impl->counters.shrinks_declined;
   }
-  printf("shrinklatch: N=%d gens=%d sub_set=%zu applied=%llu declined=%llu\n", N, G,
-         set_sz, (unsigned long long)applied, (unsigned long long)declined);
+  printf("shrinklatch: N=%d gens=%d sub_set=%zu applied=%llu declined=%llu\n", N,
+         gens_run, set_sz, (unsigned long long)applied, (unsigned long long)declined);
   fflush(stdout);
   // THE ORACLE is the LATCH, not the drain.  'sub_set' races the last rejoin -
   //  a rank can always re-subscribe in the final generation - but a cost test
   //  that has stopped paying out at all cannot be explained away.
   if(applied == 0) {
-    printf("shrinklatch: FAIL - shrinking latched off (N=%d, applied=0), remaining:", N);
+    // ... AND SAY WHICH HALF FAILED.  'applied == 0' with no departures
+    //  RECEIVED is the idle ranks never asking, which is a different defect
+    //  from the owner refusing every request, and the quiet loop above knows
+    //  the difference.
+    uint64_t received = 0;
+    {
+      AutoLock<> lock(impl->mutex);
+      received = impl->counters.departs_received;
+    }
+    if(received == 0) {
+      printf("shrinklatch: FAIL - no rank ever asked to leave (departs_received=0)"
+             " across %d quiet generation(s), so the owner never had a request to"
+             " apply.  This is the ARRIVING end, not the shrinking end: an idle"
+             " subscriber must ask\n",
+             gens_run - stop_wait);
+      fflush(stdout);
+      exit(5);
+    }
+    printf("shrinklatch: FAIL - shrinking latched off (N=%d, applied=0,"
+           " departs_received=%llu), remaining:",
+           N, (unsigned long long)received);
     {
       AutoLock<> lock(impl->mutex);
       for(MulticastTargetSet::const_iterator it = impl->sub_set.begin();
@@ -5975,19 +6037,12 @@ static void hy_judge(const void *data, size_t, const void *, size_t, Processor)
          (unsigned long long)c.leave_rejoin_cycles, (unsigned long long)c.departs_sent,
          int(impl->member));
   fflush(stdout);
-  if(impl->depart_K > a.k_cap) {
-    printf("hysteresis: FAIL - depart_K ratcheted to %u on a rank that waited,"
-           " went quiet, and waited again\n",
-           impl->depart_K);
-    fflush(stdout);
-    exit(5);
-  }
   // THE RANK MUST ACTUALLY HAVE DEPARTED, and checking depart_K alone does not
   //  say so.  This probe was written for R6-03, where a rank that waited, went
   //  quiet and waited again had its depart_K ratcheted as if it were churning.
   //  But 'depart_K' only moves when a departure is JUDGED, so a build where no
-  //  rank ever departs leaves it at its initial value and sails past the test
-  //  above - the probe reports PASS exactly when the machinery it exists for
+  //  rank ever departs leaves it at its initial value and sails past a cap
+  //  test - the probe reports PASS exactly when the machinery it exists for
   //  is dead.  That is not hypothetical: the R6-03 fix itself regressed that
   //  way once, every rank stopped departing, and only the full min-rank sweep
   //  caught it.  Asserting the departure happened is what makes this probe
@@ -5999,7 +6054,67 @@ static void hy_judge(const void *data, size_t, const void *, size_t, Processor)
     fflush(stdout);
     exit(5);
   }
-  printf("hysteresis: PASS\n");
+  if(c.leave_rejoin_cycles == 0) {
+    printf("hysteresis: FAIL - this rank departed (%llu) but never came back"
+           " (leave_rejoin=0), so the RETURN - the half R6-03 and M-32 are"
+           " both about - was not exercised\n",
+           (unsigned long long)c.departs_sent);
+    fflush(stdout);
+    exit(5);
+  }
+  // M-32: EVERY RETURN IS CHARGED, AND CHARGED ONCE.  This replaces the old
+  //  'depart_K <= DEPART_K_INITIAL' assertion, which asserted the OPPOSITE of
+  //  the ruling that has since been given: R6-03 was read as "a returning rank
+  //  is not judged as churn" and the probe demanded that one return leave
+  //  depart_K at 8, while M-32 says any return counts as churn and the churn
+  //  window that used to exempt a distant return has been deleted (round 10,
+  //  PF-6).  The surviving content of R6-03 is the RATCHET: one return must
+  //  cost one doubling and not a run of them, which is what the equality below
+  //  says and what a cap on its own could not.
+  if(c.churn_backoffs != c.leave_rejoin_cycles) {
+    printf("hysteresis: FAIL - %llu leave/rejoin cycle(s) but %llu churn"
+           " backoff(s).  RULINGS.md M-32 charges every return exactly once:"
+           " fewer means a return went unjudged and the backoff can never grow"
+           " past the period, more means one return was charged repeatedly and"
+           " depart_K ratchets on a rank that is not churning (R6-03)\n",
+           (unsigned long long)c.leave_rejoin_cycles,
+           (unsigned long long)c.churn_backoffs);
+    fflush(stdout);
+    exit(5);
+  }
+  // ... and depart_K is exactly that many doublings from DEPART_K_INITIAL,
+  //  saturating at DEPART_K_MAX.  Derived from the counter rather than fixed,
+  //  so the test still means something if the run produces a second cycle.
+  unsigned expect_k = a.k_cap;
+  for(unsigned long long i = 0; i < c.leave_rejoin_cycles; i++) {
+    if((expect_k * 2) <= 1024) {
+      expect_k *= 2;
+    } else {
+      expect_k = 1024;
+    }
+  }
+  if(impl->depart_K != expect_k) {
+    printf("hysteresis: FAIL - depart_K is %u, not the %u that %llu doubling(s)"
+           " from %u reach\n",
+           impl->depart_K, expect_k, (unsigned long long)c.leave_rejoin_cycles, a.k_cap);
+    fflush(stdout);
+    exit(5);
+  }
+  // THE RATCHET ITSELF.  One quiet stretch is one return; a rank that keeps
+  //  leaving and rejoining across a run in which it was quiet exactly once is
+  //  the R6-03 symptom, whatever depart_K happens to read.
+  if(c.leave_rejoin_cycles > 2) {
+    printf("hysteresis: FAIL - %llu leave/rejoin cycles in a run with ONE quiet"
+           " stretch: this rank is being judged as churning when it is not"
+           " (R6-03)\n",
+           (unsigned long long)c.leave_rejoin_cycles);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("hysteresis: PASS - one quiet stretch cost %llu departure(s), %llu"
+         " return(s), %llu backoff(s) and left depart_K at %u\n",
+         (unsigned long long)c.departs_sent, (unsigned long long)c.leave_rejoin_cycles,
+         (unsigned long long)c.churn_backoffs, impl->depart_K);
 }
 
 static void run_hysteresis(void)
@@ -6009,7 +6124,7 @@ static void run_hysteresis(void)
   const int quiet_from = 3;
   const int back_at = G - 10;
   Barrier b = Barrier::create_barrier((unsigned)N);
-  printf("hysteresis: N=%d gens=%d - rank 1 waits on 1..%d, is arrival-only to"
+  printf("hysteresis: N=%d gens=%d - rank 1 waits on 1..%d, does NOTHING to"
          " %d, then waits again\n",
          N, G, quiet_from - 1, back_at - 1);
   fflush(stdout);
@@ -6019,7 +6134,21 @@ static void run_hysteresis(void)
       HyArgs x{b, g, 0};
       cpu(r).spawn(HY_ARRIVE, &x, sizeof(x)).wait();
     }
-    // rank 1: waits at the start and at the end, arrival-only in between.
+    // rank 1: waits at the start and at the end, and in between does NEITHER.
+    //
+    // IT USED TO GO ON ARRIVING, and that is what broke this probe (round 11,
+    //  R11-05).  M-27 made an ARRIVAL evidence of participation - a rank that
+    //  is still arriving every generation is not idle and must not be asked to
+    //  leave - so the quiet stretch stopped being quiet, rank 1 never
+    //  departed, and the probe failed its own departs_sent assertion on 12 runs
+    //  out of 12 at both 2 and 8 ranks.  The code was right and the instrument
+    //  was wrong: a rank that is arrival-only is participating, and the shape
+    //  this probe needs is a rank that does nothing at all.
+    //
+    //  THE DRIVER COVERS THE MISSING ARRIVAL.  With rank 1 silent the
+    //  generation is one arrival short, so the owner supplies two.  That is a
+    //  legal program - a barrier's count says how many arrivals, not which
+    //  process makes them.
     //
     // DO NOT JOIN A WAITER BEFORE ARRIVING.  HY_WAIT arrives and then BLOCKS
     //  until the generation triggers, and the trigger needs this rank's
@@ -6027,14 +6156,12 @@ static void run_hysteresis(void)
     //  first version did (both arms hung, which is the signature of a broken
     //  probe rather than a broken fix).
     const bool waits = (g < quiet_from) || (g >= back_at);
-    HyArgs x{b, g, 0};
     Event w = Event::NO_EVENT;
     if(waits) {
+      HyArgs x{b, g, 0};
       w = cpu(1).spawn(HY_WAIT, &x, sizeof(x));
-    } else {
-      cpu(1).spawn(HY_ARRIVE, &x, sizeof(x)).wait();
     }
-    at_gen(b, g).arrive(1);
+    at_gen(b, g).arrive(waits ? 1 : 2);
     if(w.exists()) {
       w.wait();
     }
@@ -6043,8 +6170,11 @@ static void run_hysteresis(void)
       exit(3);
     }
   }
-  // depart_K starts at DEPART_K_MIN and doubles on each judged churn; a clean
-  //  run leaves it where it started
+  // 'k_cap' is DEPART_K_INITIAL - the value depart_K starts at - and hy_judge
+  //  doubles it once per leave/rejoin cycle the run actually produced.  It used
+  //  to be a CAP, asserting that one return left depart_K at 8; see the note in
+  //  hy_judge for why that was the opposite of the ruling that has since been
+  //  given (M-32).
   HyArgs j{b, 0, 8};
   cpu(1).spawn(HY_JUDGE, &j, sizeof(j)).wait();
 }
@@ -6140,7 +6270,8 @@ static const ModeInfo MODES[] = {
     {"nullval", 1, true, "a reduction size with a null value is refused, not a SIGSEGV"},
     {"overmax", 1, true,
      "N2 an expected count above UINT32_MAX is refused, under any ordering"},
-    {"hysteresis", 2, false, "R6-03 a returning rank is not judged as churn"},
+    {"hysteresis", 2, false,
+     "R6-03/M-32 one return costs one departure backoff, not a ratchet"},
 };
 
 static const ModeInfo *find_mode(const std::string &m)

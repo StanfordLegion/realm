@@ -617,11 +617,20 @@ def states_of(out):
     found in 900 seconds" - which run_scenario refused, correctly, but which
     nothing in the output made visible until it did.
     """
+    # THE TOKEN BEFORE THE WORD 'distinct', not the first number on the line.
+    #  TLC prints "N states generated, M distinct states found, K states left on
+    #  queue", so taking the first digit token returned the GENERATED count -
+    #  several times larger than the distinct count on every run, and every
+    #  "clean over N states" figure this battery has printed was that number
+    #  (round 11).  The two answer different questions: 'generated' counts
+    #  transitions explored, 'distinct' counts the state space covered, and only
+    #  the second says how much of the model was actually checked.
     for line in out.splitlines():
         if "distinct states found" in line:
-            for tok in line.replace(",", "").split():
-                if tok.isdigit():
-                    return int(tok)
+            toks = line.replace(",", "").split()
+            for i, tok in enumerate(toks):
+                if tok == "distinct" and i > 0 and toks[i - 1].isdigit():
+                    return int(toks[i - 1])
     return 0
 
 

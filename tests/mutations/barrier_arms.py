@@ -298,18 +298,34 @@ ARMS = {
     },
     "novalve": {
         "file": BARRIER_CC,
-        "edits": [(
-            """    if((g.ts_acc + static_cast<int64_t>(cur_plan.subtree_quota)) > expected_locked(gen)) {""",
-            """    if(false && ((g.ts_acc + static_cast<int64_t>(cur_plan.subtree_quota)) >
-                 expected_locked(gen))) {""",
-        )],
+        # BOTH HALVES, and that correction is the arm (round 11, G11-05).  This
+        #  used to remove only the RECEIPT-time half, and round 10 then widened
+        #  'valveleaf' to accept a flush from EITHER half - because either can
+        #  legitimately be the one that fires, depending on when the plan is
+        #  installed relative to the bypassing arrival.  The two changes landed
+        #  in the same round and between them disarmed the arm: with the
+        #  install-time half intact the probe saw slack_install=1, exited 0, and
+        #  the published claim that this arm makes 'valveleaf' HANG was false.
+        #  An arm that removes one of two interchangeable guards tests nothing.
+        "edits": [
+            ("""    if((g.ts_acc + static_cast<int64_t>(cur_plan.subtree_quota)) > expected_locked(gen)) {""",
+             """    if(false && ((g.ts_acc + static_cast<int64_t>(cur_plan.subtree_quota)) >
+                 expected_locked(gen))) {"""),
+            ("""        const bool over_slack =
+            (it->second->ts_acc + static_cast<int64_t>(cur_plan.subtree_quota)) >
+            expected_locked(it->first);""",
+             """        const bool over_slack = false;"""),
+        ],
         "probe": "valveleaf",
         "expect": "HANG",
         "why": "R3-07.  With rule 8.1's membership set deleted, the owner's"
                " slack valve is the ONLY thing that stops a bypassing leaf"
                " stranding its relay.  No in-tree test failed without it until"
                " 'valveleaf' was written - barrier_scale_test's own slack phase"
-               " passes with the valve deleted.",
+               " passes with the valve deleted.  The valve has TWO halves, one"
+               " at receipt of a bypassed arrival and one at plan install, and"
+               " an arm has to remove both: they guard the same thing from two"
+               " directions and either alone is enough to keep the probe alive.",
     },
 }
 
