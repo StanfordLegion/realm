@@ -384,6 +384,35 @@ ARMS = {
                " generations than the record-count threshold on purpose, so"
                " that path cannot rescue it and the arms cannot agree.",
     },
+    "novalve_receipt": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """    if((g.ts_acc + static_cast<int64_t>(cur_plan.subtree_quota)) > expected_locked(gen)) {""",
+            """    if(false && ((g.ts_acc + static_cast<int64_t>(cur_plan.subtree_quota)) >
+                 expected_locked(gen))) {""",
+        )],
+        "probe": "valveleaf -variant 1 (8 ranks)",
+        "expect": "HANG at the generation the net-zero step names",
+        "why": "R3-07, the half that weighs a bypassed arrival when it is counted."
+               "  'novalve' removes both halves and so cannot say which one a"
+               " probe needs; the install half cannot help here, because the plan"
+               " was installed before the arrivals came.",
+    },
+    "novalve_install": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """        const bool over_slack =
+            (it->second->ts_acc + static_cast<int64_t>(cur_plan.subtree_quota)) >
+            expected_locked(it->first);""",
+            """        const bool over_slack = false;""",
+        )],
+        "probe": "installslack",
+        "expect": "HANG at generation 20",
+        "why": "R3-07, the half that weighs a NEW plan against bypassed arrivals"
+               " that were counted while there was no live plan.  M-30 and R11-05"
+               " moved the retirements this probe used to rely on, and for one"
+               " round nothing in the tree failed without this check (round 12).",
+    },
     "novalve": {
         "file": BARRIER_CC,
         # BOTH HALVES, and that correction is the arm (round 11, G11-05).  This

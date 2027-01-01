@@ -42,11 +42,20 @@ namespace Realm {
 
   /*static*/ const Barrier Barrier::NO_BARRIER = {/* zero-initialization */};
 
-  // Barrier::MAX_PHASES is a 'static constexpr' member as of round 11 and so is
-  //  implicitly inline - there is no out-of-line definition here any more, and
-  //  the reason is on the declaration in event.h: as a dynamically initialized
-  //  global it read ZERO until its initializer ran, which makes every
-  //  advance_barrier() return NO_BARRIER.
+  // THE OUT-OF-LINE DEFINITION STAYS, TO KEEP THE EXPORTED SYMBOL.  In C++17 a
+  //  'static constexpr' member is implicitly inline and needs no definition
+  //  here - but removing this one took Barrier::MAX_PHASES out of the
+  //  library's symbol table, so a program compiled against the old header no
+  //  longer linked against the new one (round 12, and the ABI job cannot say
+  //  so because it ignores its own failures).  The maintainer's ruling is to
+  //  keep compatibility.  The member is 'static const' with its value in the
+  //  header rather than 'static constexpr' precisely so that this definition
+  //  is REQUIRED rather than deprecated: both spellings give a compile-time
+  //  constant, and only this one still emits the symbol without a warning.
+  //
+  // It is NOT here to fix an initialization hazard: see the declaration in
+  //  event.h for why the hazard an earlier commit message described never
+  //  existed.
   //
   // THE TWO THINGS THAT HAVE TO BE TRUE ABOUT IT, now checked at compile time
   //  on every platform rather than by a DEBUG_REALM assert on a path a probe
@@ -64,6 +73,8 @@ namespace Realm {
                 "a zero MAX_PHASES makes EVERY advance_barrier() return"
                 " NO_BARRIER, and advpast passes anyway because it only checks"
                 " that advancing the LAST phase does so");
+
+  /*static*/ const ::realm_event_gen_t Barrier::MAX_PHASES;
 
   /*static*/ Barrier Barrier::create_barrier(unsigned expected_arrivals,
                                              ReductionOpID redop_id /*= 0*/,

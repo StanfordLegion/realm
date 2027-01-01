@@ -2444,77 +2444,93 @@ static void rl_waiter(const void *data, size_t, const void *, size_t, Processor)
 }
 
 ////////////////////////////////////////////////////////////////////////
-// installslack (idea 31): exercise the INSTALL-time half of the slack valve.
-//  8 ranks, radix 2.  A = rank 7 alters +1 for gen 20 (retiring the plan) and
-//  gives its handle to X = rank 6, a leaf under relay 2.  A's reserved arrival
-//  and X's two arrivals for gen 20 all bypass the tree and are credited while
-//  the plan is retired, so the receipt check skips them.  Then gen 19 drains
-//  with complete (eager) evidence and the rebuild admits X with quota 1.  Gen
-//  20's other arrivals come only after that.  Variant 1 (control): X arrives at
-//  gen 20 after the rebuild, so the receipt check sees it.
+// installslack: the INSTALL-time half of the slack valve (R3-07).
+//  Bypassed arrivals that land while the plan is RETIRED are not weighed on
+//  receipt - there is no plan to weigh them against - so the rebuild that
+//  follows has to weigh them.  Four other guards can hide that, and each step
+//  below is there to keep one of them out of the way:
+//    - the leaf X has bypassed once before, so its first-bypass retirement
+//      (R11-05) is spent;
+//    - the owner lowers its own share for good at generation D, which retires
+//      the plan; D's own reports then rebuild it when D triggers;
+//    - generation D + 1 is lowered by the owner BEFORE anything has made a record
+//      for it, so that lowering cannot flush it, and raised by X, so its count
+//      does not move and neither M-30 nor G11-01 has anything to do;
+//    - X's two arrivals there reach the owner before D triggers.
+//  Without the check the new plan gives X a share it never sends through the
+//  tree, X's relay waits for it, and generation D + 1 HANGS.
 
 static void run_installslack(void)
 {
   const int N = num_ranks();
-  const int A = N - 1, X = N - 2;
-  const int G = (opt_gens > 0) ? opt_gens : 24;
-  Barrier b = Barrier::create_barrier(N);
-  for(int g = 1; g <= 18; g++) {
-    Barrier bg = at_gen(b, g);
-    for(int r = 0; r < N; r++) {
-      arrive_on(r, bg, 1);
-    }
-    if(!watch(bg, "installslack")) {
+  const int X = N - 1; // the last rank is a leaf under a relay from 4 ranks up
+  const int D = 19;
+  const int G = (opt_gens > D + 1) ? opt_gens : D + 6;
+  require_radix(2, "installslack");
+  Barrier b = Barrier::create_barrier(N + 1); // the owner makes two arrivals
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+  auto step = [&](int g) {
+    if(!watch(at_gen(b, g), "installslack", 30)) {
+      printf("installslack: FAIL - HANG at generation %d\n", g);
+      print_owner_counters(b, "installslack");
       exit(3);
     }
+  };
+  for(int g = 1; g < D; g++) {
+    if(g == 5) {
+      // X's one earlier bypass: a raise it takes back, and its arrival
+      arrive_on(X, at_gen(b, g), 1, /*use_ts=*/1, /*alter=*/1, -1, Event::NO_EVENT,
+                /*alter2=*/-1);
+    }
+    arrive_on(0, at_gen(b, g), 2);
+    for(int r = 1; r < N; r++) {
+      if((g != 5) || (r != X)) {
+        arrive_on(r, at_gen(b, g), 1);
+      }
+    }
+    step(g);
   }
-  query_plans(at_gen(b, 19), N, "installslack (before)");
-  Barrier b19 = at_gen(b, 19), b20 = at_gen(b, 20);
-  arrive_on(A, b20, 0, 0, 1, X); // +1 for gen 20; handle to X; plan retired
-  usleep(200000);
-  // A's reserved arrival goes ON THE RAISE'S HANDLE.  It used to go on a plain
-  //  b20 and rely on A's own arrival floor to gate it - which works, but is
-  //  the implementation being more permissive than event.h.
-  arrive_on(A, b20, 1, 1);
-  if(variant == 0) {
-    arrive_on(X, b20, 2, 1); // X's base and A's added arrival, on the handle
+  const GatherSnap warm = gsnap(b);
+  (void)at_gen(b, D).alter_arrival_count(-1);     // one arrival from now on
+  (void)at_gen(b, D + 1).alter_arrival_count(-1); // ... and none from D + 1
+  const GatherSnap lowered = gsnap(b);
+  arrive_on(X, at_gen(b, D + 1), 2, /*use_ts=*/1, /*alter=*/1); // X makes it up
+  // wait until the owner has counted both; there is nothing else to wait on
+  long long ts_acc = 0;
+  for(int i = 0; (i < 5000) && (ts_acc < 2); i++) {
+    usleep(1000);
+    AutoLock<> lock(impl->mutex);
+    auto it = impl->generations.find(D + 1);
+    ts_acc = (it != impl->generations.end()) ? (long long)it->second->ts_acc : 0;
   }
-  usleep(200000);
   for(int r = 0; r < N; r++) {
-    arrive_on(r, b19, 1);
+    arrive_on(r, at_gen(b, D), 1);
   }
-  if(!watch(b19, "installslack")) {
-    exit(3);
+  step(D);
+  const GatherSnap rebuilt = gsnap(b);
+  for(int r = 1; r < X; r++) {
+    arrive_on(r, at_gen(b, D + 1), 1);
   }
-  usleep(200000);
-  query_plans(b20, N, "installslack (after gen 19)");
-  if(variant == 1) {
-    arrive_on(X, b20, 2, 1);
-  }
-  for(int r = 0; r < N; r++) {
-    if((r != A) && (r != X)) {
-      arrive_on(r, b20, 1);
+  step(D + 1);
+  for(int g = D + 2; g <= G; g++) {
+    for(int r = 1; r < N; r++) {
+      arrive_on(r, at_gen(b, g), (r == X) ? 2 : 1);
     }
+    step(g);
   }
-  if(!watch(b20, "installslack")) {
-    printf("installslack: variant=%d HANG at gen 20\n", variant);
-    exit(3);
-  }
-  for(int g = 21; g <= G; g++) {
-    Barrier bg = at_gen(b, g);
-    for(int r = 0; r < N; r++) {
-      // X still makes TWO arrivals - the +1 raise is persistent - but on a
-      //  PLAIN handle.  The handle it was given belongs to gen 20; carrying
-      //  its timestamp into later generations keeps X out of the arrival tree
-      //  for generations that never needed it, which event.h forbids.
-      arrive_on(r, bg, (r == X) ? 2 : 1, 0);
-    }
-    if(!watch(bg, "installslack")) {
-      exit(3);
-    }
-  }
+  printf("installslack: N=%d plan live before=%d, after the lowering=%d, after"
+         " generation %d=%d; bypassed arrivals counted early=%lld\n",
+         N, int(warm.plan_live), int(lowered.plan_live), D, int(rebuilt.plan_live),
+         ts_acc);
   print_owner_counters(b, "installslack");
-  printf("installslack: variant=%d all %d generations triggered\n", variant, G);
+  if(!warm.plan_live || lowered.plan_live || !rebuilt.plan_live || (ts_acc != 2)) {
+    printf("installslack: INCOMPLETE - the plan was not retired and rebuilt around"
+           " the early arrivals, so this run did not reach the install check\n");
+    fflush(stdout);
+    exit(7);
+  }
+  printf("installslack: PASS - all %d generations triggered\n", G);
+  fflush(stdout);
 }
 
 ////////////////////////////////////////////////////////////////////////

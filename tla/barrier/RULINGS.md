@@ -36,9 +36,10 @@ outstanding. Where the two disagree, `event.h` is wrong and should be fixed.
 Dated 2026-12-25, extended 2026-12-28. Rulings are grouped by subject; the IDs
 are the review rounds they came from (R7-* = round 7 tier 3, Q8-* = round 8,
 M-01..M-22 = the maintainer's answers to the merged round-9 question set,
-M-23..M-35 = round 10 and the discussion after it, M-36 = round 11. M-23 is
-WITHDRAWN - see the note under P1 - and the number is retained rather than
-reused so that an older citation of it is recognisable).
+M-23..M-35 = round 10 and the discussion after it, M-36 = round 11,
+M-37..M-38 = round 12. M-23 is WITHDRAWN - see the note under P1 - and the
+number is retained rather than reused so that an older citation of it is
+recognisable).
 
 M-36 IS ONE ID FOR SEVERAL ANSWERS given in one round-11 exchange, which is a
 departure from one-id-per-answer and is deliberate: all of them are
@@ -282,6 +283,23 @@ This is narrower than it sounds, and it does not weaken P5. The distinction:
     generation that it no longer applies."* Asked whether the carve-out
     covered the open generation, the named one, or both, the maintainer ruled
     that it covers the named one.
+  - **AND IT COVERS THE ARRIVAL THE RAISE OBLIGES, NOT ONLY THE ALTERATION.**
+    (M-38, 2027-01-01.) A raise of `+k` obliges `k+1` arrivals at the
+    generation it names, and a client may make them as soon as it has called -
+    A5 only requires that it still owed one at the time. Those arrivals carry
+    the handle's timestamp, so they BYPASS the tree, and the owner used to
+    retire the live plan the moment it saw the first bypassed arrival from a
+    node whatever generation that arrival named - which charged every
+    generation between the call and the named one an eager run, on an arrival
+    pattern that never changed. That is the same cost the bullet above removes,
+    reached through the other half of the same call, so the same answer
+    applies: the plan is wrong from the named generation ON and not before it.
+    Round 11 implemented this on the strength of the maintainer's statement of
+    intent - *"nothing would interfere with the repeated generations up to the
+    point that the repeated pattern is broken"* - and round 12 pointed out
+    that the extension lived only in a code comment and a response document
+    while the whole fix rested on it. Asked directly whether it is a ruling,
+    the maintainer confirmed it is, so it is written here.
 
 The maintainer's reasoning: a client written to alter every generation — as
 Regent's codegen was — is evidence that the OLD barrier semantics were broken
@@ -772,14 +790,48 @@ count:
 > *"The invariant we want to maintain is that total expected arrival count
 > never goes negative."*
 
-So the obligation on the caller is `max(k+1-j, 0)` arrivals on the LAST handle
-in the chain - a chain that over-cancels owes none - and the thing that makes a
-chain illegal is driving a generation's expected count to zero or below, which
-is N1 and is checked where it is real rather than transient (at the trigger
-test, and at `watermark + 1` when the alteration is applied). The two rules are
-independent: `+1` then `-3` on a barrier expecting 8 leaves 6 and owes no
-arrival, and the same chain on a barrier expecting 2 is illegal because the
-count, not the arithmetic, goes wrong.
+So the obligation on the caller is `max(k+1-j, 0)` arrivals - a chain that
+over-cancels owes none - and the thing that makes a chain illegal is driving a
+generation's expected count to zero or below, which is N1 and is checked where
+it is real rather than transient (at the trigger test, and at `watermark + 1`
+when the alteration is applied). The two rules are independent: `+1` then `-3`
+on a barrier expecting 8 leaves 6 and owes no arrival, and the same chain on a
+barrier expecting 2 is illegal because the count, not the arithmetic, goes
+wrong.
+
+**AND THE INVARIANT IS ABOUT EVERY ORDERING, NOT THE ONE THAT HAPPENED.**
+(M-37, 2027-01-01.) The quotation above is how round 11 recorded it and it is
+too weak. Asked again in round 12, the maintainer stated it in full:
+
+> *"the expected arrival count never goes negative under all possible orderings
+> of message arrivals (that aren't already implied by handle timestamps)"*
+
+The parenthesis is the operative part. A handle's timestamp is the ONLY thing
+that pins one message before another; every ordering it does not pin is an
+ordering the client must remain correct under. So a chain is legal when no
+admissible ordering drives the count non-positive - not merely when the
+ordering the client has in mind does not.
+
+**WHICH SETTLES WHETHER AN AGREED CANCELLATION MAY WITHDRAW THE ARRIVAL THAT
+RESERVES A RAISE: it may not.** (M-37.) `event.h` lets one process's decrement
+cancel an arrival another has agreed not to make. That is safe for an ORDINARY
+arrival and unsafe for the one holding an outstanding raise open, because that
+arrival IS the pin: cancel it and nothing orders the raise before the
+generation completes, so an admissible ordering exists in which the generation
+triggers at the old count and the raise then lands on a generation that has
+already gone. Round 12 demonstrated it rather than arguing it - with the raise
+0.2 s late the barrier **triggered early and then aborted**. No new rule is
+needed; this is the invariant above applied to the one arrival whose whole
+purpose is to constrain an ordering.
+
+**A7 DOES NOT NARROW A2's SPLIT.** (M-37.) A2 lets a chained raise's arrivals
+go on any handle along the chain, and A7's wording - "on the handle", which an
+earlier draft of this entry wrote as "on the LAST handle in the chain" - was
+not meant to take that freedom away after a cancellation. The maintainer's
+ruling: **any split is safe there too, and the documentation should say so.**
+What `max(k+1-j, 0)` fixes is HOW MANY arrivals are owed, not which handle in
+the chain carries them; each must still be the returned handle or one descended
+from it, which is what orders them after the alteration.
 
 A7's general arithmetic is exercised in tree by `a7chain` (`+3` then `-1`) and
 `a7chain -variant 1` (`+1` then `-3`, the over-cancelling case), with `netzero`
@@ -852,9 +904,13 @@ REDUCTION BARRIER EITHER.** (M-36, 2026-12-29.) Round 11 reported
 silently dropped. It is not: Z1 says a zero count does nothing and `realm_c.h`
 says in terms that it ignores `reduce_value`, and on a reduction barrier a count
 of zero satisfies no arrival, so there is no arrival for the value to belong to.
-Asked whether it should at least WARN for the reduction case, the maintainer was
-willing - *"If we want we can issue a warning about that case"* - and the answer
-is that it should not, because **M-17 already covers it**. A value supplied with
+Asked whether it should at least WARN for the reduction case, the maintainer
+offered one - *"If we want we can issue a warning about that case"* - and on
+being shown the argument below **ruled that it should not**: *"I agree with
+your logic. You can record it as a decision."* (The argument was recorded here
+before that confirmation, which made a recommendation look like a decision in a
+file that holds only decisions; round 12 caught it. The reasoning is unchanged,
+the status is not.) It should not warn because **M-17 already covers it**. A value supplied with
 a count of zero only loses information if the caller believed it was
 contributing while computing a share of zero, which is a MISCOMPUTED COUNT, and
 M-17 ruled that warning about a miscomputed zero count trains callers to silence

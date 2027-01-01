@@ -388,27 +388,35 @@ namespace Realm {
     /**
      * The highest generation a barrier handle can name.
      *
-     * COMPILE TIME, NOT A RUNTIME GLOBAL, and that is a fix rather than a
-     * tidy-up. This used to be a namespace-scope `const` with DYNAMIC
-     * initialization, defined in barrier_impl.cc as
-     * `(realm_event_gen_t(1) << REALM_EVENT_GENERATION_BITS) - 1`. Until that
-     * initializer runs the object is zero-initialized, and
-     * advance_barrier()'s only overflow test is `if(gen > MAX_PHASES) return
-     * NO_BARRIER;` - so with MAX_PHASES still 0, EVERY advance silently
-     * returns NO_BARRIER and the next one aborts with "called on a handle
-     * that is not a barrier: 0". The order of dynamic initialization across
-     * translation units is unspecified, so that was a latent
-     * static-initialization-order hazard on any configuration whose
-     * initializer order differs - and `advpast`, the probe for the overflow
-     * rule, PASSES with a zero MAX_PHASES because it only asserts that
-     * advancing the last phase yields NO_BARRIER, which a zero satisfies for
-     * entirely the wrong reason.
+     * Spelled with the same macro the C binding uses
+     * (REALM_BARRIER_MAX_PHASES) so the two cannot drift apart, and given its
+     * value HERE so it can be asserted about at compile time - see the
+     * static_asserts in barrier_impl.cc, which replace a DEBUG_REALM runtime
+     * assert on a path a probe had to reach first.
      *
-     * It is a pure compile-time expression with no reason to be initialized at
-     * runtime, and it is now spelled with the same macro the C binding uses
-     * (REALM_BARRIER_MAX_PHASES) so the two cannot drift apart.
+     * `static const` with an in-class initializer rather than `static
+     * constexpr`, deliberately. Both are usable in constant expressions, but
+     * only this one still REQUIRES the out-of-line definition in
+     * barrier_impl.cc - and that definition is what keeps MAX_PHASES an
+     * exported symbol. A `constexpr` member is implicitly inline, which took
+     * the symbol out of the library and broke linking for anything compiled
+     * against the old header; adding the definition back alongside it is
+     * deprecated in C++17 and warns. This spelling keeps the symbol, keeps the
+     * compile-time value, and warns about nothing.
+     *
+     * AN EARLIER VERSION OF THIS COMMENT CLAIMED A BUG THAT NEVER EXISTED, and
+     * the correction is worth keeping. It said the previous spelling - a
+     * namespace-scope `const` defined in barrier_impl.cc - was zero until a
+     * dynamic initializer ran, and so was a static-initialization-order hazard
+     * that could make every advance_barrier() return NO_BARRIER. That is
+     * wrong: the initializer was a constant expression and the object
+     * therefore had CONSTANT initialization, sitting in read-only data before
+     * any code ran. Round 12 checked the symbol in a build of the very commit
+     * that was being blamed. The change here is a tidy-up and an enabler for
+     * the assertions; it fixed nothing, and it did not explain the
+     * cross-compiled ppc64le test failure it was written in response to.
      */
-    static constexpr ::realm_event_gen_t MAX_PHASES = REALM_BARRIER_MAX_PHASES;
+    static const ::realm_event_gen_t MAX_PHASES = REALM_BARRIER_MAX_PHASES;
 
     /**
      * Advance a barrier to the next phase, returning a new barrier
@@ -676,19 +684,39 @@ namespace Realm {
      *
      * PARTIAL CANCELLATION COMPOSES AS THE ARITHMETIC SUGGESTS, and the full
      * cancellation above is one case of it rather than the rule: a chained
-     * `+k` followed by `-j` needs `max(k + 1 - j, 0)` arrivals on the handle.
-     * Withdraw three of five and four arrivals are still owed on it; withdraw
-     * all five and the alterer's own reserved arrival with them, as above, and
-     * none are.
+     * `+k` followed by `-j` needs `max(k + 1 - j, 0)` arrivals. Withdraw three
+     * of five and three are still owed; withdraw all five and the alterer's
+     * own reserved arrival with them, as above, and none are.
+     *
+     * AND THEY MAY BE SPLIT ALONG THE CHAIN, exactly as for a chain of raises.
+     * A cancellation changes HOW MANY arrivals are owed and not which handle
+     * carries them: each must be the handle an alteration returned or one
+     * descended from it, which is what orders it after that alteration, and
+     * any split across those handles is legal.
      *
      * YOU MAY CANCEL MORE THAN YOU RAISED. `h = b.alter(+1); h.alter(-3);` is
      * legal, and the arrival obligation floors at zero rather than going
-     * negative - such a chain owes no arrival on the handle. What bounds it is
-     * not this rule but the COUNT: the total expected arrival count of a
-     * generation may never go to zero or below. Those are independent. The
-     * chain above on a barrier expecting 8 leaves 6 and is fine; the same
-     * chain on a barrier expecting 2 is illegal, and Realm aborts when it sees
-     * the count of the next generation to trigger go non-positive.
+     * negative - such a chain owes no arrival. What bounds it is not this rule
+     * but the COUNT: the total expected arrival count of a generation may
+     * never go to zero or below, UNDER EVERY ORDERING OF THE MESSAGES THAT THE
+     * HANDLE TIMESTAMPS DO NOT ALREADY PIN. That last clause is the whole of
+     * it - a handle's timestamp is the only thing that orders one alteration
+     * or arrival before another, so every ordering it does not fix is one your
+     * program has to survive. It is not enough that the ordering you have in
+     * mind keeps the count positive. The chain above on a barrier expecting 8
+     * leaves 6 and is fine; the same chain on a barrier expecting 2 is
+     * illegal, and Realm aborts when it sees the count of the next generation
+     * to trigger go non-positive.
+     *
+     * SO AN AGREED CANCELLATION MAY NOT WITHDRAW THE ARRIVAL THAT IS HOLDING A
+     * RAISE OPEN. Cancelling an arrival another process has agreed not to make
+     * is fine for an ORDINARY arrival. It is not fine for the one reserved by
+     * an outstanding raise, because that arrival IS the pin: take it away and
+     * nothing orders the raise before the generation completes, so an ordering
+     * exists in which the generation triggers at the old count and the raise
+     * then lands on a generation that has already gone. Measured, not argued -
+     * with the raise 0.2 s late the barrier triggers early and then aborts.
+     * Let the reserving arrival be made, or cancel the raise itself.
      *
      * THE RULE APPLIES TO YOU TOO WHEN YOU KEEP THE HANDLE. If you raise and
      * then make the added arrivals yourself, make them on the handle you got
@@ -936,16 +964,30 @@ namespace Realm {
      * learned of the generation it will keep returning false. Wait on the
      * barrier, or subscribe, before relying on it.
      *
-     * ONE SUBSCRIPTION IS ENOUGH, AND IT IS ENOUGH FOR LATER GENERATIONS TOO.
-     * A process that has subscribed to any generation may poll this - or
-     * has_triggered() - for that generation and for every one after it,
-     * without subscribing again. The runtime may drop a process that has gone
-     * quiet from its notification set and re-add it when it next asks for
-     * something, and that is invisible to you: it is not a reason for the
-     * polling loop to re-subscribe, and a loop that works must not stop
-     * working because the runtime has reorganised itself underneath it. What
-     * you may NOT do is poll a generation BELOW the one you subscribed to on a
-     * node that never learned about it - that generation's record may be gone.
+     * ONE SUBSCRIPTION COVERS THAT GENERATION AND EVERY EARLIER ONE - NOT
+     * LATER ONES. A process that has subscribed to a generation may poll this
+     * - or has_triggered() - for that generation and for any below it, without
+     * subscribing again.
+     *
+     * POLLING A LATER GENERATION DOES NOT WORK AND WILL HANG. Nothing
+     * undertakes to tell you about a generation you never asked for: subscribe
+     * at generation 1, poll upward, and the runtime may drop you from its
+     * notification set while you wait for a generation you never subscribed
+     * to. Subscribe again - wait on the later generation, or query it - for
+     * each generation you intend to poll.
+     *
+     * (An earlier version of this paragraph said the opposite in both
+     * directions: that one subscription covered every LATER generation and
+     * that polling an EARLIER one was what you may not do. It was wrong on
+     * both counts. The runtime has always behaved as described above, so a
+     * client written against the old text hangs - reported twice before this
+     * correction landed.)
+     *
+     * The runtime may drop a process that has gone quiet from its notification
+     * set and re-add it when it next asks for something, and that is invisible
+     * to you: it is not a reason for a polling loop to re-subscribe for a
+     * generation it already holds a subscription for, and such a loop must not
+     * stop working because the runtime has reorganised itself underneath it.
      */
     bool get_result(void *value, size_t value_size) const;
   };

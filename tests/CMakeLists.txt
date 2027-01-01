@@ -470,7 +470,7 @@ set(BARRIER_MULTIRANK_RANKS
 )
 set(_barrier_regression_multirank
     pwait arronly allalter farfut recovery relocall planreturn pullstag cycleN
-    relocswitch stepreact a7chain arrdepart netzero
+    relocswitch stepreact a7chain arrdepart netzero installslack
 )
 # ... AND THE VARIANTS, which are separate PROBES and not separate settings of
 #  one.  'farfut -variant 1' and 'stepreact -variant 1' build a COALESCING
@@ -878,7 +878,7 @@ endforeach()
 #  has a launcher, in 0.02s - the launcher refused to start them".  That 0.02s
 #  refusal was 'prte-rmaps-base:alloc-error', an OVERSUBSCRIPTION refusal with a
 #  portable fix (the MCA variables in _barrier_mr_env above), not a limit of the
-#  runners.  The seventeen barrier_regression_mr_* probes registered above run at
+#  runners.  The eighteen barrier_regression_mr_* probes registered above run at
 #  BARRIER_MULTIRANK_RANKS = 4 on every CI config that has both a launcher and a
 #  network module, and were measured at 4, 6 and 8 before being registered.
 
