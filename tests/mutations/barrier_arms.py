@@ -231,7 +231,7 @@ ARMS = {
       counters.stale_evidence_discarded++;""",
             """      counters.stale_evidence_discarded++;""",
         )],
-        "probe": "stepreact (and 'stepreact -variant 1')",
+        "probe": "stepreact, and stepreact -variant 1",
         "expect": "FAIL (plan_reactivations rises inside the trigger that"
                   " retired the plan, and the reinstated plan under-predicts)",
         "why": "G11-01.  The retirement M-30 performs on the trigger path is"
@@ -247,9 +247,10 @@ ARMS = {
     "noarrivereturn": {
         "file": BARRIER_CC,
         "edits": [(
-            """        if(last_depart_wm != 0) {
-          note_rejoin_locked();
-        }""",
+            """    if(last_depart_wm != 0) {
+      depart_was_bookkeeping = false; // taking part counts either way
+      note_rejoin_locked();
+    }""",
             """        (void)0;""",
         )],
         "probe": "arrdepart",
@@ -266,6 +267,52 @@ ARMS = {
                " the barrier.  Same circular shape as the churn window: the"
                " backoff could only grow if the detector fired, and the detector"
                " could only fire if the node came back.",
+    },
+    "turnsfree": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """      depart_was_bookkeeping = false; // taking part counts either way
+""",
+            "",
+        )],
+        "probe": "taketurns",
+        "expect": "FAIL (the same number of departures at every turn, for ever)",
+        "why": "RULINGS.md M-27/M-32, round 12.  A rank that has never waited in its"
+               " current membership left it for bookkeeping, so its next WAIT is not"
+               " a return.  Its next ARRIVAL is.  Exempting both let producers that"
+               " take turns leave and rejoin for the life of the barrier, and"
+               " 'arrdepart' cannot see it because its rank waits once.",
+    },
+    "altreturn": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """      //  generation, which no longer looks new.
+      note_participation_locked(barrier_gen);""",
+            """      //  generation, which no longer looks new.
+      if(barrier_gen > last_arrive_gen) {
+        last_arrive_gen = barrier_gen;
+      }""",
+        )],
+        "probe": "taketurns -variant 1",
+        "expect": "FAIL (it leaves at every other round, for ever)",
+        "why": "RULINGS.md M-32, round 12.  An alteration is participation, so it moves"
+               " 'last_arrive_gen'.  Doing that without asking whether the node had left"
+               " hides the return, and the arrival that follows at the same generation"
+               " is not judged either.",
+    },
+    "nostrandpull": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """        //  minted, and a node that has gone quiet mints none.
+        maybe_reclaim_pull_locked(sends);""",
+            """        //  minted, and a node that has gone quiet mints none.""",
+        )],
+        "probe": "stranded",
+        "expect": "FAIL (300 records are left)",
+        "why": "R11-11.  A node removed while it holds a backlog has nothing left that"
+               " would make it ask for the watermark.  The same test in the reply handler"
+               " covers a removal that overtakes the reply; no in-tree probe reaches"
+               " that one, because it needs two messages to change places.",
     },
     "eagerbypass": {
         "file": BARRIER_CC,
@@ -309,7 +356,8 @@ ARMS = {
       repeat_plan_hash = 0;
       counters.over_predict_declines++;"""),
         ],
-        "probe": "netzero (registered as barrier_regression_mr_netzero)",
+        "probe": "planreturn -variant 2 (netzero no longer reaches the"
+                  " confirmation once the plan-history change lands)",
         "expect": "FAIL (the owner flushes every generation for the rest of the"
                   " run after one alteration that changed nothing)",
         "why": "R11-02.  This restores what round 10 did: clearing the repeat"
@@ -331,7 +379,7 @@ ARMS = {
           repeat_plan_hash = 0;
         }""",
         )],
-        "probe": "netzero, and cycleN at 4 ranks",
+        "probe": "planreturn -variant 2, and cycleN at 4 ranks",
         "expect": "FAIL (the owner thrashes between two plans; cycleN exceeds"
                   " its guard on roughly half of all runs)",
         "why": "R11-02 / G11-02c.  'repeat_plan_hash' says the gathering before"
@@ -383,6 +431,48 @@ ARMS = {
                " arrival bypasses the tree for good.  The probe runs FEWER"
                " generations than the record-count threshold on purpose, so"
                " that path cannot rescue it and the arms cannot agree.",
+    },
+    "novalve_receipt": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """    if((g.ts_acc + static_cast<int64_t>(cur_plan.subtree_quota)) > expected_locked(gen)) {""",
+            """    if(false && ((g.ts_acc + static_cast<int64_t>(cur_plan.subtree_quota)) >
+                 expected_locked(gen))) {""",
+        )],
+        "probe": "valveleaf -variant 1 (8 ranks)",
+        "expect": "HANG at the generation the net-zero step names",
+        "why": "R3-07, the half that weighs a bypassed arrival when it is counted."
+               "  'novalve' removes both halves and so cannot say which one a"
+               " probe needs; the install half cannot help here, because the plan"
+               " was installed before the arrivals came.",
+    },
+    "novalve_install": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """        const bool over_slack =
+            (it->second->ts_acc + static_cast<int64_t>(cur_plan.subtree_quota)) >
+            expected_locked(it->first);""",
+            """        const bool over_slack = false;""",
+        )],
+        "probe": "installslack",
+        "expect": "HANG at generation 20",
+        "why": "R3-07, the half that weighs a NEW plan against bypassed arrivals"
+               " that were counted while there was no live plan.  M-30 and R11-05"
+               " moved the retirements this probe used to rely on, and for one"
+               " round nothing in the tree failed without this check (round 12).",
+    },
+    "prevbypass": {
+        "file": BARRIER_CC,
+        "edits": [(
+            """        prev_plan_hash = evidence_bypassed ? 0 : last_plan_hash;""",
+            """        prev_plan_hash = last_plan_hash;""",
+        )],
+        "probe": "netzero -variant 1",
+        "expect": "FAIL (the owner flushes every generation)",
+        "why": "Round 12.  A plan learned from a generation with bypassed arrivals"
+               " is about to be replaced by the one before it.  Remembering that"
+               " one as 'prev' charges every alteration the two gatherings and"
+               " the backoff that are meant for an oscillation.",
     },
     "novalve_receipt": {
         "file": BARRIER_CC,

@@ -120,6 +120,7 @@ enum
   PC_LATE,
   SC_ISSUE,
   GC_WAITARR,
+  PR_LOOP,
   RL_ARR,
   RL_COUNTERS,
   ARR_JUDGE,
@@ -149,6 +150,9 @@ enum
   AD_ARRIVE,
   AD_WAITARR,
   AD_JUDGE,
+  STR_SET,
+  STR_DO,
+  PR_LOOP,
 };
 
 enum
@@ -2605,9 +2609,25 @@ static void run_shrinklatch(void)
          " leaving sub_set=%zu\n",
          gens_run - stop_wait, G - stop_wait, quiet_wm);
   fflush(stdout);
-  // one quiescence wait, for the last reply still in flight.  It is not what
-  //  makes the departures happen - the loop above already observed them.
-  usleep(300000);
+  // THE REQUESTS CAN OUTLIVE THE BUDGET.  The owner needs nobody else to finish
+  //  a quiet generation, so it can run all of them before the first request
+  //  arrives - and it applies a request only when a generation TRIGGERS.  So let
+  //  the network catch up and run a few more, until one has been applied.
+  for(int i = 0; i < 100; i++) {
+    usleep(10000);
+    {
+      AutoLock<> lock(impl->mutex);
+      if((impl->counters.departs_received >= static_cast<uint64_t>(N - 1)) &&
+         (impl->counters.shrinks_applied > 0)) {
+        break;
+      }
+    }
+    gens_run++;
+    at_gen(b, gens_run).arrive(N);
+    if(!watch(at_gen(b, gens_run), "shrinklatch", 30)) {
+      exit(3);
+    }
+  }
 
   size_t set_sz = 0;
   uint64_t applied = 0, declined = 0;
@@ -4982,10 +5002,35 @@ static void run_stepreact(void)
     //  watermark past the step, the prune folds the entry out of 'alter_steps',
     //  and the look-ahead test above finds nothing.  The evidence still comes
     //  from G_alt - 1, the generation the owner is flushing.
-    arrive_on(0, at_gen(b, G_alt), 2, /*use_ts=*/1, /*alter=*/0);
+    //
+    //  THE OWNER'S TWO ARRIVALS AT G_alt GO LAST.  They bypass the tree, so they
+    //  take that generation over the plan's slack and flush it.  Arriving first,
+    //  they made every other rank report WITH a map, the drain had complete
+    //  evidence from G_alt itself - from after the step - and nothing was stale.
+    //  Arriving last, they find the others' bare counts already in.
     for(int r = 1; r < N; r++) {
       arrive_on(r, at_gen(b, G_alt), 1);
     }
+    // ... which means waiting until the owner HAS them, and not for a while
+    {
+      BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+      long long have = 0;
+      for(int i = 0; (i < 10000) && (have < N - 1); i++) {
+        usleep(1000);
+        AutoLock<> lock(impl->mutex);
+        auto it = impl->generations.find(G_alt);
+        have = (it != impl->generations.end()) ? (long long)it->second->child_sum : 0;
+      }
+      if(have < N - 1) {
+        printf(
+            "stepreact: INCOMPLETE - the owner has %lld of the other ranks' %d arrivals"
+            " at generation %d\n",
+            have, N - 1, G_alt);
+        fflush(stdout);
+        exit(7);
+      }
+    }
+    arrive_on(0, at_gen(b, G_alt), 2, /*use_ts=*/1, /*alter=*/0);
     for(int r = 0; r < N; r++) {
       arrive_on(r, at_gen(b, G_alt - 1), 1);
     }
@@ -5243,12 +5288,21 @@ static void run_arronly(void)
 // THE ORACLE IS A LATE WINDOW, and a vacuity check on an early one.  A late
 // window alone would pass on a build that never deviated at all - so the
 // alteration must be SEEN (the flush around it) and then forgotten.
+//
+// VARIANT 1 REPEATS THE ALTERATION EVERY 20 GENERATIONS, for as long as the
+// barrier runs.  The generation it names owes nobody the fast path (M-02), but
+// the ones in between are identical and do (P5).  Each alteration used to teach
+// the owner a plan without the altering rank, and going back to the real one
+// then counted as the return leg of an oscillation: two gatherings, and a
+// backoff that doubled every time.  Within a few rounds the owner was flushing
+// EVERY generation.  It takes about 0.15 flushes per generation now.
 static void run_netzero(void)
 {
   const int N = num_ranks();
   const int W = 20;                              // settle a plan first
   const int G = (opt_gens > 0) ? opt_gens : 200; // long enough to be sure
   const int S = W + ((G - W) / 2);               // the late window starts here
+  const int every = (variant == 1) ? 20 : 0;     // 0: only once
   require_radix(2, "netzero");
   Barrier b = Barrier::create_barrier(N);
   const int A = N - 1;
@@ -5256,15 +5310,18 @@ static void run_netzero(void)
   CounterSnap at_alter{};
   CounterSnap at_late{};
   for(int g = 1; g <= G; g++) {
+    const bool altered = (g == W) || ((every > 0) && (g > W) && (((g - W) % every) == 0));
     if(g == W) {
       at_alter = snap(b);
+    }
+    if(altered) {
       // the raise and its chained cancellation, then the ONE arrival the
       //  arithmetic leaves owed, on the handle the chain returned
       arrive_on(A, at_gen(b, g), 1, /*use_ts=*/1, /*alter=*/1, -1, Event::NO_EVENT,
                 /*alter2=*/-1);
     }
     for(int r = 0; r < N; r++) {
-      if((g == W) && (r == A)) {
+      if(altered && (r == A)) {
         continue; // already arrived, on the handle
       }
       arrive_on(r, at_gen(b, g), 1);
@@ -5294,7 +5351,16 @@ static void run_netzero(void)
     fflush(stdout);
     exit(7);
   }
-  if(late > 0.02) {
+  if((variant == 1) && (late > 0.40)) {
+    printf("netzero: FAIL - with one net-zero alteration every %d generations the"
+           " owner flushes %.3f times per generation.  The generations in between"
+           " are identical, and an alteration in the past may not cost them the"
+           " fast path (RULINGS.md P5)\n",
+           every, late);
+    fflush(stdout);
+    exit(5);
+  }
+  if((variant != 1) && (late > 0.02)) {
     printf("netzero: FAIL - the owner is still flushing %.3f times per generation"
            " %d generations after a single alteration that changed NOTHING - not"
            " the count, not any rank's share.  RULINGS.md P5: an alteration in"
@@ -5532,6 +5598,223 @@ static void run_arrdepart(void)
   fflush(stdout);
   RlArgs ja{b, gap, G};
   cpu(1).spawn(AD_JUDGE, &ja, sizeof(ja)).wait();
+}
+
+////////////////////////////////////////////////////////////////////////
+// taketurns (round 12, M-27 / M-32) - 'arrdepart' FOR RANKS THAT NEVER WAIT.
+//
+// Two groups of ranks take turns, 160 generations each, and only ever arrive.
+// 'arrdepart' has its rank wait once at the start, because only a rank that had
+// waited was judged when it came back - so it cannot see that this shape, the one it
+// is named for, was never judged at all.  A rank that has gone quiet pulls a
+// watermark for its bookkeeping, joins the set by doing so, leaves it again, and is
+// back at the next turn.
+//
+// THE ORACLE is that the owner stops being asked: depart_K doubles with each return,
+// passes the length of a turn after about ten of them, and nobody leaves any more.
+//
+// VARIANT 1: ONE RANK COMES BACK BY ALTERING.  Every 64 generations it raises the count
+// by one and makes both arrivals itself; the owner lowers it again at the next
+// generation.  Altering counts as taking part, so it has to count as coming back too:
+// the arrival that follows names the same generation and no longer looks new.
+static void run_taketurns_alter(void)
+{
+  const int X = num_ranks() - 1, GAP = 64, ROUNDS = 40;
+  Barrier b = Barrier::create_barrier(3);
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+  unsigned long long first = 0, last = 0, before = 0;
+  Barrier h = b;
+  bool undo = false;
+  for(int g = 1; g <= GAP * ROUNDS; g++) {
+    const bool back = ((g % GAP) == 0);
+    Barrier mine = undo ? h.alter_arrival_count(-1) : h;
+    undo = back;
+    if(back) {
+      arrive_on(X, h, 2, /*use_ts=*/1, /*alter=*/1);
+    }
+    mine.arrive(back ? 2 : 3);
+    if(!watch(h, "taketurns", 30)) {
+      exit(3);
+    }
+    h = h.advance_barrier();
+    if((g % (GAP * ROUNDS / 2)) == 0) {
+      AutoLock<> lock(impl->mutex);
+      const unsigned long long now = impl->counters.departs_received;
+      first = (g == (GAP * ROUNDS / 2)) ? now : first;
+      last = now - before;
+      before = now;
+    }
+  }
+  printf("taketurns: variant 1, %d rounds of %d generations: %llu departures in the first"
+         " half, %llu in the second\n",
+         ROUNDS, GAP, first, last);
+  if(first == 0) {
+    printf("taketurns: INCOMPLETE - rank %d never asked to leave\n", X);
+    fflush(stdout);
+    exit(7);
+  }
+  if(last > 1) {
+    printf("taketurns: FAIL - a rank that comes back by altering still leaves again and"
+           " again (RULINGS.md M-32)\n");
+    fflush(stdout);
+    exit(5);
+  }
+  printf("taketurns: PASS - the rank stopped asking to leave\n");
+  fflush(stdout);
+}
+
+static void run_taketurns(void)
+{
+  if(variant == 1) {
+    run_taketurns_alter();
+    return;
+  }
+  const int N = num_ranks();
+  const int H = 160, TURNS = 20;
+  const int K = (N - 1) / 2; // ranks 1..K, then K+1..2K
+  Barrier b = Barrier::create_barrier(1 + K);
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+  unsigned long long early = 0, late = 0, before = 0;
+  Barrier h = b;
+  for(int g = 1; g <= H * TURNS; g++) {
+    const int group = ((g - 1) / H) % 2;
+    h.arrive(1);
+    for(int r = 1; r <= K; r++) {
+      arrive_on(r + (group * K), h, 1);
+    }
+    if(!watch(h, "taketurns", 30)) {
+      exit(3);
+    }
+    h = h.advance_barrier();
+    if((g == (H * TURNS / 4)) || (g == (H * TURNS * 3 / 4)) || (g == (H * TURNS))) {
+      AutoLock<> lock(impl->mutex);
+      const unsigned long long now = impl->counters.departs_received;
+      early = (g == (H * TURNS / 4)) ? now : early;
+      late = now - before;
+      before = now;
+    }
+  }
+  printf("taketurns: N=%d, %d turns of %d generations: %llu departures in the first"
+         " quarter, %llu in the last\n",
+         N, TURNS, H, early, late);
+  if(early == 0) {
+    printf("taketurns: INCOMPLETE - nobody ever asked to leave, so there was nothing"
+           " to stop\n");
+    fflush(stdout);
+    exit(7);
+  }
+  if(late > 0) {
+    printf("taketurns: FAIL - ranks that take turns arriving still leave and rejoin at"
+           " every turn (RULINGS.md M-32)\n");
+    fflush(stdout);
+    exit(5);
+  }
+  printf("taketurns: PASS - the ranks stopped asking to leave\n");
+  fflush(stdout);
+}
+
+////////////////////////////////////////////////////////////////////////
+// stranded (rounds 11 and 12, R11-11) - RECORDS THAT NOTHING WOULD EVER FREE.
+//
+// The last rank waits a few times, goes quiet, and asks to leave.  Before the owner has
+// answered, it arrives far ahead at 300 generations, and then it is silent for good.  Its
+// records can only be freed when it hears that those generations triggered - and it has
+// just been taken off the list of ranks that hear.  A new record would make it ask, but
+// it makes none.  So the notice that removes it has to make it ask.
+struct StrArgs {
+  Barrier b;
+  int op, first, n;
+};
+struct StrState {
+  int member, asked;
+  unsigned long long records;
+};
+static StrState str_state;
+
+static void str_set(const void *data, size_t, const void *, size_t, Processor)
+{
+  str_state = *static_cast<const StrState *>(data);
+}
+
+static void str_do(const void *data, size_t, const void *, size_t, Processor)
+{
+  const StrArgs &a = *static_cast<const StrArgs *>(data);
+  if(a.op == 1) {
+    Barrier h = at_gen(a.b, a.first);
+    for(int i = 0; i < a.n; i++) {
+      h.arrive(1);
+      h = h.advance_barrier();
+    }
+  } else if(a.op == 2) {
+    at_gen(a.b, a.first).arrive(1);
+    at_gen(a.b, a.first).wait();
+  }
+  BarrierImpl *impl = get_runtime()->get_barrier_impl(a.b);
+  StrState s;
+  {
+    AutoLock<> lock(impl->mutex);
+    s = StrState{int(impl->member), int(impl->depart_outstanding),
+                 impl->generations.size()};
+  }
+  cpu(0).spawn(STR_SET, &s, sizeof(s)).wait();
+}
+
+static void run_stranded(void)
+{
+  const int N = num_ranks(), Q = N - 1, n = 300;
+  Barrier b = Barrier::create_barrier(N);
+  auto on_q = [&](int op, int first, int count) {
+    StrArgs a{b, op, first, count};
+    Event e = cpu(Q).spawn(STR_DO, &a, sizeof(a));
+    if(op != 2) {
+      e.wait();
+    }
+    return e;
+  };
+  int first = 0, last = 0;
+  for(int g = 1; (first == 0) || (g <= last + 100); g++) {
+    const bool waits = (g <= 5), burst = (first > 0) && (g >= first) && (g <= last);
+    Event w = waits ? on_q(2, g, 0) : Event::NO_EVENT;
+    for(int r = 0; r < Q; r++) {
+      arrive_on(r, at_gen(b, g), ((r == 1) && !waits && !burst) ? 2 : 1);
+    }
+    if(!watch(at_gen(b, g), "stranded", 30)) {
+      exit(3);
+    }
+    w.wait();
+    if((first == 0) && !waits) {
+      usleep(1000); // let the notification reach it
+      on_q(0, 0, 0);
+      if(str_state.asked && (str_state.member == int(BarrierImpl::MEMBER_YES))) {
+        first = g + 3;
+        last = first + n - 1;
+        on_q(1, first, n);
+      } else if(g > 300) {
+        printf("stranded: INCOMPLETE - rank %d never asked to leave\n", Q);
+        fflush(stdout);
+        exit(7);
+      }
+    }
+  }
+  // its answer may still be on the way
+  for(int i = 0; i < 200; i++) {
+    on_q(0, 0, 0);
+    if(str_state.records < BarrierImpl::RECLAIM_PULL_THRESHOLD) {
+      break;
+    }
+    usleep(10000);
+  }
+  printf(
+      "stranded: rank %d made %d arrivals from generation %d after asking to leave, and"
+      " holds %llu records of generations that triggered long ago\n",
+      Q, n, first, str_state.records);
+  if(str_state.records >= BarrierImpl::RECLAIM_PULL_THRESHOLD) {
+    printf("stranded: FAIL - nothing is on its way to free them (R11-11)\n");
+    fflush(stdout);
+    exit(5);
+  }
+  printf("stranded: PASS\n");
+  fflush(stdout);
 }
 
 static void run_pwait(void)
@@ -6245,6 +6528,35 @@ static void run_gen0result(void)
   exit(5);
 }
 
+// ... and the two C++ calls that never look the barrier up, so nothing refused a
+//  generation-0 handle for them: advancing one returned generation 1, and
+//  destroying one was accepted.  The C binding refuses both (round 12).
+static void run_gen0advance(void)
+{
+  ID at0(Barrier::create_barrier(num_ranks()));
+  at0.barrier_generation() = 0;
+  Barrier b0 = at0.convert<Barrier>();
+  printf("gen0advance: advancing a handle that names no phase\n");
+  fflush(stdout);
+  (void)b0.advance_barrier();
+  printf("gen0advance: FAIL - the call returned instead of aborting\n");
+  fflush(stdout);
+  exit(5);
+}
+
+static void run_gen0destroy(void)
+{
+  ID at0(Barrier::create_barrier(num_ranks()));
+  at0.barrier_generation() = 0;
+  Barrier b0 = at0.convert<Barrier>();
+  printf("gen0destroy: destroying on a handle that names no phase\n");
+  fflush(stdout);
+  (void)b0.destroy_barrier();
+  printf("gen0destroy: FAIL - the call returned instead of aborting\n");
+  fflush(stdout);
+  exit(5);
+}
+
 // A USER EVENT IS NOT A BARRIER.  get_previous_phase() used to decrement the
 //  'barrier_generation()' BIT FIELD of whatever id it was handed and return the
 //  result, so a UserEvent came back as the same event with its low bits changed
@@ -6826,10 +7138,91 @@ static void run_planreturn_compare(void)
   fflush(stdout);
 }
 
+// VARIANT 2 - A SHORT EXCURSION, WITH THE RANKS IN PARALLEL.
+//
+// The other two stay on B for longer than GATHER_BACKOFF_FORGET, so the owner has
+// forgotten the older plan when the pattern returns and the two-gathering
+// confirmation of R6-01 never runs.  And their driver arrives rank by rank, so the
+// owner learns of the deviation before anybody else reports and even a generation
+// nobody declared yields complete evidence.  Here every rank arrives by itself, the
+// two ranks whose counts change arrive last, and B lasts ten generations: the
+// evidence between two gatherings is partial, as it is in a real program, and the
+// confirmation has to survive that.
+//
+// FIVE EXCURSIONS, because losing the confirmation is a race: with R11-02 put back, one
+// excursion fails to settle only about half the time at 4 ranks.
+struct PrArgs {
+  Barrier b;
+  int from, to, first, len, period, count, late;
+};
+
+static void pr_loop(const void *data, size_t, const void *, size_t, Processor)
+{
+  const PrArgs &a = *static_cast<const PrArgs *>(data);
+  const int me = Network::my_node_id;
+  Barrier h = a.b;
+  int worst = 0;
+  unsigned long long seen = 0;
+  for(int g = 1; g <= a.first + (a.count * a.period); g++) {
+    const int k = (g > a.first) ? ((g - a.first - 1) % a.period) : a.period;
+    const bool away = (k < a.len);
+    if((me == a.from) || (me == a.to)) {
+      usleep(a.late);
+    }
+    const int c = !away ? 1 : ((me == a.from) ? 0 : ((me == a.to) ? 2 : 1));
+    if(c > 0) {
+      h.arrive(c);
+    }
+    h.wait();
+    if(me == 0) {
+      const unsigned long long f = snap(a.b).flush;
+      // not the last one before the next excursion: a rank that has already moved on
+      //  to it may have made the owner flush that generation by now
+      if((g > a.first) && !away && (k < (a.period - 1)) && (f > seen)) {
+        worst = std::max(worst, k - a.len + 1); // generations since the return
+      }
+      seen = f;
+    }
+    h = h.advance_barrier();
+  }
+  if(me != 0) {
+    return;
+  }
+  printf("planreturn: %d excursions of %d generations: the slowest return settled after"
+         " %d of %d generations\n",
+         a.count, a.len, worst, a.period - a.len);
+  if(worst > 16) {
+    printf("planreturn: FAIL - the owner was still flushing %d generations after the"
+           " pattern returned.  The confirmation a return needs was lost between two"
+           " gatherings (R6-01, R11-02)\n",
+           worst);
+    fflush(stdout);
+    exit(5);
+  }
+  printf("planreturn: PASS - a short excursion does not cost the tree\n");
+  fflush(stdout);
+}
+
+static void run_planreturn_short(void)
+{
+  const int N = num_ranks();
+  // 60 generations between excursions: long enough to forget the backoff
+  PrArgs a{Barrier::create_barrier(N), 2, 1, 60, 10, 70, 5, 500};
+  std::vector<Event> done;
+  for(int r = 0; r < N; r++) {
+    done.push_back(cpu(r).spawn(PR_LOOP, &a, sizeof(a)));
+  }
+  Event::merge_events(done).wait();
+}
+
 static void run_planreturn(void)
 {
   if(variant == 1) {
     run_planreturn_compare();
+    return;
+  }
+  if(variant == 2) {
+    run_planreturn_short();
     return;
   }
   const int N = num_ranks();
@@ -7275,7 +7668,7 @@ static const ModeInfo MODES[] = {
     // giver/taker are taken mod (N-1), so they collapse onto one rank at N=2
     {"poisonchurn", 3, false, "poisoned preconditions while arrivals move between ranks"},
     {"shutdown", 2, false, "alteration and run-ahead racing runtime shutdown"},
-    {"installslack", 3, false, "R3-07 install-time half of the bypass slack valve"},
+    {"installslack", 4, false, "R3-07 install-time half of the bypass slack valve"},
     {"latedec", 3, false, "late detection of an over-decrementing client"},
     {"deferalter", 2, false, "deferred alterations released out of order"},
     {"shrinklatch", 8, false,
@@ -7324,6 +7717,11 @@ static const ModeInfo MODES[] = {
     {"arrdepart", 2, false,
      "M-32/G11-08 a rank that departs and goes on ARRIVING has returned, and"
      " pays for it ('-variant G' sets the gap between bursts)"},
+    {"taketurns", 4, false,
+     "M-27/M-32 ranks that take turns arriving, and never wait, stop leaving"
+     " ('-variant 1': one that comes back by altering)"},
+    {"stranded", 4, false,
+     "R11-11 a rank removed while it holds a backlog asks for the watermark"},
     {"relocswitch", 4, false,
      "R7-03b relocation that STARTS mid-run must not strand the mover's parent"},
     // both are pure local contract checks: no traffic, no second rank
@@ -7336,6 +7734,8 @@ static const ModeInfo MODES[] = {
     {"gen0alter", 1, true, "C3/M-31 altering a handle naming generation 0 aborts"},
     {"gen0arrive", 1, true, "C3/M-31 arriving on a handle naming generation 0 aborts"},
     {"gen0result", 1, true, "C3/M-31 get_result on a generation-0 handle aborts"},
+    {"gen0advance", 1, true, "C3 advance_barrier on a generation-0 handle aborts"},
+    {"gen0destroy", 1, true, "L1/C3 destroy_barrier on a generation-0 handle aborts"},
     {"evprev", 1, true, "M-31 get_previous_phase on a user event aborts"},
     {"evarrive", 1, true, "M-31 arriving on a user event aborts"},
     {"zeroval", 1, false,
@@ -7347,7 +7747,8 @@ static const ModeInfo MODES[] = {
     // the moved arrival needs a neighbour that is not the owner: N >= 4
     {"planreturn", 4, false,
      "R6-01 a pattern returning to an earlier plan reconverges ('-variant 1':"
-     " P5, a return must not cost more than a move somewhere new)"},
+     " P5, a return must not cost more than a move somewhere new; '-variant 2': after"
+     " a short excursion, with the ranks in parallel)"},
     {"crossgen", 1, false,
      "rule 9 a cross-generation decrement may land before its raise"},
     {"nullval", 1, true, "a reduction size with a null value is refused, not a SIGSEGV"},
@@ -7435,6 +7836,10 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_overpred();
   } else if(mode == "pwait") {
     run_pwait();
+  } else if(mode == "stranded") {
+    run_stranded();
+  } else if(mode == "taketurns") {
+    run_taketurns();
   } else if(mode == "arrdepart") {
     run_arrdepart();
   } else if(mode == "netzero") {
@@ -7453,6 +7858,10 @@ static void top(const void *, size_t, const void *, size_t, Processor)
     run_gen0arrive();
   } else if(mode == "gen0result") {
     run_gen0result();
+  } else if(mode == "gen0advance") {
+    run_gen0advance();
+  } else if(mode == "gen0destroy") {
+    run_gen0destroy();
   } else if(mode == "evprev") {
     run_evprev();
   } else if(mode == "evarrive") {
@@ -7541,6 +7950,7 @@ int main(int argc, char **argv)
                {PC_LATE, pc_late},
                {SC_ISSUE, sc_issue},
                {GC_WAITARR, gc_waitarr},
+               {PR_LOOP, pr_loop},
                {RL_ARR, rl_arr},
                {RL_COUNTERS, rl_counters},
                {ARR_JUDGE, arr_judge},
@@ -7550,6 +7960,9 @@ int main(int argc, char **argv)
                {AD_ARRIVE, ad_arrive},
                {AD_WAITARR, ad_waitarr},
                {AD_JUDGE, ad_judge},
+               {STR_SET, str_set},
+               {STR_DO, str_do},
+               {PR_LOOP, pr_loop},
                {AM_LOOP, am_loop},
                {AM_LEAD, am_lead},
                {HY_ARRIVE, hy_arrive},

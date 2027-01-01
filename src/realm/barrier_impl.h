@@ -914,14 +914,19 @@ namespace Realm {
     //
     //  KIND: per-lifetime (cleared with the rest of the hysteresis state on
     //  free), monotone non-decreasing within a lifetime, written ONLY in
-    //  adjust_arrival for an arrival this node ISSUED (not one it forwarded on
-    //  another node's behalf - that says nothing about this node), read only by
-    //  consider_departure_locked.  0 means "this node has never arrived".
+    //  note_participation_locked, for an arrival this node ISSUED (not one it
+    //  forwarded on another node's behalf - that says nothing about this node) or an
+    //  alteration it made, read only there and by consider_departure_locked.  0 means
+    //  "this node has never arrived".
     gen_t last_arrive_gen = 0;
     // the watermark at which this node last ASKED to leave (0 = never).  It is
     //  the churn window's origin, and it is not evidence the node actually left
     //  - the owner may have declined.
     gen_t last_depart_wm = 0;
+    // was that request made by a node that had not WAITED in this membership?
+    //  Then only an ARRIVAL can show that leaving was premature.  Its next wait is
+    //  a first consultation and not a return (R5-08, R6-03).
+    bool depart_was_bookkeeping = false;
     // a rejoin whose churn judgment is waiting on the subscribe REPLY.  A
     //  departed node receives no notifications, so its own watermark FROZE at
     //  the depart point; judging a voluntary-consult rejoin with the local
@@ -1222,16 +1227,12 @@ namespace Realm {
     //  member and is NOT a write site - an earlier version of this comment said
     //  it was.  Read on the trigger path only.
     //
-    // WHAT IT MEANS FOR THE RECEIPT-TIME SLACK VALVE.  A node's FIRST bypassed
-    //  arrival now always ends with the plan retired at or before the
-    //  generation that arrival names, so the valve's receipt-time half
-    //  (check_bypass_slack_locked) is not what saves that generation - the
-    //  retirement is.  The valve remains load-bearing for the SECOND and later
-    //  bypassed arrivals from the same node, where 'ts_seen_bypassing' already
-    //  holds it and no retirement follows.  Round 11 could not build an in-tree
-    //  program that isolates that case; 'valveleaf -variant 1' is the attempt
-    //  and it prints every term of the valve's test so the next one starts from
-    //  data.  Do not conclude the valve is dead code from this note.
+    // WHAT IT MEANS FOR THE RECEIPT-TIME SLACK VALVE.  This covers the first
+    //  bypassed arrival the owner RECEIVES from a node, and nothing else.  If one
+    //  for a later generation gets here first, the one for the earlier generation
+    //  arms nothing, and check_bypass_slack_locked is all that keeps that
+    //  generation from hanging.  The same goes for every later bypassed arrival
+    //  from that node.  'valveleaf -variant 1' hangs without it.
     std::set<gen_t> ts_bypass_retire_gens;
 
     // RULE 8.1 - how long a handle's timestamp keeps an arrival off the tree:
@@ -1846,7 +1847,8 @@ namespace Realm {
     //  they only are when every participant was eager and therefore carried a
     //  map; comparing their sum against this says whether that was the case.
     void build_new_plan_locked(const std::map<NodeID, int64_t> &agg,
-                               int64_t tree_arrivals, PendingSends &sends);
+                               int64_t tree_arrivals, bool evidence_bypassed,
+                               PendingSends &sends);
 
     // owner only: has 'g' accounted for every arrival it is waiting for?
     bool generation_complete_locked(gen_t gen, const Generation &g) const;
@@ -1913,6 +1915,7 @@ namespace Realm {
     //  note_rejoin_deferred_locked(): a departed node's watermark froze at the
     //  depart point, so the judgment waits for the subscribe reply's watermark
     //  (action RP), which is what judge_rejoin_locked() consumes.
+    void note_participation_locked(gen_t gen);
     void note_rejoin_locked(void);
     void note_rejoin_deferred_locked(void);
     void judge_rejoin_locked(gen_t now_wm);

@@ -519,9 +519,9 @@ namespace Realm {
      *
      * Do not spread the handle further than it needs to go. Each node that
      * arrives on a handle carrying an alteration costs the barrier one plan
-     * rebuild, and the node that ISSUED the alteration leaves the barrier's
-     * arrival tree for the rest of the barrier's life. Handing the handle to
-     * ranks that do not need it buys nothing.
+     * rebuild, and both it and the node that ISSUED the alteration stay off the
+     * barrier's arrival tree until the generation the handle names has
+     * triggered. Handing the handle to ranks that do not need it buys nothing.
      *
      * A HANDLE ORDERS ARRIVALS; IT DOES NOT ASSIGN THEM. Giving another node
      * this handle lets that node make arrivals ordered after your alteration. It
@@ -932,7 +932,7 @@ namespace Realm {
      * THE SIZE IS WHAT COUNTS, not the pointer. Realm decides an arrival is a
      * reduction arrival from `reduce_value_size > 0`, so (non-null, 0) is an
      * ordinary arrival and the value is ignored, while (null, >0) reads
-     * through a null pointer and is undefined. Pass both or neither.
+     * through a null pointer and is refused, as above. Pass both or neither.
      *
      * Passing a value to a barrier created with no reduction op is a client
      * error. Realm does not reliably diagnose it: the paths that notice work

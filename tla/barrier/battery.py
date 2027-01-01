@@ -625,13 +625,16 @@ def states_of(out):
     #  (round 11).  The two answer different questions: 'generated' counts
     #  transitions explored, 'distinct' counts the state space covered, and only
     #  the second says how much of the model was actually checked.
+    # AND THE LAST SUCH LINE, not the first: TLC's Progress lines carry the same
+    #  words, with the count so far (round 12).
+    n = 0
     for line in out.splitlines():
         if "distinct states found" in line:
             toks = line.replace(",", "").split()
             for i, tok in enumerate(toks):
                 if tok == "distinct" and i > 0 and toks[i - 1].isdigit():
-                    return int(toks[i - 1])
-    return 0
+                    n = int(toks[i - 1])
+    return n
 
 
 def depth_of(out):
@@ -663,7 +666,9 @@ def classify(out, rc, err):
         return ("caught: temporal", "temporal")
     if "Deadlock reached" in out:
         return ("caught: deadlock", "deadlock")
-    if "No error has been found" in out:
+    # A clean verdict needs a clean EXIT.  A run that printed the line and then
+    #  died did not establish anything (round 11, G11-09).
+    if ("No error has been found" in out) and (rc == 0):
         return ("not caught", None)
     # NEITHER verdict line appeared.  That is a run that did not finish - a
     #  parse error, an out-of-memory, a timeout, a java that would not start -
@@ -977,6 +982,17 @@ def selftest():
           106935)
     check("states_of: commas stripped",
           states_of("1,000 states generated, 250 distinct states found.\n"), 250)
+    check("states_of: the summary, not a Progress line",
+          states_of("Progress(12) at 2026-12-27 17:20:01: 60,113 states generated"
+                    " (60,113 s/min), 19,874 distinct states found (19,874 ds/min),"
+                    " 11,002 states left on queue.\n"
+                    "98192 states generated, 27864 distinct states found, 12227"
+                    " states left on queue.\n"),
+          27864)
+    clean = "Model checking completed. No error has been found.\n"
+    check("classify: a clean run", classify(clean, 0, "")[0], "not caught")
+    check("classify: said it was clean, then died",
+          classify(clean, 137, "java.lang.OutOfMemoryError")[1], ERRORED)
     check("states_of: no such line", states_of("Progress(3) at ...\n"), 0)
 
     # jvm_broke: every java.lang.*Error, not an enumerated list of the ones

@@ -470,7 +470,8 @@ set(BARRIER_MULTIRANK_RANKS
 )
 set(_barrier_regression_multirank
     pwait arronly allalter farfut recovery relocall planreturn pullstag cycleN
-    relocswitch stepreact a7chain arrdepart netzero installslack
+    relocswitch stepreact a7chain arrdepart netzero installslack taketurns
+    stranded
 )
 # ... AND THE VARIANTS, which are separate PROBES and not separate settings of
 #  one.  'farfut -variant 1' and 'stepreact -variant 1' build a COALESCING
@@ -495,9 +496,22 @@ set(_barrier_regression_multirank
 #  of a fix that does not work.  The probe is kept and run on the cluster
 #  because the argument above is an argument, not a proof; registering it here
 #  would put a red test in CI to record an open question.
-set(_barrier_regression_multirank_variants "farfut_coalesce|farfut|-variant 1"
-                                           "farfut_early|farfut|-variant 2"
-                                           "a7chain_overcancel|a7chain|-variant 1")
+set(_barrier_regression_multirank_variants
+    "farfut_coalesce|farfut|-variant 1" "farfut_early|farfut|-variant 2"
+    "a7chain_overcancel|a7chain|-variant 1"
+    "taketurns_alter|taketurns|-variant 1"
+    "netzero_periodic|netzero|-variant 1"
+    "planreturn_short|planreturn|-variant 2")
+#  AND THE ONES THAT NEED MORE RANKS THAN CI's DEFAULT.  'valveleaf -variant 1'
+#  is the ONLY test of the slack valve's receipt half and it needs a leaf under
+#  a relay, which at radix 2 is six ranks - eight to have one spare.  Registered
+#  conditionally rather than left out, so a site that raises
+#  BARRIER_MULTIRANK_RANKS gets the coverage without editing this file.
+if(BARRIER_MULTIRANK_RANKS GREATER_EQUAL 8)
+  list(APPEND _barrier_regression_multirank_variants
+       "valveleaf_receipt|valveleaf|-variant 1"
+  )
+endif()
 # A LAUNCHER IS NOT A NETWORK (round 11, G11-04).  'mpiexec' being on PATH says
 #  only that four PROCESSES can be started; without a network module compiled in,
 #  Realm gives each of them its own single-rank runtime, num_ranks() is 1 in all
@@ -822,6 +836,8 @@ set(_barrier_fatal_iface
     "gen0alter|gen0alter: altering +1|generations are 1-based"
     "gen0arrive|gen0arrive: arriving on a handle|generations are 1-based"
     "gen0result|gen0result: get_result on a handle|generations are 1-based"
+    "gen0advance|gen0advance: advancing a handle|generations are 1-based"
+    "gen0destroy|gen0destroy: destroying on a handle|generations are 1-based"
     "evprev|evprev: user event|is not a barrier"
     "evarrive|evarrive: user event|not a barrier handle"
 )
@@ -863,7 +879,7 @@ endforeach()
 #  them now, and a future probe for them would have to be an illegal program.
 
 # NOT REGISTERED HERE: the mechanism modes (gateswb, ownerchain, gatewin,
-#  gatherconv, installslack, latedec, gatephase) and barrier_scale_test's own
+#  gatherconv, latedec, gatephase) and barrier_scale_test's own
 #  P_SLACK / P_HANDOFF phases need enough ranks to build a RELAY, which is 6 at
 #  radix 2.  CI runners put every rank on one small machine, so at 6 the ranks
 #  are not really distributed and the cost outruns the coverage.  They are run
@@ -878,7 +894,7 @@ endforeach()
 #  has a launcher, in 0.02s - the launcher refused to start them".  That 0.02s
 #  refusal was 'prte-rmaps-base:alloc-error', an OVERSUBSCRIPTION refusal with a
 #  portable fix (the MCA variables in _barrier_mr_env above), not a limit of the
-#  runners.  The eighteen barrier_regression_mr_* probes registered above run at
+#  runners.  The barrier_regression_mr_* probes registered above run at
 #  BARRIER_MULTIRANK_RANKS = 4 on every CI config that has both a launcher and a
 #  network module, and were measured at 4, 6 and 8 before being registered.
 

@@ -122,6 +122,12 @@ namespace Realm {
                           << " Barrier::destroy_barrier in event.h";
       abort();
     }
+    if(ID(id).barrier_generation() == 0) {
+      log_barrier.fatal() << "destroy_barrier() called on generation 0 of a barrier: "
+                          << *this << " - generations are 1-based.  See"
+                          << " Barrier::destroy_barrier in event.h";
+      abort();
+    }
     log_barrier.info() << "barrier destruction request: " << *this;
     // WHEN RECYCLING IS IMPLEMENTED, two rules from tla/barrier/RULINGS.md
     //  constrain it, and both are easy to lose:
@@ -158,6 +164,14 @@ namespace Realm {
       log_barrier.fatal() << "advance_barrier() called on a handle that is not a"
                           << " barrier: " << std::hex << id << std::dec
                           << " - NO_BARRIER has no next phase.  See"
+                          << " Barrier::advance_barrier in event.h";
+      abort();
+    }
+    // the same rule for a hand-built generation 0, as the C binding has it: it is
+    //  not a phase, so there is no next one
+    if(ID(id).barrier_generation() == 0) {
+      log_barrier.fatal() << "advance_barrier() called on generation 0 of a barrier: "
+                          << *this << " - generations are 1-based.  See"
                           << " Barrier::advance_barrier in event.h";
       abort();
     }
@@ -1505,6 +1519,7 @@ namespace Realm {
     last_arrive_gen = 0;
     consulted_since_join = false;
     last_depart_wm = 0;
+    depart_was_bookkeeping = false;
     rejoin_judge_pending = false;
     depart_K = DEPART_K_INITIAL;
     depart_outstanding = false;
@@ -3508,7 +3523,8 @@ namespace Realm {
   //  checked, because it is the one place a construction bug turns into a
   //  hang instead of an assertion.
   void BarrierImpl::build_new_plan_locked(const std::map<NodeID, int64_t> &agg,
-                                          int64_t tree_arrivals, PendingSends &sends)
+                                          int64_t tree_arrivals, bool evidence_bypassed,
+                                          PendingSends &sends)
   {
     REALM_BARRIER_ASSERT_LOCKED();
     const NodeID me_node = Network::my_node_id;
@@ -4040,8 +4056,17 @@ namespace Realm {
       //  hold has to move with it.  Shift only on a real change, or an identical
       //  reactivation would overwrite the second slot with its own value and
       //  forget the oscillation it exists to remember.
+      //
+      // ... UNLESS THE EVIDENCE HAD BYPASSED ARRIVALS IN IT.  Such a plan leaves
+      //  out a node that is off the tree only until the generation an alteration
+      //  named has triggered, so it is about to be replaced again - and if the
+      //  shares are what they were, by the plan it is replacing now.  Remembering
+      //  that one as 'prev' made the return look like half of an oscillation: it waited
+      //  for two gatherings and doubled the backoff, every time.  One rank raising the
+      //  count for a single generation in every twenty kept the tree down for most of the
+      //  other nineteen (round 12, 'netzero -variant 1').
       if(h != last_plan_hash) {
-        prev_plan_hash = last_plan_hash;
+        prev_plan_hash = evidence_bypassed ? 0 : last_plan_hash;
         last_plan_hash = h;
       }
       // installing clears the repeat watch: the next return has to prove
@@ -4679,9 +4704,46 @@ namespace Realm {
     rejoin_judge_pending = false;
   }
 
+  // This node arrived at 'gen', or altered it.  Either is evidence that it is still
+  //  taking part (see 'last_arrive_gen' and consider_departure_locked).
+  void BarrierImpl::note_participation_locked(gen_t gen)
+  {
+    REALM_BARRIER_ASSERT_LOCKED();
+    if(gen <= last_arrive_gen) {
+      return;
+    }
+    last_arrive_gen = gen;
+    // AND AN ARRIVAL AFTER A DEPARTURE IS A RETURN (M-32, round 11,
+    //  G11-08).  'last_depart_wm' non-zero means this node asked to leave
+    //  the notification set and the request has not been judged yet.  An
+    //  arrival issued after that is proof the node is still participating,
+    //  so the departure was premature and is charged as churn - exactly as
+    //  a re-subscribe is.  Without this the only thing that counted as a
+    //  return was re-entering the set, so a rank that departs and then goes
+    //  on ARRIVING - producers that take turns, a rank that waits once
+    //  every few thousand generations - was never judged at all: depart_K
+    //  stayed at its initial value, the next quiet stretch asked to leave
+    //  again after the same 8 generations, and the leave/rejoin ran for the
+    //  life of the barrier.  The backoff could only grow if the detector
+    //  fired and the detector could only fire if the node came back, which
+    //  is the same circular shape PF-6 found in the churn window.
+    //
+    //  It does NOT re-subscribe: participating is not the same as needing
+    //  to be told, and a rank that only arrives still does not want
+    //  notifications.  The only effect is on what the NEXT departure costs.
+    if(last_depart_wm != 0) {
+      depart_was_bookkeeping = false; // taking part counts either way
+      note_rejoin_locked();
+    }
+  }
+
   void BarrierImpl::note_rejoin_locked(void)
   {
     REALM_BARRIER_ASSERT_LOCKED();
+    if(depart_was_bookkeeping) {
+      depart_was_bookkeeping = false;
+      last_depart_wm = 0;
+    }
     // 0 is an unambiguous "never asked": a departure cannot fire below
     //  watermark DEPART_K_INITIAL, because the eligibility threshold is at
     //  least K generations of watermark movement.
@@ -4700,6 +4762,10 @@ namespace Realm {
   void BarrierImpl::note_rejoin_deferred_locked(void)
   {
     REALM_BARRIER_ASSERT_LOCKED();
+    if(depart_was_bookkeeping) {
+      depart_was_bookkeeping = false;
+      last_depart_wm = 0;
+    }
     if(last_depart_wm == 0) {
       return;
     }
@@ -4868,9 +4934,13 @@ namespace Realm {
     //  the set for bookkeeping, so 'has ever consulted' was true for a rank
     //  whose last wait was hundreds of generations ago; its next wait was
     //  then counted as a rejoin and doubled depart_K.
-    if(consulted_since_join) {
-      last_depart_wm = wm;
-    }
+    //
+    // An ARRIVAL afterwards is a different matter: it shows this node was still
+    //  taking part, whether or not it ever waits.  Producers that take turns never
+    //  do, and they left and rejoined for ever (round 12, 'taketurns').  So the
+    //  request is always recorded, and which kind it was goes with it.
+    last_depart_wm = wm;
+    depart_was_bookkeeping = !consulted_since_join;
     counters.departs_sent++;
     sends.has_depart = true;
   }
@@ -5233,6 +5303,8 @@ namespace Realm {
     //  not 'trigger_gen' and is not knowable after the loop.  It is needed
     //  below, to decide whether an alteration step landed above it.
     gen_t agg_gen = 0;
+    // did that generation have arrivals that bypassed the tree?
+    bool agg_bypassed = false;
 
     std::map<gen_t, Generation *>::iterator it = generations.begin();
     while((it != generations.end()) && (it->first == (generation.load() + 1)) &&
@@ -5271,6 +5343,7 @@ namespace Realm {
             agg_complete = complete;
             agg_tree_arrivals = tree_arr;
             agg_gen = it->first;
+            agg_bypassed = (it->second->ts_acc != 0);
           }
         }
       }
@@ -5585,7 +5658,7 @@ namespace Realm {
       //  same evidence would reach the same answer, and the next deviation
       //  sets the flag again
       plan_rebuild_pending = false;
-      build_new_plan_locked(agg, agg_tree_arrivals, sends);
+      build_new_plan_locked(agg, agg_tree_arrivals, agg_bypassed, sends);
     } else if((gather_declared_for != 0) && (gather_declared_for <= trigger_gen)) {
       // R5-04(c): the declared generation drained yielding NOTHING - a wait-only
       //  owner merges an empty map when every arriving rank ran ahead - so
@@ -5876,29 +5949,8 @@ namespace Realm {
       //  in the subscriber set.  Monotone: a deferred arrival can reach this
       //  out of generation order, and the highest is the one that says how far
       //  ahead this node has got.
-      if((sender == Network::my_node_id) && (barrier_gen > last_arrive_gen)) {
-        last_arrive_gen = barrier_gen;
-        // ... AND AN ARRIVAL AFTER A DEPARTURE IS A RETURN (M-32, round 11,
-        //  G11-08).  'last_depart_wm' non-zero means this node asked to leave
-        //  the notification set and the request has not been judged yet.  An
-        //  arrival issued after that is proof the node is still participating,
-        //  so the departure was premature and is charged as churn - exactly as
-        //  a re-subscribe is.  Without this the only thing that counted as a
-        //  return was re-entering the set, so a rank that departs and then goes
-        //  on ARRIVING - producers that take turns, a rank that waits once
-        //  every few thousand generations - was never judged at all: depart_K
-        //  stayed at its initial value, the next quiet stretch asked to leave
-        //  again after the same 8 generations, and the leave/rejoin ran for the
-        //  life of the barrier.  The backoff could only grow if the detector
-        //  fired and the detector could only fire if the node came back, which
-        //  is the same circular shape PF-6 found in the churn window.
-        //
-        //  It does NOT re-subscribe: participating is not the same as needing
-        //  to be told, and a rank that only arrives still does not want
-        //  notifications.  The only effect is on what the NEXT departure costs.
-        if(last_depart_wm != 0) {
-          note_rejoin_locked();
-        }
+      if(sender == Network::my_node_id) {
+        note_participation_locked(barrier_gen);
       }
 
       // barriers are owned by their creator node for their whole life, but a
@@ -7015,9 +7067,12 @@ namespace Realm {
       //  'barrier_gen' and not the watermark, for the same reason as the
       //  arrival site: the generation named is what says how far ahead this
       //  node has got, and the test downstream saturates.
-      if(barrier_gen > last_arrive_gen) {
-        last_arrive_gen = barrier_gen;
-      }
+      //
+      // AND IT IS A RETURN, like an arrival: this used to move 'last_arrive_gen'
+      //  without asking whether the node had left, so a node that comes back by
+      //  altering was never charged - nor for an arrival it then makes at the same
+      //  generation, which no longer looks new.
+      note_participation_locked(barrier_gen);
 
       // step 4 - RULE 8.3, eager flush for every affected open generation
       enter_flush_from_locked(barrier_gen, sends);
@@ -7789,6 +7844,12 @@ namespace Realm {
       // STEP 5 - the pull, rule 7 gated
       if(gap || resub) {
         record_pull_locked(sends);
+      } else {
+        // R11-11: a node that asked to leave and then arrived far ahead may be
+        //  holding records that only a watermark can free, and this may be the
+        //  last notification it gets.  The test inside is made when a record is
+        //  minted, and a node that has gone quiet mints none.
+        maybe_reclaim_pull_locked(sends);
       }
 
       // STEP 6 - RULE 8, THE DEPARTURE HYSTERESIS.  It is evaluated here
@@ -7873,6 +7934,10 @@ namespace Realm {
       if(pull_deferred || resub) {
         pull_deferred = false;
         record_pull_locked(sends);
+      } else {
+        // R11-11, as in action N: a removal that overtook this reply found the pull
+        //  still outstanding and could not ask, so ask now.
+        maybe_reclaim_pull_locked(sends);
       }
 
       // R6-03: MEASURE IDLENESS FROM WHAT THIS REPLY JUST TAUGHT US, NOT
