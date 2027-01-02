@@ -1,4 +1,4 @@
-// Copyright 2026 Stanford University, NVIDIA Corporation
+// Copyright 2027 Stanford University, NVIDIA Corporation
 // SPDX-License-Identifier: Apache-2.0
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -5652,9 +5652,38 @@ static void run_pwait(void)
         RlArgs w{b, g, 0};
         pending.push_back(cpu(r).spawn(PW_WAIT, &w, sizeof(w)));
       }
-      // let the waits register before the generation triggers, or the rank
-      //  consults a generation that has already gone and never subscribes
-      usleep(2000);
+      // WAIT FOR THE SUBSCRIPTIONS, DO NOT SLEEP FOR THEM.  The waits have to
+      //  register before this generation triggers, or the rank consults a
+      //  generation that has already gone and never subscribes - and then the
+      //  probe reports INCOMPLETE, truthfully, having measured nothing.
+      //
+      //  THIS USED TO BE usleep(2000) AND THAT IS WHY IT WAS FLAKY.  Two
+      //  milliseconds is ample on an idle machine and not ample on a loaded
+      //  one: round 12 measured it failing 2 runs in 150 on a machine loaded to
+      //  twice its cores, and CI runs it at 4 ranks on a 4-vCPU runner under
+      //  'ctest --parallel', which is exactly that machine - it went red there
+      //  with departs=2, churn_backoffs=0, depart_K=8 while passing 12 of 12 on
+      //  an idle cluster at both 4 and 8 ranks.  I first blamed that on my own
+      //  departure-accounting change; measuring the commit before it gave
+      //  byte-identical counters, so the cause was here all along.
+      //
+      //  The owner's subscriber set IS the observable: every consumer that has
+      //  registered its wait is in it.  Bounded, because a probe that waits for
+      //  something that never happens is worse than one that times out.
+      {
+        BarrierImpl *impl = get_runtime()->get_barrier_impl(b);
+        for(int spin = 0; spin < 20000; spin++) {
+          size_t have = 0;
+          {
+            AutoLock<> lock(impl->mutex);
+            have = impl->sub_set.size();
+          }
+          if(have >= size_t(N - 1)) {
+            break;
+          }
+          usleep(100);
+        }
+      }
     }
     at_gen(b, g).arrive(1);
     if(!watch(at_gen(b, g), "pwait", 60)) {

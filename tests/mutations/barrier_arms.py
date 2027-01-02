@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright 2026 Stanford University, NVIDIA Corporation
+# Copyright 2027 Stanford University, NVIDIA Corporation
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -390,7 +390,14 @@ ARMS = {
                " and rejoined the notification set for the life of the"
                " barrier - the backoff could only grow if the detector fired,"
                " and the detector could only fire if the backoff had already"
-               " grown.  All N-1 processes do it in the same generation.",
+               " grown.  All N-1 processes do it in the same generation."
+               "'pwait' WAS FLAKY UNTIL ROUND 12 and is registered in CTest, so"
+               " a red CI run against this arm is not automatically this arm:"
+               " the probe used a fixed 2 ms sleep to let the waiters register"
+               " and that is not enough on a loaded machine (2 failures in 150"
+               " at twice the cores; CI's 4 ranks on a 4-vCPU runner under"
+               " 'ctest --parallel' reproduced it).  It now waits on the owner's"
+               " subscriber set instead.",
     },
     "floorrev": {
         "file": BARRIER_CC,
