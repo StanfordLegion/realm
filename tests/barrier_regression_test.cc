@@ -7162,6 +7162,7 @@ static void pr_loop(const void *data, size_t, const void *, size_t, Processor)
   Barrier h = a.b;
   int worst = 0;
   unsigned long long seen = 0;
+  const unsigned long long before = (me == 0) ? snap(a.b).rebuilds : 0;
   for(int g = 1; g <= a.first + (a.count * a.period); g++) {
     const int k = (g > a.first) ? ((g - a.first - 1) % a.period) : a.period;
     const bool away = (k < a.len);
@@ -7187,9 +7188,20 @@ static void pr_loop(const void *data, size_t, const void *, size_t, Processor)
   if(me != 0) {
     return;
   }
+  // ... AND THE PLAN INSTALLS, which is a DIFFERENT observable from the one
+  //  above and the only one that can see the conforming half of R11-02.
+  //  Removing the conforming clear lets a watch armed for plan A survive the
+  //  conforming generations of plan B, so a later single gathering of A
+  //  installs it ON SIGHT - which makes settling FASTER, not slower, and is
+  //  therefore invisible to 'worst'.  What it costs is CHURN: an install is an
+  //  invalidate-and-reinstall broadcast.  Measured here and asserted below;
+  //  the threshold comes from the measurement, not from a guess.
+  const unsigned long long installs = snap(a.b).rebuilds - before;
+  const int gens = a.first + (a.count * a.period);
   printf("planreturn: %d excursions of %d generations: the slowest return settled after"
-         " %d of %d generations\n",
-         a.count, a.len, worst, a.period - a.len);
+         " %d of %d generations; %llu plan install(s) over %d generations (%.3f/gen)\n",
+         a.count, a.len, worst, a.period - a.len, installs, gens,
+         double(installs) / double(gens));
   if(worst > 16) {
     printf("planreturn: FAIL - the owner was still flushing %d generations after the"
            " pattern returned.  The confirmation a return needs was lost between two"
