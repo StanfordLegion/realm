@@ -379,9 +379,9 @@ ARMS = {
           repeat_plan_hash = 0;
         }""",
         )],
-        "probe": "planreturn -variant 2, and cycleN at 4 ranks",
-        "expect": "FAIL (the owner thrashes between two plans; cycleN exceeds"
-                  " its guard on roughly half of all runs)",
+        "probe": "NONE THAT DISCRIMINATES - see 'why'",
+        "expect": "UNKNOWN.  No probe in this tree separates this arm from a"
+                  " clean build",
         "why": "R11-02 / G11-02c.  'repeat_plan_hash' says the gathering before"
                " this one proposed exactly this plan, and a generation that"
                " fits the LIVE plan is positive evidence the pattern is not"
@@ -390,7 +390,29 @@ ARMS = {
                " watch armed before the conforming generation and install A on"
                " sight.  Round 10 put the clear on the DECLINE paths instead,"
                " where it fires on every deviating generation and makes the"
-               " two-gathering confirmation unreachable.",
+               " two-gathering confirmation unreachable."
+               "\n\nTHIS ARM IS NOT CAUGHT BY ANYTHING HERE, measured rather"
+               " than assumed (round 12).  Five oracles failed to separate it"
+               " from a clean build: 'netzero' at 4 and 8 ranks, both BEFORE"
+               " the plan-history change and after it; 'cycleN -variant 1' at"
+               " 4 ranks (0.51 flush/gen on both arms, five runs each here and"
+               " twenty each in round 11); 'planreturn -variant 2' on settling"
+               " latency (8 of 60 generations on both arms); and the same probe"
+               " on PLAN INSTALLS, which was the hypothesis that the damage is"
+               " churn rather than latency (11 installs over 410 generations,"
+               " 0.027/gen, byte-identical on both arms, three runs each)."
+               "  An earlier note claimed the plan-history change moved this"
+               " guard off netzero.  It did not: netzero never caught this arm,"
+               " and 'declineclear' is the half it does catch."
+               "  The round-11 reviewer reproduced the defect at 9 of 20 runs"
+               " on a quiet machine, so the FIX is not in doubt - what is"
+               " missing is a probe of ours that demonstrates it.  Driving it"
+               " needs a watch armed for plan A, conforming generations of plan"
+               " B, then a single gathering of A while the backoff still"
+               " permits one.  Until that exists this guard is UNGUARDED and"
+               " CONTRACT_LEDGER.md says so.  The arm is kept precisely so the"
+               " claim can be re-tested; do not delete the clear on the"
+               " strength of this note.",
     },
     "churnwindow": {
         "file": BARRIER_CC,
