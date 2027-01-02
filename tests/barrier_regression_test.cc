@@ -152,7 +152,6 @@ enum
   AD_JUDGE,
   STR_SET,
   STR_DO,
-  PR_LOOP,
 };
 
 enum
@@ -7962,7 +7961,6 @@ int main(int argc, char **argv)
                {AD_JUDGE, ad_judge},
                {STR_SET, str_set},
                {STR_DO, str_do},
-               {PR_LOOP, pr_loop},
                {AM_LOOP, am_loop},
                {AM_LEAD, am_lead},
                {HY_ARRIVE, hy_arrive},
