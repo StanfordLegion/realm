@@ -202,28 +202,6 @@ ARMS = {
                " for ever.  The only arm here whose probe is a unit test, because"
                " reaching it in a running program takes a race.",
     },
-    "nobypassdiscard": {
-        "file": BARRIER_CC,
-        "edits": [(
-            """    const gen_t invalidated_at = (stepped_at > bypassed_at) ? stepped_at : bypassed_at;""",
-            """    const gen_t invalidated_at = stepped_at;""",
-        )],
-        "probe": "stepreact -variant 2",
-        "expect": "FAIL (plan_reactivations rises inside the trigger that retired"
-                  " the plan for a bypassing node)",
-        "why": "The DUAL of G11-01, found by a hostile read of the G11-01 fix"
-               " itself.  The discard weighs the gathered evidence against the"
-               " generation at which the critical section learned the arrival"
-               " pattern changes, and there are TWO sources of that: a count"
-               " step and a deferred bypass retirement (R11-05).  Weighing only"
-               " the step left the bypass path with the whole defect intact: a"
-               " trigger that retires the plan for a bypassing node then hands"
-               " the pre-bypass evidence - gathered where that node still"
-               " arrived THROUGH THE TREE - to build_new_plan_locked, whose hash"
-               " matches last_plan_hash, whose identical-plan skip is bypassed"
-               " because the retirement has just made plan_retired_locked()"
-               " true, and whose reactivation arm puts the stale plan back out.",
-    },
     "stalerebuild": {
         "file": BARRIER_CC,
         "edits": [(
@@ -313,29 +291,6 @@ ARMS = {
                " would make it ask for the watermark.  The same test in the reply handler"
                " covers a removal that overtakes the reply; no in-tree probe reaches"
                " that one, because it needs two messages to change places.",
-    },
-    "eagerbypass": {
-        "file": BARRIER_CC,
-        "edits": [(
-            """          const gen_t wm = generation.load();
-          if(arrival_gen <= (wm + 1)) {""",
-            """          const gen_t wm = generation.load();
-          if(true || (arrival_gen <= (wm + 1))) {""",
-        )],
-        "probe": "farfut -variant 2",
-        "expect": "FAIL (a plan rebuild and a bypass retirement inside the"
-                  " window whose arrival pattern never changed)",
-        "why": "R11-05, and M-30 for the other half of the same call.  The raise"
-               " obliges k+1 arrivals at the generation it NAMES, and a client"
-               " may make them straight away; they carry the handle's timestamp,"
-               " so they bypass the tree.  Retiring the live plan on receipt"
-               " charges every generation between the call and the named one an"
-               " eager run, on an arrival pattern that never changed.  The plan"
-               " is wrong from the named generation on and not before it: below"
-               " it, the node arrives through the tree and the plan describes it"
-               " exactly.  'farfut -variant 0' cannot catch this - it makes the"
-               " alteration with a count of ZERO, so no bypassed arrival is ever"
-               " sent.",
     },
     "declineclear": {
         "file": BARRIER_CC,

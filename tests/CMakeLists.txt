@@ -497,7 +497,7 @@ set(_barrier_regression_multirank
 #  because the argument above is an argument, not a proof; registering it here
 #  would put a red test in CI to record an open question.
 set(_barrier_regression_multirank_variants
-    "farfut_coalesce|farfut|-variant 1" "farfut_early|farfut|-variant 2"
+    "farfut_coalesce|farfut|-variant 1"
     "a7chain_overcancel|a7chain|-variant 1"
     "taketurns_alter|taketurns|-variant 1"
     "netzero_periodic|netzero|-variant 1"

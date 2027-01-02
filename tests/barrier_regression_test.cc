@@ -349,7 +349,7 @@ static void print_owner_counters(Barrier b, const char *tag)
   printf(
       "%s: owner flush_episodes=%llu plan_rebuilds=%llu declined=%llu "
       "gathering=%llu identical_skipped=%llu reactivations=%llu valve=%llu "
-      "reports_received=%llu ts_arrivals=%llu retro=%llu bypass_retire=%llu "
+      "reports_received=%llu ts_arrivals=%llu retro=%llu "
       "quota=%lld subq=%lld gather_failed_retire=%llu slack_valve=%llu "
       "slack_install=%llu\n",
       tag, (unsigned long long)c.flush_episodes, (unsigned long long)c.plan_rebuilds,
@@ -358,8 +358,8 @@ static void print_owner_counters(Barrier b, const char *tag)
       (unsigned long long)c.identical_plans_skipped,
       (unsigned long long)c.plan_reactivations, (unsigned long long)c.owner_valve_flushes,
       (unsigned long long)c.reports_received, (unsigned long long)c.ts_arrivals_received,
-      (unsigned long long)c.retro_flushes_sent, (unsigned long long)c.bypass_retirements,
-      (long long)impl->cur_plan.quota, (long long)impl->cur_plan.subtree_quota,
+      (unsigned long long)c.retro_flushes_sent, (long long)impl->cur_plan.quota,
+      (long long)impl->cur_plan.subtree_quota,
       (unsigned long long)c.gathering_failed_retirements,
       (unsigned long long)c.slack_valve_flushes,
       (unsigned long long)c.slack_install_flushes);
@@ -384,7 +384,6 @@ struct CounterSnap {
   //  bypassed arrival naming a FUTURE generation legitimately flushes THAT
   //  generation through the slack valve and the counter cannot tell which
   //  generation an episode was for.
-  unsigned long long bypass_retire;
 };
 
 // what the R4-03 gathering probes judge: the retirement count, the declaration
@@ -558,7 +557,7 @@ static CounterSnap snap(Barrier b)
       c.flush_episodes,       c.plan_rebuilds,           c.plan_rebuilds_declined,
       c.gathering_declared,   c.reports_received,        c.owner_valve_flushes,
       c.ts_arrivals_received, c.reloc_arrivals_received, c.backoff_forgotten,
-      c.slack_valve_flushes,  c.slack_install_flushes,   c.bypass_retirements};
+      c.slack_valve_flushes,  c.slack_install_flushes};
 }
 
 ////////////////////////////////////////////////////////////////////////
@@ -3605,9 +3604,8 @@ static void run_valveleaf_netzero(void)
     }
   }
   const CounterSnap settled = snap(b);
-  printf("valveleaf: after settling: bypass_retirements=%llu rebuilds=%llu"
-         " slack=%llu slack_install=%llu\n",
-         settled.bypass_retire, settled.rebuilds, settled.slack, settled.slack_install);
+  printf("valveleaf: after settling: rebuilds=%llu slack=%llu slack_install=%llu\n",
+         settled.rebuilds, settled.slack, settled.slack_install);
   fflush(stdout);
 
   // (2) THE NET-ZERO CHAIN, and the one arrival A7 leaves owed, on its handle.
@@ -3695,15 +3693,9 @@ static void run_valveleaf_netzero(void)
     fflush(stdout);
     exit(7);
   }
-  if(end.bypass_retire != settled.bypass_retire) {
-    printf("valveleaf: INCOMPLETE - the owner retired the plan for a bypassing"
-           " node AGAIN (%llu -> %llu) after the settling window.  That covers"
-           " for the valve, which is the whole thing this variant removes:"
-           " 'ts_seen_bypassing' was supposed to already hold rank %d\n",
-           settled.bypass_retire, end.bypass_retire, leaf);
-    fflush(stdout);
-    exit(7);
-  }
+  // The 'no SECOND bypass retirement covered for the valve' check that used to
+  //  stand here is gone with the retirement itself (round 12, R12-05).  Nothing
+  //  covers for the valve now, which is the point: this probe hangs without it.
   const unsigned long long fired =
       (end.slack - settled.slack) + (end.slack_install - settled.slack_install);
   if(fired == 0) {
@@ -4519,7 +4511,7 @@ static void run_farfut_coalesce(void)
     printf("farfut: INCOMPLETE - the plan was already retired before the drain"
            " (epoch state), so there was nothing for the retirement under test"
            " to retire and a count of zero says nothing.  Something else in the"
-           " warm-up retired it - check bypass_retirements and the gathering"
+           " warm-up retired it - check the gathering"
            " counters\n");
     fflush(stdout);
     exit(7);
@@ -4547,18 +4539,6 @@ static void run_farfut(void)
     run_farfut_coalesce();
     return;
   }
-  // VARIANT 2 - THE ARRIVAL, NOT THE ALTERATION (round 11, R11-05).  Variant 0
-  //  below makes the far-future raise and NO arrival at it (count 0), so no
-  //  bypassed arrival ever reaches the owner and the only thing under test is
-  //  rule 9's deferral.  But the raise OBLIGES k+1 arrivals at the generation
-  //  it names, on the handle it returned, and a client may make them straight
-  //  away - A5 only requires that it still owed one when it called.  Those
-  //  arrivals carry the handle's timestamp, so they BYPASS the tree, and the
-  //  owner used to retire the live plan the moment it saw the first one from a
-  //  node, whatever generation it named.  Every generation between then and the
-  //  named one then ran eager - the same cost M-30 removed on the alteration
-  //  path, reached by the other half of the same call.
-  const bool early_arrival = (variant == 2);
   const int N = num_ranks();
   const int G = (opt_gens > 0) ? opt_gens : 60;
   // NOT named FAR: that is a legacy Windows macro (windef.h defines it empty
@@ -4588,12 +4568,7 @@ static void run_farfut(void)
   //  so the raise is legal (RULINGS.md A5), and nothing in this run ever
   //  reaches it.  arrive_on blocks until the call has returned on rank 1.
   const CounterSnap pre = snap(b);
-  //  'early_arrival' makes the two arrivals the raise obliges (k + 1 = 2, A2)
-  //  on the handle it returns, immediately, which is what sends the bypassed
-  //  arrival naming 'far_gen'.
-  arrive_on(1, at_gen(b, far_gen), early_arrival ? 2 : 0,
-            /*use_ts=*/early_arrival ? 1 : 0,
-            /*alter=*/1);
+  arrive_on(1, at_gen(b, far_gen), 0, 0, /*alter=*/1);
 
   // gens W+1..W+M - still PLAIN, and the pattern is identical to the window
   //  before the call.  M-30: these generations are owed the fast path.
@@ -4610,10 +4585,9 @@ static void run_farfut(void)
   const CounterSnap mid = snap(b);
   const unsigned long long d_fl = mid.flush - pre.flush;
   const unsigned long long d_reb = mid.rebuilds - pre.rebuilds;
-  const unsigned long long d_byp = mid.bypass_retire - pre.bypass_retire;
   printf("farfut: M-30 window gens %d-%d flush=%llu rebuilds=%llu"
-         " bypass_retirements=%llu (raise names %d, early_arrival=%d)\n",
-         W + 1, W + M, d_fl, d_reb, d_byp, far_gen, int(early_arrival));
+         " (raise names %d)\n",
+         W + 1, W + M, d_fl, d_reb, far_gen);
   fflush(stdout);
   // VARIANT 2 IS JUDGED ON THE RETIREMENT AND THE REBUILD, NOT ON 'flush'.  A
   //  bypassed arrival naming a FUTURE generation legitimately flushes THAT
@@ -4625,31 +4599,7 @@ static void run_farfut(void)
   //  failure this round had four of.  What must be zero is the RETIREMENT of
   //  the live plan and the rebuild that follows it, because those are what cost
   //  the generations in this window their fast path.
-  if(early_arrival) {
-    if((d_reb != 0) || (d_byp != 0)) {
-      printf("farfut: FAIL - the two arrivals the raise obliges at generation %d,"
-             " made early, cost %llu plan rebuild(s) and %llu bypass retirement(s)"
-             " in generations %d-%d, whose arrival pattern never changed.  The"
-             " plan is wrong from the generation the arrival NAMES on and not"
-             " before it: for every generation below, rank 1 arrives through the"
-             " tree and the plan describes it exactly (round 11, R11-05; M-30 is"
-             " the same carve-out on the alteration half of this call)\n",
-             far_gen, d_reb, d_byp, W + 1, W + M);
-      fflush(stdout);
-      exit(5);
-    }
-    // ... AND THE DEFERRAL MUST ACTUALLY BE ARMED, or this variant is variant 0
-    //  with extra steps: without a bypassed arrival having reached the owner
-    //  there is nothing to defer and the zeros above mean nothing.
-    if(mid.ts == pre.ts) {
-      printf("farfut: INCOMPLETE - no timestamped arrival reached the owner in"
-             " this window (ts_arrivals_received unchanged), so the bypassed"
-             " arrival that this variant exists for was never sent and the"
-             " retirement had nothing to defer\n");
-      fflush(stdout);
-      exit(7);
-    }
-  } else if((d_fl != 0) || (d_reb != 0)) {
+  if((d_fl != 0) || (d_reb != 0)) {
     printf("farfut: FAIL - a raise naming generation %d cost %llu flush episode(s)"
            " and %llu plan rebuild(s) in generations %d-%d, whose arrival pattern"
            " never changed.  RULINGS.md M-30: the carve-out covers the generation"
@@ -4793,141 +4743,6 @@ static void run_stepreact(void)
       fflush(stdout);
       exit(3);
     }
-  }
-
-  // VARIANT 2 - THE SAME DEFECT IN THE BYPASS PATH (round 11, the dual).  The
-  //  discard weighs the gathered evidence against the generation at which this
-  //  critical section learned the pattern changes, and there are TWO sources of
-  //  that: a count step and a DEFERRED BYPASS RETIREMENT.  The first version
-  //  weighed only the step, so a trigger that retired the plan for a bypassing
-  //  node handed the pre-bypass evidence straight to build_new_plan_locked and
-  //  reactivated the stale plan - G11-01 exactly, one path over.
-  //
-  //  The shape is variant 0's with the count step replaced by a NET-ZERO step
-  //  built from two calls, so that 'stepped_at' is 0 and only the bypass can
-  //  invalidate the evidence: the owner lowers G_alt and the leaf raises it, and
-  //  the leaf makes both of the arrivals it owes there on the handle it got
-  //  back, which BYPASS.  That bypass is the leaf's first, so it arms the
-  //  deferral for G_alt; at the trigger of G_alt - 1 it comes due, retires the
-  //  plan, and the evidence gathered at G_alt - 1 - where the leaf still arrived
-  //  through the tree - must be discarded rather than rebuilt from.
-  //
-  //  Counts: expected(g) = N from G_alt on (the owner's -1 and the leaf's +1
-  //  cancel).  The owner owes NOTHING from G_alt on - rule 9 makes its lowering
-  //  its arrival and the lowering is persistent - the leaf owes TWO (its base
-  //  plus the raise), and the other N - 2 owe one each: (N - 2) + 2 = N.
-  if(variant == 2) {
-    const int leaf = N - 1;
-    // generations W+1 .. G_alt-3, above the warm-up loop that has already run
-    for(int g = W + 1; g <= G_alt - 3; g++) {
-      for(int r = 0; r < N; r++) {
-        arrive_on(r, at_gen(b, g), 1);
-      }
-      if(!watch(at_gen(b, g), "stepreact", 30)) {
-        printf("stepreact: FAIL - stalled at generation %d\n", g);
-        fflush(stdout);
-        exit(3);
-      }
-    }
-    // the deviation that declares a gathering for G_alt - 1
-    arrive_on(0, at_gen(b, G_alt - 2), 1);
-    for(int r = 3; r < N; r++) {
-      arrive_on(r, at_gen(b, G_alt - 2), 1);
-    }
-    arrive_on(2, at_gen(b, G_alt - 2), 2);
-    if(!watch(at_gen(b, G_alt - 2), "stepreact", 30)) {
-      printf("stepreact: FAIL - stalled at the deviating generation %d\n", G_alt - 2);
-      fflush(stdout);
-      exit(3);
-    }
-    // the net-zero step at G_alt, from two calls, and the leaf's two bypassed
-    //  arrivals there.  TWO CALLS AND NOT A CHAIN: a chained '-j' is applied
-    //  with delta < 0, which calls enter_flush_from_locked(apply_gen) and makes
-    //  that generation eager - and an eager generation yields evidence of its
-    //  own, above the step, which is the trap stepreact -variant 1 fell into.
-    (void)at_gen(b, G_alt).alter_arrival_count(-1);
-    arrive_on(leaf, at_gen(b, G_alt), 2, /*use_ts=*/1, /*alter=*/1);
-
-    const GatherSnap pre2 = gsnap(b);
-    printf("stepreact(v2): before the trigger under study: plan_live=%d subq=%lld"
-           " declared_for=%llu step_retirements=%llu reactivations=%llu"
-           " bypass_pending_at=%d\n",
-           int(pre2.plan_live), pre2.subq, pre2.declared_for, pre2.step_retirements,
-           pre2.reactivations, G_alt);
-    fflush(stdout);
-
-    // G_alt - 1 completes on the OLD uniform pattern: complete evidence that
-    //  reproduces the live plan, gathered BELOW the generation the bypass names
-    for(int r = 0; r < N; r++) {
-      arrive_on(r, at_gen(b, G_alt - 1), 1);
-    }
-    if(!watch(at_gen(b, G_alt - 1), "stepreact", 30)) {
-      printf("stepreact: FAIL - stalled at generation %d\n", G_alt - 1);
-      fflush(stdout);
-      exit(3);
-    }
-
-    const GatherSnap at2 = gsnap(b);
-    printf("stepreact(v2): AFTER: plan_live=%d subq=%lld expected_at_next=%d"
-           " step_retirements=+%llu reactivations=+%llu rebuilds=+%llu"
-           " stale_discarded=+%llu\n",
-           int(at2.plan_live), at2.subq, N, at2.step_retirements - pre2.step_retirements,
-           at2.reactivations - pre2.reactivations, at2.rebuilds - pre2.rebuilds,
-           at2.stale_discarded - pre2.stale_discarded);
-    fflush(stdout);
-
-    // finish legally: expected is N from G_alt on, the owner owes nothing and
-    //  the leaf owes two
-    for(int g = G_alt; g <= G_alt + 8; g++) {
-      for(int r = 1; r < N; r++) {
-        if((g == G_alt) && (r == leaf)) {
-          continue; // both already made, on the handle the raise returned
-        }
-        arrive_on(r, at_gen(b, g), (r == leaf) ? 2 : 1);
-      }
-      if(!watch(at_gen(b, g), "stepreact", 30)) {
-        printf("stepreact: FAIL - stalled at generation %d after the net-zero"
-               " step (expected=%d)\n",
-               g, N);
-        fflush(stdout);
-        exit(3);
-      }
-    }
-
-    if(!pre2.plan_live) {
-      printf("stepreact: INCOMPLETE - no live plan going into the trigger under"
-             " study, so there was nothing for the bypass retirement to retire"
-             " and nothing for a reactivation to reinstate\n");
-      fflush(stdout);
-      exit(7);
-    }
-    if(at2.reactivations > pre2.reactivations) {
-      printf("stepreact: FAIL - the trigger that retired the plan for a BYPASSING"
-             " NODE at generation %d REACTIVATED it in the same critical section"
-             " (+%llu) from evidence gathered at generation %d, where that node"
-             " still arrived through the tree.  The discard weighs only the"
-             " count step, and a deferred bypass retirement invalidates the"
-             " evidence for the same reason (round 11, the dual of G11-01)\n",
-             G_alt, at2.reactivations - pre2.reactivations, G_alt - 1);
-      fflush(stdout);
-      exit(5);
-    }
-    if(at2.stale_discarded == pre2.stale_discarded) {
-      printf("stepreact: INCOMPLETE - no reactivation, but the discard branch"
-             " never ran either, so this run did not reach the case under study."
-             " Either no gathering was declared for generation %d, or the"
-             " deferral was not armed at %d (check that the leaf's arrivals"
-             " there really bypassed), or the net-zero step was not net zero\n",
-             G_alt - 1, G_alt);
-      fflush(stdout);
-      exit(7);
-    }
-    printf("stepreact: PASS - variant 2: the trigger retired the plan for a"
-           " bypassing node at generation %d and discarded the evidence gathered"
-           " at %d (+%llu) instead of rebuilding from it; no reactivation\n",
-           G_alt, G_alt - 1, at2.stale_discarded - pre2.stale_discarded);
-    fflush(stdout);
-    return;
   }
 
   // THE OWNER RAISES, for the same reason farfut -variant 1 makes the owner the
@@ -7707,8 +7522,7 @@ static const ModeInfo MODES[] = {
      "measures what relocation costs when every rank defers on the owner"},
     {"farfut", 4, false,
      "R8-03 a far-future raise must not flush every generation until it lands"
-     " ('-variant 1': M-30, the retirement survives a coalescing drain;"
-     " '-variant 2': R11-05, nor may the ARRIVAL the raise obliges)"},
+     " ('-variant 1': M-30, the retirement survives a coalescing drain)"},
     {"allalter", 4, false,
      "P5 an alteration must not cost a rank the fast path for ever"},
     {"arronly", 4, false, "P5/M-05 an ARRIVAL-ONLY rank must get the tree back too"},
@@ -7720,8 +7534,7 @@ static const ModeInfo MODES[] = {
      "P5/R11-02 one alteration that changes nothing must not cost the tree"},
     {"stepreact", 4, false,
      "M-30/G11-01 pre-step evidence must not rebuild the plan for after the step"
-     " ('-variant 1': the same thing across a coalescing drain; '-variant 2':"
-     " the same thing when a deferred BYPASS retirement is what invalidates it)"},
+     " ('-variant 1': the same thing across a coalescing drain)"},
     {"pwait", 2, false,
      "P1/M-32 a process consulting on a period must stop leaving and rejoining"
      " ('-variant P' sets the period)"},

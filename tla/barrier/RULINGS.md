@@ -284,7 +284,9 @@ This is narrower than it sounds, and it does not weaken P5. The distinction:
     covered the open generation, the named one, or both, the maintainer ruled
     that it covers the named one.
   - **AND IT COVERS THE ARRIVAL THE RAISE OBLIGES, NOT ONLY THE ALTERATION.**
-    (M-38, 2027-01-01.) A raise of `+k` obliges `k+1` arrivals at the
+    (M-38, 2027-01-01.  The MECHANISM this ruling was implemented with has
+    since been deleted as redundant - see the note at the end of the entry -
+    but the ruling stands: the carve-out covers the arrival.) A raise of `+k` obliges `k+1` arrivals at the
     generation it names, and a client may make them as soon as it has called -
     A5 only requires that it still owed one at the time. Those arrivals carry
     the handle's timestamp, so they BYPASS the tree, and the owner used to
@@ -300,6 +302,18 @@ This is narrower than it sounds, and it does not weaken P5. The distinction:
     that the extension lived only in a code comment and a response document
     while the whole fix rested on it. Asked directly whether it is a ruling,
     the maintainer confirmed it is, so it is written here.
+
+    **AND THE IMPLEMENTATION OF IT WAS DELETED IN ROUND 12 (R12-05), because
+    the slack valve already covered every case.** The first-bypass retirement
+    - round 2's guard, deferred by R11-05 with a set of generations, a
+    function and a sixty-line invariant - is gone. What enforces the ruling
+    now is that NOTHING retires the plan for a bypassed arrival at all, so
+    nothing can retire it early either; the valve flushes the affected
+    generation when the arrivals are counted, and its install half does so
+    when a plan is built over them. The argument and the evidence are on the
+    deletion in `handle_remote_ts_arrival`. This is a case where the cheapest
+    way to satisfy a carve-out turned out to be to remove the mechanism the
+    carve-out was carving.
 
 The maintainer's reasoning: a client written to alter every generation — as
 Regent's codegen was — is evidence that the OLD barrier semantics were broken
